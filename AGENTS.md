@@ -1,5 +1,12 @@
 # Tarkov Companion の共同開発ルール
 
+## リポジトリの基準
+
+- 正本は `wlandscape/tarkov-companion` の `main`。Fork では本家を `upstream` として区別する。旧履歴や `gh-pages` をマージしない。環境・作業手順は [SETUP](docs/SETUP.md) と [CONTRIBUTING](CONTRIBUTING.md) を参照。
+- 新規 clone で `npm ci` → `npm run dev`。秘密情報、個人画像、外部サービスのログインなしで開発を始められる。ローカルに `.env.local` がある場合は共有先に接続し得るので実データを試験用に変更しない。
+- 提出前に `npm run verify` を実行する。失敗とスキップを区別する。CI の `verify` は本家 `main` 更新時に公開検査も行い、成功すると `deploy` が本番を更新する。**main の更新は公開操作**として扱う。PR の説明は [テンプレート](.github/pull_request_template.md) に従う。
+- [設計](docs/ARCHITECTURE.md) と README の変更箇所一覧から対象機能を特定する。依頼と無関係な整形や依存更新を避ける。CI の権限、外部接続、配信対象を変えた場合は [公開手順](docs/DEPLOYMENT.md) も更新する。
+
 ## 作業を始める前に
 
 1. `README.md` と `docs/PROGRESS.md` で現状と検証手順を確認する。
@@ -23,7 +30,7 @@
 
 ## Git と作業後の記録
 
-- 既定ブランチは `main`。共同開発開始後は変更単位のブランチを作り、合意した手順で統合する。グローバル Git 設定を変更しない。
+- 既定ブランチは `main`。変更単位のブランチを作り、合意した手順で統合する。グローバル Git 設定を変更しない。
 - コミット前に差分と追跡ファイルを確認する。依存を変更した場合は lockfile を含める。既存コミットの書き換えや強制 Push は個別の許可を得る。
 - 終了前に `docs/PROGRESS.md` に実装状況、実行した検証の結果、未検証の項目と理由、次回作業を更新する。仕様や方針に変更があれば対応する文書も更新する。
 

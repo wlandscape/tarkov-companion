@@ -1,5 +1,12 @@
 # 開発状況
 
-マップ、タスク、ピン、経路、持ち物、手動位置共有、承認制のルームを実装。公開版は静的なアプリを配信し、共有データの操作は Supabase で認可する。地図画像は利用者の端末で管理する。
+## 現在の基準
 
-実際の複数端末での確認、マップの精度調整と使い勝手の改善を続ける。検証の範囲は [テスト記録](TEST_REPORT.md) を参照。
+公開リポジトリの main を共同開発と配信の基準とする。[README](../README.md) と [共同開発](../CONTRIBUTING.md) を確認する。招待制ルーム、利用承認、マップ、タスク、ピン、経路、持ち物、手動位置共有を実装済み。個人の地図画像は端末内で管理する。スクリーンショット測位は保留。
+
+## 開発環境と自動公開
+
+- Node.js 26.15.1、npm 11.21.3、lockfile、`npm run verify` で検証環境を統一。PR は検証、本家 main の統合後は公開前検査と Pages 配信を行う。設定と復旧は [公開手順](DEPLOYMENT.md) を参照。
+- Windows で `npm ci`、`npm run verify` 成功。手元の素材を含む 76 件が成功。`npm run check:access` と `npm run check:dist` で一般登録・匿名ログインの無効化、匿名取得の拒否、配信構成と公開設定を確認。
+- CI の実行結果は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象コミットごとに確認する。個人の画像と API 保存データがない clone では関連 4 件がスキップされる。
+- 次は実際の友人との別端末での再接続・退出・位置共有の確認、地図校正と使い勝手の改善。[検証記録](TEST_REPORT.md) の実機項目は CI 対象外。
