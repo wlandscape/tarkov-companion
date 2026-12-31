@@ -1,11 +1,39 @@
-# 開発環境
+# ローカル開発環境
 
-[README](../README.md) の手順で起動。Windows では Node.js 24.15 以上を導入し、プロジェクト直下の `start-local.cmd` で起動できる。
+## 新しい PC で始める
 
-## 共有機能を有効にする
+1. [Git](https://git-scm.com/downloads) と [Node.js 26.15.1](https://nodejs.org/dist/v26.15.1/) を導入し、ターミナルを開き直す。CI は `.nvmrc` と同梱 npm 11.21.3 を使う。`package.json` の engines は動作下限、共同開発の基準は `.nvmrc` と packageManager。
+2. Windows の PowerShell では以下を実行する。既存の clone がある場合はそのフォルダーでバージョンを確認し、[更新手順](../CONTRIBUTING.md) に進む。
 
-公開サイトで遊ぶだけの場合はインストール不要。[操作ガイド](USER_GUIDE.md) を参照。
+```powershell
+git --version
+node --version
+npm.cmd --version
+git clone https://github.com/wlandscape/tarkov-companion.git
+Set-Location tarkov-companion
+npm.cmd ci
+npm.cmd run dev
+```
 
-独立した環境を用意する場合は自分の Supabase プロジェクトに限って [初期構築](DATABASE.md) を行う。`.env.example` を `.env.local` にコピーして URL と publishable key を設定し、開発サーバーを再起動する。管理用キーは使用しない。`npm run check:access` の実行時だけ、誤接続防止の照合先として `SUPABASE_EXPECTED_URL` を別に指定する。
+3. [開発画面](http://127.0.0.1:5173/) を開く。ポートが使用中なら端末に出た URL を確認する。終了は Ctrl+C。macOS / Linux では `npm.cmd` を `npm` に、`Set-Location` を `cd` に読み替える。
+4. `.env.local` のない状態では端末専用になる。グリッドにピンを置き、名前を変え、再読み込みして残ることを確認する。「データ更新」は外部の Tarkov.dev に接続する。地図は設定から読み込むか、[対応版](MAP_COORDINATES.md) を手元の `Maps/` に置く。画像や API の保存済み応答は clone に含まれない。
 
-開発サーバーは 127.0.0.1 に限定する。ホスト名やポートが異なると端末保存の領域も変わる。共有ルームへ自動移行しない。
+Windows でコマンドが見つからない場合は Node.js の導入と PATH を確認する。標準のインストール先なら `start-local.cmd` のダブルクリックも使える。PowerShell の実行ポリシーで npm.ps1 が拒否された場合は `npm.cmd` を使う。依存や lockfile の更新後は再度 `npm ci` を実行する。
+
+## 接続先を分ける
+
+| 状況                                   | 結果                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| 開発サーバーで接続用の 2 変数が両方空  | 端末専用。認証なし                                                          |
+| URL と公開用キーの両方を設定           | Supabase Auth、利用承認、招待制ルーム。接続失敗時は端末に自動切り替えしない |
+| 片方だけ、形式不正、本番ビルドの未設定 | 操作不可。値とビルド環境を確認                                              |
+
+既存の `.env.local` があると開発時も接続される。本番データに触れずに試す場合は新規 clone を使う。端末データはブラウザーとオリジン単位で分かれる。ポートやホストを変更すると別領域になり、自動移行されない。
+
+共有機能を検証する場合だけ、許可された専用環境で [DB 構築](DATABASE.md) と Auth 設定（一般登録と匿名ログイン OFF、メール認証 ON）を行う。`.env.example` を新しい `.env.local` にコピーし、下記を設定して再起動する。既存ファイルを上書きしない。
+
+- `VITE_SUPABASE_URL` は接続するプロジェクトの HTTPS URL。
+- `VITE_SUPABASE_PUBLISHABLE_KEY` は同プロジェクトの `sb_publishable_` で始まる公開用キー。管理用キーは使わない。
+- `SUPABASE_EXPECTED_URL` は検査用。プロジェクト管理画面で別途確認した正しい URL を末尾のスラッシュなしで指定。ブラウザーに渡さない。
+
+`npm run verify` は外部 DB の設定がなくても使える。`npm run check:access` は指定先を読み取り検査する。`npm run build` の後の `npm run check:dist` は公開用設定が必要。詳しくは [検証方法](TEST_REPORT.md) と [公開手順](DEPLOYMENT.md) を参照。

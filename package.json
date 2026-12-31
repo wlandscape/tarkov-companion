@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "npm@11.21.3",
   "engines": {
     "node": ">=24.15.0",
     "npm": ">=10"
@@ -11,7 +12,9 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "check:access": "node --env-file=.env.local scripts/check-access.ts",
+    "verify": "npm run lint && npm run format:check && npm test && npm run build",
+    "check:access": "node --env-file-if-exists=.env.local scripts/check-access.ts",
+    "check:dist": "node --env-file-if-exists=.env.local scripts/check-dist.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

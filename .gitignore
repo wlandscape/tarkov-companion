@@ -13,3 +13,6 @@ supabase/.temp/
 
 # Personal local maps, served only during loopback development
 /Maps/
+/Maps*.zip
+/Maps*.7z
+/Maps*.rar

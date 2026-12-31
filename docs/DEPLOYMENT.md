@@ -1,12 +1,28 @@
-# GitHub 公開と更新
+# GitHub Pages の更新と復旧
 
-- [ソース](https://github.com/wlandscape/tarkov-companion) は公開リポジトリの `main`。ローカルの非公開の開発履歴を公開ブランチにマージしない。
-- [アプリ](https://wlandscape.github.io/tarkov-companion/) は `gh-pages` のルートを配信。`.nojekyll` と検査済みの Vite の成果物だけを置く。ソースを更新してもアプリは自動更新しない。GitHub の [ブランチ公開の手順](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) を参照。
-- 公開ソースには一般登録の機能がなく、アプリの利用は Supabase Auth と DB の利用承認で制御する。公開用キーと接続 URL はブラウザーに配信される。権限制御の確認を省略しない。メール・パスワードは Supabase Auth に直接送信する。Pages 側へのフォーム送信は CSP で禁止。パスワード認証ではリダイレクトを使わない。メールリンクや OAuth を追加する場合は別途 [リダイレクト設定](https://supabase.com/docs/guides/auth/redirect-urls) と認証フローを再評価する。
+[公開ソース](https://github.com/wlandscape/tarkov-companion) の `main` を [CI and Pages](../.github/workflows/ci-pages.yml) でビルドし、[サイト](https://wlandscape.github.io/tarkov-companion/) に配信する。旧 `gh-pages` ブランチは移行前の配信記録として残す。手元の `dist` を Push しない。
 
-## 手動更新
+## 実行条件
 
-1. 更新の公開許可と対象を確認する。公開版の `main` から作業ブランチを切り、差分とテストを確認する。個人の地図、環境ファイル、端末バックアップ、テスト用 API データ、秘密情報は含めない。
-2. 配信担当者だけが手元の `.env.local` に対象の公開設定を用意する。`npm ci`、`npm run lint`、`npm run format:check`、`npm test`、`npm run build` を実行。公開前に `npm run check:access` で一般登録と匿名アクセスの制限を確認する。
-3. 生成された `dist` に `index.html`、`assets`、`THIRD_PARTY_LICENSES.md` があり、非公開データや不要な資産がないことを確認。`gh-pages` の別の作業ツリーを使い、配信物を差し替えて `.nojekyll` と共にコミットし、承認された変更だけを通常 Push する。権限拡大・課金・強制 Push はしない。
-4. Pages の状態と HTTPS を確認。HTML と参照資産の配信内容、認証、部屋の権限、地図、同期を確認。障害時は配信担当者が直前の正常な配信内容を新しいコミットで戻す。DB の復旧は独立して行い、適用済みの移行を再実行しない。
+| 操作                                             | verify                     | deploy                       |
+| ------------------------------------------------ | -------------------------- | ---------------------------- |
+| main 宛ての Pull Request                         | `npm ci`、`npm run verify` | 実行しない                   |
+| 本家 main への Push・マージ、main からの手動実行 | 同じ検証と公開前検査       | 成功した実行の dist のみ配信 |
+| 別ブランチからの手動実行、Fork での実行          | 通常検証のみ               | 実行しない                   |
+
+検証ジョブのリポジトリ権限は読み取り専用。PR のコードを `pull_request_target` で実行しない。公開前には `npm run check:access` で照合先・一般登録・匿名ログイン・メール認証と匿名アクセス拒否を読み取り確認する。公開設定で再ビルドし、`npm run check:dist` でファイル構成、CSP の接続先、アプリの公開設定を確認する。配信専用ジョブだけに Pages 書き込みと OIDC の権限を渡す。SQL 適用、アカウント変更、地図配布は行わない。
+
+## 管理者向け設定
+
+1. Settings → Actions → General で公式 Actions を許可する。既定トークンは読み取り専用を維持する。外部 PR は差分を精査してから実行を承認する。
+2. Settings → Secrets and variables → Actions → Variables に [SETUP](SETUP.md) の 3 変数を登録する。URL と公開用キーはブラウザーに配信される。秘密鍵、ユーザーのパスワード、PAT は使わない。[DB の所属判定と承認制](SECURITY.md) を維持する。
+3. Settings → Environments → github-pages の配信元をブランチ `main` に限定し、Settings → Pages → Source を GitHub Actions にする。[GitHub のカスタムワークフロー](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) も参照。
+4. [Actions 履歴](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象のコミット、verify と deploy を確認する。変数だけを更新した場合は Run workflow から最新の main を選択する。HTTPS で本体、JS、CSS、ライセンス、ログイン画面を確認する。
+5. 共同編集者を招待する前に、管理者は [ブランチ保護](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) で main 宛て PR と `verify` の成功を必須にすることを推奨する。承認人数はレビューできる人数に合わせる。設定の有無は GitHub で確認する。
+
+## 障害時
+
+- 検証失敗時はその成果物を配信しない。接続エラーでは登録設定、接続先、キー、通信状態を確認する。アクセス制御を緩めて通さない。
+- デプロイ失敗時は Pages の配信元、環境の対象ブランチ、ジョブの権限を確認する。復旧後は最新の main を手動実行する。
+- 公開済みの不具合は正常だったコミットとの差分を確認し、修正または `git revert` を作業ブランチで行い PR 経由で再配信する。過去の実行の再配信や強制 Push は避ける。DB の復旧は独立して計画する。
+- パスワード認証ではリダイレクトを使わない。メールリンクや OAuth を追加する場合は別途 [リダイレクト設定](https://supabase.com/docs/guides/auth/redirect-urls) と CSP を再評価する。
