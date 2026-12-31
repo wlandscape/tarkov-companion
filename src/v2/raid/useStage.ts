@@ -5,8 +5,9 @@ import { useApp } from '../context';
 import { drawings, frameIn, useDrawing } from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
-import { isGlyph } from '../map/glyphs';
-import { spotsOn } from '../logic/plan';
+import { isGlyph, looks } from '../map/glyphs';
+import { floorsOf } from '../map/levels';
+import { belongsTo, spotsOn } from '../logic/plan';
 import { goalDone, progressOf } from '../logic/progress';
 import type { Exit, Goal, Spot, Task } from '../types';
 import { traderColor } from '../ui/parts';
@@ -65,9 +66,10 @@ export function useStage(card: string, open: (id: string) => void) {
     [drawing, projection],
   );
 
+  const separate = sheetFloors && sheetFloors.length > 1 ? sheetFloors : null;
   const floors = useMemo(() => {
     if (!map) return [];
-    if (sheetFloors && sheetFloors.length > 1) return sheetFloors;
+    if (separate) return separate;
     const used = [
       ...map.exits,
       ...book.pins,
@@ -77,24 +79,51 @@ export function useStage(card: string, open: (id: string) => void) {
     ].flatMap((p) => (p.mapId === map.id && p.floor ? [p.floor] : []));
     const known = new Set([
       '1F',
+      ...floorsOf(map.key),
       ...(own ? [] : Object.keys(drawings[map.key]?.floors ?? {})),
       ...used,
     ]);
     return levels.filter((f) => known.has(f));
-  }, [map, own, sheetFloors, book, state.friends]);
+  }, [map, own, separate, book, state.friends]);
+  // While no task is planned or held here, the map shows what there is to do.
+  const rest =
+    prefs.rest ??
+    !catalog.tasks.some(
+      (t) =>
+        letters.has(t.id) ||
+        (map &&
+          progressOf(book, t.id).status === 'active' &&
+          belongsTo(t, map.id, book)),
+    );
 
-  const { marks, lines, areas, infos } = useMemo(() => {
+  const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
       lines: Line[] = [],
       areas: Area[] = [],
-      infos = new Map<string, Info>();
-    if (!map) return { marks, lines, areas, infos };
+      infos = new Map<string, Info>(),
+      perFloor = new Map<string, number>();
+    if (!map) return { marks, lines, areas, infos, perFloor };
     const shown = (layer: string) => !prefs.hidden.includes(layer);
     const here = (s: { mapId: string; floor?: string }) =>
-      s.mapId === map.id && (!floor || !s.floor || s.floor === floor);
+      s.mapId === map.id &&
+      (!floor ||
+        !s.floor ||
+        s.floor === floor ||
+        // A picture without this floor can only show it on the ones it has.
+        !!(separate && !separate.includes(s.floor)));
     const add = (mark: Mark, info: Info) => {
+      const { floor: level } = info.spot,
+        upper = level && level !== '1F';
       marks.push({
         ...mark,
+        level: upper ? level : undefined,
+        badge: !floor && mark.look !== 'rest',
+        named:
+          mark.named ||
+          (prefs.labels &&
+            mark.look !== 'rest' &&
+            // One name is enough for the places of one task.
+            !(mark.group && marks.some((m) => m.group === mark.group))),
         selected: card === mark.id || mark.selected,
         pick: () => open(mark.id),
       });
@@ -102,24 +131,37 @@ export function useStage(card: string, open: (id: string) => void) {
       if (card === mark.id && info.spot.outline)
         areas.push({
           points: info.spot.outline,
-          color: mark.color ?? '#d9cfa0',
+          color: mark.color ?? '#efc374',
         });
     };
 
     for (const task of catalog.tasks) {
-      const text = letters.get(task.id);
-      if (!text && picked !== task.id) continue;
+      const text = letters.get(task.id),
+        { status } = progressOf(book, task.id);
+      const kind =
+        text || picked === task.id
+          ? 'task'
+          : status === 'active'
+            ? 'active'
+            : status === 'open'
+              ? 'rest'
+              : null;
+      if (!kind) continue;
+      if (picked !== task.id && !(kind === 'rest' ? rest : shown(kind)))
+        continue;
       const color = traderColor(traders.get(task.trader)?.name);
       spotsOn(task, map.id, book).forEach((spot, i) => {
+        if (kind !== 'rest' && spot.floor)
+          perFloor.set(spot.floor, (perFloor.get(spot.floor) ?? 0) + 1);
         if (!here(spot)) return;
         add(
           {
             id: 'task/' + task.id + '/' + (spot.goal?.id ?? '') + '/' + i,
             group: task.id,
-            look: 'task',
+            look: kind,
             x: spot.x,
             y: spot.y,
-            text: text ?? '?',
+            text: kind === 'task' ? (text ?? '?') : '',
             title: (text ? text + ' ' : '') + task.name,
             color,
             dashed: spot.candidate,
@@ -169,7 +211,7 @@ export function useStage(card: string, open: (id: string) => void) {
                     }));
                 }
               : undefined,
-          color: scav ? '#a39f8b' : '#8fcf9f',
+          color: looks[scav ? 'scav' : 'exit'][1],
         },
         {
           spot: e,
@@ -215,22 +257,22 @@ export function useStage(card: string, open: (id: string) => void) {
       'transit',
       'transit',
       map.transits,
-      '#9cc8e0',
+      looks.transit[1],
       '別マップへの移動地点',
     );
-    spots('lock', 'lock', map.locks, '#d2b98a', 'この鍵で開く扉');
-    spots('hazard', 'hazard', map.hazards, '#ef8d7a', '入ると危険な場所');
+    spots('lock', 'lock', map.locks, looks.lock[1], 'この鍵で開く扉');
+    spots('hazard', 'hazard', map.hazards, looks.hazard[1], '入ると危険な場所');
     if (shown('hazard'))
       for (const h of map.hazards)
         if (h.outline && here(h))
-          areas.push({ points: h.outline, color: '#ef8d7a' });
+          areas.push({ points: h.outline, color: looks.hazard[1] });
     if (shown('boss'))
       map.bosses.forEach((b) =>
         spots(
           'boss',
           'boss',
           b.spots,
-          '#e58ba0',
+          looks.boss[1],
           'マップへの出現率 ' + Math.round(b.chance * 100) + '%',
         ),
       );
@@ -284,7 +326,12 @@ export function useStage(card: string, open: (id: string) => void) {
               },
             );
       const visible = (fix: Fix) => own || fresh(fix, now);
-      if (m.fix && here(m.fix) && visible(m.fix) && (own || shown('friend')))
+      if (
+        m.fix &&
+        here(m.fix) &&
+        visible(m.fix) &&
+        shown(own ? 'me' : 'friend')
+      )
         add(
           {
             id: 'fix/' + m.userId,
@@ -311,8 +358,8 @@ export function useStage(card: string, open: (id: string) => void) {
         ? (routes.find((r) => r.id === routeId) ?? routes[0])
         : undefined;
       for (const r of own ? (route ? [route] : []) : routes) {
-        if (!own && !shown('friend')) continue;
-        const color = own ? '#ece9dc' : markerColors[m.color].hex;
+        if (!shown(own ? 'route' : 'friend')) continue;
+        const color = own ? '#eef1f0' : markerColors[m.color].hex;
         lines.push({
           points: r.points.filter(here),
           color,
@@ -368,7 +415,7 @@ export function useStage(card: string, open: (id: string) => void) {
           });
         }
     }
-    return { marks, lines, areas, infos };
+    return { marks, lines, areas, infos, perFloor };
   }, [
     traders,
     change,
@@ -378,6 +425,9 @@ export function useStage(card: string, open: (id: string) => void) {
     map,
     book,
     prefs.hidden,
+    prefs.labels,
+    rest,
+    separate,
     floor,
     card,
     open,
@@ -393,6 +443,13 @@ export function useStage(card: string, open: (id: string) => void) {
     map,
     floor,
     floors,
+    /** Floors that neither a picture nor a mark of this map uses. */
+    spare: separate ? [] : levels.filter((f) => !floors.includes(f)),
+    /** Places of chosen and held tasks on each floor. */
+    perFloor,
+    /** True when the drawing has nothing of its own for a floor. */
+    unseen: (f: string) => !!drawing && f !== '1F' && !drawing.floors?.[f],
+    rest,
     image,
     frame,
     /** The dots stand in for a drawing that is missing or failed to load. */

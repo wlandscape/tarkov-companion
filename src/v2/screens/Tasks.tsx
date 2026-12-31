@@ -1,11 +1,12 @@
 import { Search } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
-import type { State } from '../logic/unlock';
+import { stateText, type State } from '../logic/unlock';
 import { kinds, type Kind, type Task } from '../types';
 import { Kinds, StateTag, TaskMarks, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
+import { useSearch } from '../ui/useSearch';
 import { Kappa } from './Kappa';
 import { TaskDetail } from './TaskDetail';
 
@@ -17,12 +18,6 @@ const views: [View, string][] = [
   ['done', '完了'],
   ['all', 'すべて'],
 ];
-const fold = (s: string) =>
-  s
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
-    .replace(/[\s\-・]+/g, '');
 
 export function Tasks({ part }: { part: string }) {
   const { index, data } = useApp();
@@ -65,7 +60,13 @@ export function Tasks({ part }: { part: string }) {
 }
 
 function List({ current }: { current?: Task }) {
-  const { catalog, traders, verdicts, book, kappa } = useApp();
+  const { catalog, verdicts, book, kappa, judged } = useApp();
+  // Without judging, tasks are held, done, or neither.
+  const tabs = judged
+    ? views
+    : views
+        .filter(([v]) => v !== 'soon' && v !== 'locked')
+        .map(([v, name]) => [v, v === 'now' ? '残り' : name] as const);
   const [view, look] = useState<View>('now'),
     [query, type] = useState(''),
     [trader, byTrader] = useState(''),
@@ -75,41 +76,23 @@ function List({ current }: { current?: Task }) {
     [limit, more] = useState(60);
   const words = useDeferredValue(query);
 
-  const texts = useMemo(
-    () =>
-      new Map(
-        catalog.tasks.map((t) => [
-          t.id,
-          fold(
-            [
-              t.name,
-              traders.get(t.trader)?.name,
-              ...t.goals.flatMap((g) => [
-                g.text,
-                ...g.needs.flatMap((n) => n.names),
-              ]),
-            ].join(' '),
-          ),
-        ]),
-      ),
-    [catalog, traders],
-  );
+  const search = useSearch();
   const pool = useMemo(() => {
-    const terms = words.split(/\s+/).map(fold).filter(Boolean);
+    const matches = search(words);
     return catalog.tasks.filter(
       (t) =>
         (!trader || t.trader === trader) &&
         (!mapId || t.goals.some((g) => g.maps.includes(mapId))) &&
         (!kind || t.goals.some((g) => g.kind === kind)) &&
         (!kappaOnly || kappa.has(t.id)) &&
-        terms.every((w) => texts.get(t.id)!.includes(w)),
+        matches(t),
     );
-  }, [catalog, words, trader, mapId, kind, kappaOnly, kappa, texts]);
+  }, [catalog, words, trader, mapId, kind, kappaOnly, kappa, search]);
 
   const state = (t: Task): State => verdicts.get(t.id)?.state ?? 'locked';
   const soon = (t: Task) => state(t) === 'locked' && !!verdicts.get(t.id)!.soon;
   const fits: Record<View, (t: Task) => boolean> = {
-    now: (t) => state(t) === 'active' || state(t) === 'ready',
+    now: (t) => ['active', 'ready', 'open'].includes(state(t)),
     soon,
     locked: (t) => state(t) === 'locked' && !soon(t),
     done: (t) => state(t) === 'done',
@@ -120,12 +103,14 @@ function List({ current }: { current?: Task }) {
   const order: Record<State, number> = {
     active: 0,
     ready: 1,
+    open: 1,
     locked: 2,
     done: 3,
   };
   const list = pool
     .filter(fits[active])
     .sort((a, b) => order[state(a)] - order[state(b)]);
+  const mixed = active === 'now' || active === 'all';
   const change = (fn: () => void) => {
     fn();
     more(60);
@@ -192,7 +177,7 @@ function List({ current }: { current?: Task }) {
           </label>
         </div>
         <div className="views" role="group" aria-label="状態で絞り込む">
-          {views.map(([v, name]) => (
+          {tabs.map(([v, name]) => (
             <button
               key={v}
               type="button"
@@ -207,8 +192,16 @@ function List({ current }: { current?: Task }) {
         </div>
       </div>
       <ul className="results">
-        {list.slice(0, limit).map((t) => (
-          <Row key={t.id} task={t} current={t === current} state={state(t)} />
+        {list.slice(0, limit).map((t, i) => (
+          <Fragment key={t.id}>
+            {mixed && (!i || state(list[i - 1]!) !== state(t)) && (
+              <li className="divider">
+                {stateText[state(t)]}
+                <span>{list.filter((x) => state(x) === state(t)).length}</span>
+              </li>
+            )}
+            <Row task={t} current={t === current} state={state(t)} />
+          </Fragment>
         ))}
         {list.length > limit && (
           <li>
@@ -276,7 +269,6 @@ function Row({
         aria-current={current || undefined}
         onClick={() => go('tasks/' + task.id)}
       >
-        <TraderTag id={task.trader} />
         <span className="grow">
           <span className="result-name">
             {task.name}
@@ -284,11 +276,12 @@ function Row({
           </span>
           {state === 'locked' ? (
             <span className="reason">
-              {reasons[0]?.text}
+              <TraderTag id={task.trader} /> {reasons[0]?.text}
               {reasons.length > 1 && ' ほか ' + (reasons.length - 1) + ' 件'}
             </span>
           ) : (
             <span className="result-info">
+              <TraderTag id={task.trader} />
               <Kinds goals={task.goals} />
               {names && (
                 <span>
@@ -300,7 +293,7 @@ function Row({
           )}
         </span>
       </button>
-      {state === 'ready' ? (
+      {state === 'ready' || state === 'open' ? (
         <button type="button" onClick={() => setStatus(task, 'active')}>
           受注した
         </button>

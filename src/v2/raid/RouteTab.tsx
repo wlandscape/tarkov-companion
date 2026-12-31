@@ -4,6 +4,7 @@ import { nearestOrder } from '../../features/map/world';
 import { markerColors } from '../../types/domain';
 import { uid, type Pin, type Route } from '../../types/raid';
 import { useApp } from '../context';
+import { looks } from '../map/glyphs';
 import { belongsTo } from '../logic/plan';
 import { progressOf, type Patch } from '../logic/progress';
 import { suggestStops } from '../logic/route';
@@ -27,9 +28,9 @@ export const putPin =
 /** The exit chosen for this map, matched by name as the data has no id. */
 export function useExit() {
   const { map, book } = useApp();
-  return map && book.raidMap === map.id && book.exit
-    ? map.exits.find((e) => e.title === book.exit && e.faction !== 'scav')
-    : undefined;
+  if (!map || book.raidMap !== map.id || !book.exit) return;
+  const same = map.exits.filter((e) => e.title === book.exit);
+  return same.find((e) => e.faction !== 'scav') ?? same[0];
 }
 
 export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
@@ -116,6 +117,26 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             <Plus />
             地図で足す
           </button>
+          {route && (
+            <button
+              type="button"
+              onClick={() => {
+                const fresh: Route = {
+                  id: uid(),
+                  name: map.name + ' ' + (routes.length + 1),
+                  mapId: map.id,
+                  points: [],
+                  shared: false,
+                };
+                if (!change(putRoute(fresh))) return;
+                openRoute(fresh.id);
+                setTool({ kind: 'route' });
+                turn('map');
+              }}
+            >
+              新しいルート
+            </button>
+          )}
         </div>
         {others.length > 0 && (
           <label className="inline">
@@ -279,9 +300,10 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                       <button
                         type="button"
                         className="plain grow"
-                        onClick={() => show(p)}
+                        onClick={() => show(p, 'route')}
                       >
                         {p.name}
+                        {p.floor !== '1F' && <small>{p.floor}</small>}
                       </button>
                     )}
                   </li>
@@ -309,7 +331,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                     <button
                       type="button"
                       className="plain grow"
-                      onClick={() => show(p)}
+                      onClick={() => show(p, 'friend')}
                     >
                       {p.name}
                     </button>
@@ -358,9 +380,10 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
               <button
                 type="button"
                 className="plain grow"
-                onClick={() => show(p)}
+                onClick={() => show(p, 'pin')}
               >
                 {p.name}
+                {p.floor !== '1F' && <small>{p.floor}</small>}
                 {p.note && <small>{p.note}</small>}
                 {(p.shared || p.temporary) && (
                   <small>
@@ -383,6 +406,48 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             </li>
           ))}
         </ul>
+      </section>
+      <section className="group">
+        <h3>脱出地点</h3>
+        <p className="note">押すと、地図のその場所へ移ります。</p>
+        <ul>
+          {(['pmc', 'shared', 'scav'] as const).flatMap((side) =>
+            map.exits
+              .filter((e) => e.faction === side)
+              .map((e, i) => (
+                <li className="item" key={side + i}>
+                  <span
+                    className="pin-dot"
+                    style={{
+                      color: looks[side === 'scav' ? 'scav' : 'exit'][1],
+                    }}
+                  >
+                    <Icon name="exit" />
+                  </span>
+                  <button
+                    type="button"
+                    className="plain grow"
+                    onClick={() => show(e, side === 'scav' ? 'scav' : 'exit')}
+                  >
+                    {e.title}
+                    <small>
+                      {[
+                        { pmc: 'PMC', shared: 'PMC と Scav', scav: 'Scav' }[
+                          side
+                        ],
+                        e.floor,
+                        e.cost && '必要: ' + e.cost,
+                        e.power && 'スイッチ',
+                      ]
+                        .filter(Boolean)
+                        .join('、')}
+                    </small>
+                  </button>
+                </li>
+              )),
+          )}
+        </ul>
+        {!map.exits.length && <p className="note">データにありません。</p>}
       </section>
     </>
   );

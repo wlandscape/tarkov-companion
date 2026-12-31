@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useApp } from '../context';
 import { goalDone } from '../logic/progress';
 import { packLabel } from '../logic/plan';
@@ -18,7 +19,10 @@ export function GoalLine({
   locate?: boolean;
 }) {
   const { book, map, show, warm } = useApp();
-  const spot = goal.spots.find((s) => s.mapId === map?.id);
+  const spots = goal.spots.filter((s) => s.mapId === map?.id);
+  // Each press moves on to the next place of the same goal.
+  const [turn, next] = useState(0);
+  const spot = spots[turn % spots.length];
   return (
     <li className={'goal' + (goalDone(book, task, goal) ? ' met' : '')}>
       <span className="kind">{kinds[goal.kind]}</span>
@@ -52,10 +56,14 @@ export function GoalLine({
             className="link"
             onClick={() => {
               warm(task.id);
-              show(spot);
+              show(spot, 'task');
+              next(turn + 1);
             }}
           >
             {spot.candidate ? '候補地点を地図で見る' : '地図で見る'}
+            {spots.length > 1 &&
+              ' ' + ((turn % spots.length) + 1) + '/' + spots.length}
+            {spot.floor && spot.floor !== '1F' && '(' + spot.floor + ')'}
           </button>
         )}
       </div>

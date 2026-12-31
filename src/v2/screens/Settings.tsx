@@ -10,6 +10,7 @@ import { useApp } from '../context';
 import { stillShared } from '../data/store';
 import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
+import { DataAge } from '../ui/DataAge';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 
@@ -50,7 +51,9 @@ export function Settings({ part }: { part: string }) {
       <h1>設定</h1>
       <section id="set-profile">
         <h2>自分の状態({mode === 'pve' ? 'PvE' : 'PvP'})</h2>
-        <p className="note">着手できるタスクの判定に使います。</p>
+        <p className="note">
+          着手できるタスクの判定に使います。入力するまでは判定しません。
+        </p>
         <Profile />
       </section>
       <section id="set-data">
@@ -133,6 +136,7 @@ export function Settings({ part }: { part: string }) {
           の公開データを使っています。解放条件は wikiwiki.jp
           の記載と照らし合わせています。
         </p>
+        <DataAge wide />
         <p>
           地図画像は Shebuka ほかの tarkov-dev-svg-maps を CC BY-NC-SA 4.0
           に従って使っています。営利目的では使えません。階を切り替えるために一部を隠し、色を調整して表示しています。

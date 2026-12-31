@@ -1,12 +1,21 @@
-import { ClipboardList, Map as MapIcon, Settings2, Users } from 'lucide-react';
+import {
+  ClipboardList,
+  Compass,
+  Map as MapIcon,
+  Maximize,
+  Minimize,
+  Settings2,
+  Users,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Runtime } from '../app/runtime';
 import { AccessGate, type Account } from '../features/auth/Access';
 import type { Remote } from '../repositories/room';
 import type { Mode } from '../types/raid';
 import { Provider, useApp } from './context';
+import { DataAge } from './ui/DataAge';
 import { stillShared } from './data/store';
-import { Remaining } from './raid/Departure';
+import { RaidTime } from './raid/Departure';
 import { Friends } from './screens/Friends';
 import { Raid } from './screens/Raid';
 import { Settings } from './screens/Settings';
@@ -60,7 +69,7 @@ function Session({
 function Shell() {
   const app = useApp();
   const { screen, part } = useRoute();
-  const { state, mode, setMode, book, prefs, remote, account } = app;
+  const { state, mode, setMode, prefs, remote, account } = app;
   // Rooms need an account, so without login there is no screen for friends.
   const shown = screens.filter(([k]) => k !== 'friends' || account);
   const current = shown.some(([k]) => k === screen) ? screen : 'raid';
@@ -87,7 +96,12 @@ function Shell() {
         本文へ移動
       </a>
       <header className="top">
-        <span className="wordmark">Tarkov Companion</span>
+        <span className="wordmark">
+          <Compass />
+          <span className="wordmark-name">
+            TARKOV <em>COMPANION</em>
+          </span>
+        </span>
         <nav aria-label="画面">
           {shown.map(([key, name, Icon]) => (
             <a
@@ -101,11 +115,6 @@ function Shell() {
           ))}
         </nav>
         <div className="status">
-          {book.start && current !== 'raid' && (
-            <a href="#/raid">
-              レイド中 <Remaining />
-            </a>
-          )}
           <SaveState />
           <Segmented
             label="ゲームモード"
@@ -122,6 +131,9 @@ function Shell() {
               else setMode(next);
             }}
           />
+          <RaidTime />
+          <DataAge />
+          <FullScreen />
         </div>
       </header>
       {state.problem && (
@@ -167,6 +179,36 @@ function Shell() {
       </main>
       <Toasts />
     </div>
+  );
+}
+
+function FullScreen() {
+  const { notify } = useApp();
+  const [on, set] = useState(false);
+  useEffect(() => {
+    const follow = () => set(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', follow);
+    return () => document.removeEventListener('fullscreenchange', follow);
+  }, []);
+  // iPhones allow this for videos only.
+  if (!document.fullscreenEnabled) return null;
+  const name = on ? '全画面を終える' : '全画面にする';
+  return (
+    <button
+      type="button"
+      className="quiet square"
+      aria-label={name}
+      title={name}
+      onClick={() =>
+        void (
+          on
+            ? document.exitFullscreen()
+            : document.documentElement.requestFullscreen()
+        ).catch(() => notify('全画面にできませんでした。'))
+      }
+    >
+      {on ? <Minimize /> : <Maximize />}
+    </button>
   );
 }
 

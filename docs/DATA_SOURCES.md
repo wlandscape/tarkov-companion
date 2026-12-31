@@ -62,3 +62,5 @@
 | チート、レーダー、ESP などでの利用の禁止 | ゲームに接続せず、位置は手動だけにする。自動測位を入れると許諾を失うおそれがある   |
 
 座標の対応値は tarkov-dev の `src/data/maps.json` (MIT、Copyright (c) 2019 Oskar Risberg) を参照した。作者の許諾であり、Battlestate Games の承認を示すものではない。
+
+階の高さも同じ `maps.json` の値を `src/v2/map/levels.ts` に写した。MIT の表示は `src/v2/map/tarkov-dev-LICENSE.txt` に置き、配信する `v2/THIRD_PARTY_LICENSES.md` にも加える。値は 2026-12-31 に、Tarkov.dev の部屋番号付きの扉 (Shoreline の保養所、Customs の寮) と照合した。Shoreline は丘が上の階と判定されるため保養所だけに限り、Interchange の階の名前は地図画像に合わせた。

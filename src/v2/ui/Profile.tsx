@@ -2,13 +2,18 @@ import { useApp } from '../context';
 import type { Player } from '../logic/unlock';
 import { wikiTraders } from '../data/places';
 import { Segmented, TraderTag } from './parts';
+import { judging } from '../data/usePrefs';
 
 /** Level, faction and loyalty. Stored on this device and never shared. */
 export function Profile() {
   const { prefs, setPrefs, player, catalog } = useApp();
   const own = prefs.player;
   const set = (part: Partial<Player>) =>
-    setPrefs((now) => ({ player: { ...now.player, ...part }, known: true }));
+    setPrefs((now) => ({
+      player: { ...now.player, ...part },
+      known: true,
+      judge: now.judge ?? true,
+    }));
   const main = catalog.traders.filter(
     (t) =>
       wikiTraders.includes(t.name) &&
@@ -51,8 +56,9 @@ export function Profile() {
       <div className="loyalty">
         {main.map((t) => (
           <div key={t.id}>
-            <TraderTag id={t.id} />
-            <span className="grow">{t.name}</span>
+            <span className="grow">
+              <TraderTag id={t.id} />
+            </span>
             <Segmented
               label={t.name + ' の LL'}
               value={String(player.ll[t.id] ?? 1)}
@@ -82,6 +88,17 @@ export function Profile() {
           />
         </label>
       )}
+      <label className="inline">
+        <input
+          type="checkbox"
+          checked={judging(prefs)}
+          onChange={(e) => setPrefs({ judge: e.target.checked, known: true })}
+        />
+        着手できるかを、この内容で判定する
+      </label>
+      <p className="note">
+        判定しないときは、受注中と完了のほかを「未着手」として同じように並べます。
+      </p>
       <p className="note">
         この端末だけに保存し、仲間には見せません。受注中や完了にしたタスクから分かる分は自動で引き上げます。
       </p>

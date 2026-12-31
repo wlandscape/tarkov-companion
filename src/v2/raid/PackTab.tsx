@@ -9,7 +9,7 @@ import {
   splitChecklist,
 } from '../logic/plan';
 import { roles, type Role, type Task } from '../types';
-import { TraderTag } from '../ui/parts';
+import { Letter } from '../ui/parts';
 
 const sections: { title: string; roles: Role[]; hint?: string }[] = [
   { title: '鍵', roles: ['key'] },
@@ -32,15 +32,15 @@ export function usePack() {
 }
 
 export function PackTab() {
-  const { change, letters, book, chosen, setPrefs } = useApp();
+  const { change, book, chosen, setPrefs } = useApp();
   const { rows, packed, own } = usePack();
   const [text, type] = useState('');
   const why = (from: (typeof rows)[number]['from']) => (
     <span className="why">
       {[...new Map(from.map((f) => [f.task.id, f.task])).values()].map((t) => (
         <span key={t.id}>
-          <TraderTag id={t.trader} />
-          {letters.get(t.id)} {t.name}
+          <Letter task={t} />
+          {t.name}
         </span>
       ))}
     </span>

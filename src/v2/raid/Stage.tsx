@@ -3,7 +3,10 @@ import {
   Layers,
   LocateFixed,
   MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
   Route as RouteIcon,
+  Type,
   X,
 } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -13,10 +16,11 @@ import type { Point } from '../../types/domain';
 import { fixSchema, fresh, uid, type Pin } from '../../types/raid';
 import { useApp, type Tool } from '../context';
 import { layerNames, type LayerName } from '../data/usePrefs';
+import { looks } from '../map/glyphs';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { stop } from '../logic/route';
-import { Dialog } from '../ui/parts';
+import { Dialog, Icon } from '../ui/parts';
 import { go } from '../ui/route';
 import { putRoute } from './RouteTab';
 import { useStage, type Info } from './useStage';
@@ -31,8 +35,12 @@ const tools = [
 export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
   const { book, prefs, setPrefs, state, store, change, tool, setTool } = app;
+  // A phone has no room for the list, so it opens there only when asked for.
+  const [wide] = useState(
+    () => !!window.matchMedia?.('(min-width: 1200px)').matches,
+  );
   const [card, open] = useState(''),
-    [layers, toggle] = useState(false),
+    [layers, toggle] = useState(wide && prefs.layers),
     [spot, supplement] = useState<Point | null>(null);
   const press = useCallback(
     (id: string) => open((now) => (now === id ? '' : id)),
@@ -42,6 +50,12 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   const { map, floor, info, sheet } = stage;
   if (!map) return null;
   const aligning = tool.kind === 'align' && sheet;
+  const showLayers = (on: boolean) => {
+    toggle(on);
+    if (wide) setPrefs({ layers: on });
+  };
+  const lost = app.focus?.points.every((p) => !stage.projection.covers(p));
+  const mine = state.fix?.mapId === map.id ? state.fix : null;
 
   function addStop(point: Parameters<typeof stop>[0], name: string) {
     const routes = book.routes.filter((r) => r.mapId === map!.id),
@@ -110,69 +124,115 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         areas={stage.areas}
         hot={app.hot}
         focus={app.focus}
+        size={prefs.size}
         aiming={tool.kind !== 'pan'}
+        placing={['pin', 'me', 'spot'].includes(tool.kind)}
         brightness={prefs.brightness}
         contrast={prefs.contrast}
         click={click}
+        side={layers ? 232 : 0}
+        locate={mine ? () => app.show(mine, 'me') : undefined}
       />
-      <div className="tools">
-        <div className="toolset" role="group" aria-label="地図の操作">
-          {tools.map(([kind, name, Icon]) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={tool.kind === kind}
-              onClick={() => setTool({ kind })}
-            >
-              <Icon />
-              {name}
-            </button>
-          ))}
+      {sheet && app.focus && !aligning && lost && (
+        <div className="outside" role="status">
+          選んだ地点は、この画像の外にあります。
+          <button
+            type="button"
+            onClick={() =>
+              setPrefs((now) => ({ customMaps: [...now.customMaps, map.id] }))
+            }
+          >
+            画像を変えて見る
+          </button>
         </div>
+      )}
+      <div className="tools">
+        <button
+          type="button"
+          className="fold"
+          aria-expanded={!prefs.folded}
+          onClick={() => setPrefs({ folded: !prefs.folded })}
+        >
+          {prefs.folded ? <PanelLeftOpen /> : <PanelLeftClose />}
+          {prefs.folded ? '計画を開く' : '計画をたたむ'}
+        </button>
         <div className="toolset">
-          {stage.floors.length > 1 && (
-            <select
-              aria-label="階"
-              value={floor}
-              onChange={(e) => setPrefs({ floor: e.target.value })}
-            >
-              {!(
-                sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1
-              ) && <option value="">全部の階</option>}
-              {stage.floors.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
-          )}
+          <select
+            aria-label="階"
+            value={floor}
+            onChange={(e) => setPrefs({ floor: e.target.value })}
+          >
+            {!(sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1) && (
+              <option value="">全部の階</option>
+            )}
+            {stage.floors.map((f) => {
+              const n = stage.perFloor.get(f);
+              return (
+                <option key={f} value={f}>
+                  {f}
+                  {n ? ' タスク ' + n : ''}
+                  {stage.unseen(f) ? ' 画像なし' : ''}
+                </option>
+              );
+            })}
+            {stage.spare.length > 0 && (
+              <optgroup label="ほかの階">
+                {stage.spare.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
           <button
             type="button"
             aria-expanded={layers}
-            onClick={() => toggle(!layers)}
+            onClick={() => showLayers(!layers)}
           >
             <Layers />
             表示
           </button>
         </div>
       </div>
-      {tool.kind !== 'pan' && !aligning && <Hint tool={tool} floor={floor} />}
-      {layers && (
+      {layers && !aligning && (
         <Display
-          close={() => toggle(false)}
+          close={() => showLayers(false)}
           picture={!!stage.image}
           sheet={!!sheet}
+          rest={stage.rest}
         />
       )}
       {aligning && <Align floor={floor || '1F'} />}
-      {info && !aligning && (
-        <Card
-          info={info}
-          close={() => open('')}
-          editPin={editPin}
-          addStop={() => {
-            const n = addStop(info.spot, info.spot.title);
-            app.notify('ルートの ' + n + ' 番目に入れました。');
-          }}
-        />
+      {!aligning && (
+        <div className="dock">
+          {info && (
+            <Card
+              info={info}
+              close={() => open('')}
+              editPin={editPin}
+              addStop={() => {
+                const n = addStop(info.spot, info.spot.title);
+                app.notify('ルートの ' + n + ' 番目に入れました。');
+              }}
+            />
+          )}
+          {tool.kind !== 'pan' && <Hint tool={tool} floor={floor} />}
+          <div className="toolset" role="group" aria-label="地図の操作">
+            {tools.map(([kind, name, Icon]) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={tool.kind === kind}
+                onClick={() => {
+                  open('');
+                  setTool({ kind });
+                }}
+              >
+                <Icon />
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {spot && tool.task && (
         <SpotForm
@@ -218,7 +278,17 @@ function Card({
       {info.lines.filter(Boolean).map((l) => (
         <p key={l}>{l}</p>
       ))}
-      {spot.floor && <p>階: {spot.floor}</p>}
+      {(spot.floor || spot.altitude !== undefined) && (
+        <p className="note">
+          {[
+            spot.floor && '階: ' + spot.floor,
+            spot.altitude !== undefined &&
+              '高さ: ' + spot.altitude.toFixed(1) + ' m',
+          ]
+            .filter(Boolean)
+            .join('、')}
+        </p>
+      )}
       <div className="row">
         {exit && exit.faction !== 'scav' && (
           <button
@@ -354,7 +424,7 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
                   });
                   fail(false);
                   void store.position(next, sharing);
-                  show(next);
+                  show(next, 'me');
                   setTool({ kind: 'pan' });
                 } catch {
                   fail(true);
@@ -391,19 +461,49 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
   );
 }
 
+/** The mark of a layer as it looks on the map. */
+function Sign({ layer }: { layer: LayerName }) {
+  if (layer === 'place')
+    return (
+      <span className="layer-sign">
+        <Type />
+      </span>
+    );
+  if (['task', 'active', 'rest', 'route'].includes(layer))
+    return (
+      <span className="layer-sign">
+        <b className={'sign-' + layer}>
+          {{ task: 'A', route: '1' }[layer as string]}
+        </b>
+      </span>
+    );
+  const [name, color] = looks[layer as keyof typeof looks];
+  return (
+    <span className="layer-sign" style={{ color }}>
+      <Icon name={name} />
+    </span>
+  );
+}
+
 function Display({
   close,
   picture,
   sheet,
+  rest,
 }: {
   close: () => void;
   picture: boolean;
   sheet: boolean;
+  /** Whether the other tasks are shown right now. */
+  rest: boolean;
 }) {
-  const { prefs, setPrefs, map, setTool } = useApp();
+  const { prefs, setPrefs, map, setTool, remote } = useApp();
+  const names = (Object.keys(layerNames) as LayerName[]).filter(
+    (l) => l !== 'friend' || remote,
+  );
   const custom = prefs.customMaps.includes(map!.id);
   return (
-    <section className="popover" aria-label="地図の表示">
+    <section className="popover layers" aria-label="地図の表示">
       <div className="card-head">
         <h3>地図に出す物</h3>
         <button
@@ -416,14 +516,18 @@ function Display({
         </button>
       </div>
       <ul>
-        {(Object.keys(layerNames) as LayerName[]).map((l) => (
+        {names.map((l) => (
           <li key={l}>
-            <label className="inline">
+            <label className="layer">
+              <Sign layer={l} />
+              <span className="grow">{layerNames[l]}</span>
               <input
                 type="checkbox"
-                checked={!prefs.hidden.includes(l)}
+                role="switch"
+                checked={l === 'rest' ? rest : !prefs.hidden.includes(l)}
                 onChange={(e) => {
                   const on = e.target.checked;
+                  if (l === 'rest') return setPrefs({ rest: on });
                   setPrefs((now) => ({
                     hidden: on
                       ? now.hidden.filter((x) => x !== l)
@@ -431,68 +535,85 @@ function Display({
                   }));
                 }}
               />
-              {layerNames[l]}
             </label>
           </li>
         ))}
+        <li>
+          <label className="layer apart">
+            <span className="grow">印の名前を常に表示</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={prefs.labels}
+              onChange={(e) => setPrefs({ labels: e.target.checked })}
+            />
+          </label>
+        </li>
       </ul>
-      <h3>背景</h3>
-      {(sheet || custom) && (
-        <label className="inline">
+      <details>
+        <summary>印の大きさと背景</summary>
+        <label>
+          印の大きさ {prefs.size}%
           <input
-            type="checkbox"
-            checked={!custom}
-            onChange={(e) => {
-              const on = e.target.checked;
-              setPrefs((now) => ({
-                customMaps: [
-                  ...now.customMaps.filter((id) => id !== map!.id),
-                  ...(on ? [] : [map!.id]),
-                ],
-              }));
-            }}
+            type="range"
+            min={70}
+            max={170}
+            step={5}
+            value={prefs.size}
+            onChange={(e) => setPrefs({ size: Number(e.target.value) })}
           />
-          端末の地図画像を使う
         </label>
-      )}
-      {picture ? (
-        <>
-          {(['brightness', 'contrast'] as const).map((k) => (
-            <label key={k}>
-              {k === 'brightness' ? '明るさ' : 'コントラスト'} {prefs[k]}%
-              <input
-                type="range"
-                min={40}
-                max={180}
-                value={prefs[k]}
-                onChange={(e) => setPrefs({ [k]: Number(e.target.value) })}
-              />
-            </label>
-          ))}
-          {sheet && (
-            <button
-              type="button"
-              onClick={() => {
-                setTool({ kind: 'align' });
-                close();
+        {(sheet || custom) && (
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={!custom}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setPrefs((now) => ({
+                  customMaps: [
+                    ...now.customMaps.filter((id) => id !== map!.id),
+                    ...(on ? [] : [map!.id]),
+                  ],
+                }));
               }}
-            >
-              画像の位置を合わせる
-            </button>
-          )}
-        </>
-      ) : (
-        <p className="note">
-          このマップは使える画像がないので、公開されているコンテナ、扉、出現地点の座標を点で描いています。
-        </p>
-      )}
-      <button
-        type="button"
-        className="link"
-        onClick={() => go('settings/maps')}
-      >
-        自分の地図画像を設定する
-      </button>
+            />
+            端末の地図画像を使う
+          </label>
+        )}
+        {picture ? (
+          <>
+            {(['brightness', 'contrast'] as const).map((k) => (
+              <label key={k}>
+                {k === 'brightness' ? '明るさ' : 'コントラスト'} {prefs[k]}%
+                <input
+                  type="range"
+                  min={40}
+                  max={180}
+                  value={prefs[k]}
+                  onChange={(e) => setPrefs({ [k]: Number(e.target.value) })}
+                />
+              </label>
+            ))}
+            {sheet && (
+              <button type="button" onClick={() => setTool({ kind: 'align' })}>
+                画像の位置を合わせる
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="note">
+            このマップは使える画像がないので、公開されているコンテナ、扉、出現地点の座標を点で描いています。
+          </p>
+        )}
+        <button
+          type="button"
+          className="link"
+          onClick={() => go('settings/maps')}
+        >
+          自分の地図画像を設定する
+        </button>
+      </details>
     </section>
   );
 }

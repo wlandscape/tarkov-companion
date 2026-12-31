@@ -1,3 +1,4 @@
+import { appendFileSync, readFileSync } from 'node:fs';
 import { mergeConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import current from './vite.config.ts';
@@ -20,6 +21,17 @@ export default defineConfig((env) =>
             if (closed === html) throw new Error('CSP not found.');
             return closed;
           },
+        },
+      },
+      {
+        // The list only knows npm packages. The floor heights are copied.
+        name: 'v2-copied-licenses',
+        writeBundle() {
+          appendFileSync(
+            'dist/v2/THIRD_PARTY_LICENSES.md',
+            '\n## tarkov-dev, floor heights and map positions (MIT)\n\n' +
+              readFileSync('src/v2/map/tarkov-dev-LICENSE.txt', 'utf8'),
+          );
         },
       },
     ],

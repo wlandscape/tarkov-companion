@@ -3,13 +3,12 @@ import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
-import { Segmented, StateTag, TraderTag, useTrader } from '../ui/parts';
+import { Segmented, StateTag, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
 
 export function TaskDetail({ task }: { task: Task }) {
   const app = useApp();
   const { book, verdicts, catalog, index, state, kappa, traders } = app;
-  const trader = useTrader(task.trader);
   const verdict = verdicts.get(task.id)!,
     { status, chosen } = progressOf(book, task.id);
   const next = catalog.tasks.filter((t) =>
@@ -53,16 +52,13 @@ export function TaskDetail({ task }: { task: Task }) {
         一覧
       </a>
       <header>
-        <TraderTag id={task.trader} />
-        <div className="grow">
-          <h1>{task.name}</h1>
-          <p className="note">
-            {trader.name}
-            {task.level > 0 && '、レベル ' + task.level + ' から'}
-            {task.faction !== 'Any' && '、' + task.faction + ' だけ'}
-            {kappa.has(task.id) && '、Kappa に必要'}
-          </p>
-        </div>
+        <p className="about">
+          <TraderTag id={task.trader} />
+          {task.level > 0 && <span>レベル {task.level} から</span>}
+          {task.faction !== 'Any' && <span>{task.faction} だけ</span>}
+          {kappa.has(task.id) && <span>Kappa に必要</span>}
+        </p>
+        <h1>{task.name}</h1>
       </header>
       <Segmented
         label="状態"

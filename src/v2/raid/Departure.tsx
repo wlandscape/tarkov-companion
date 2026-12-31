@@ -1,9 +1,10 @@
+import { Timer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { allGoalsDone, revertProgress, setProgress } from '../logic/progress';
 import { goalsOn, outside } from '../logic/plan';
 import { assess } from '../logic/unlock';
-import { Dialog, TraderTag } from '../ui/parts';
+import { Dialog, Letter, TraderTag } from '../ui/parts';
 import { clock, useNow } from '../ui/useNow';
 import { GoalLine } from './GoalLine';
 import { usePack } from './PackTab';
@@ -22,11 +23,12 @@ export function Departure() {
       !r.optional &&
       !packed.has(r.label),
   ).length;
-  const choices = [
-    ...new Set(
-      map.exits.filter((e) => e.faction !== 'scav').map((e) => e.title),
-    ),
-  ];
+  const titles = (scav: boolean) =>
+    map.exits
+      .filter((e) => (e.faction === 'scav') === scav)
+      .map((e) => e.title);
+  const choices = [...new Set(titles(false))],
+    scav = [...new Set(titles(true))].filter((t) => !choices.includes(t));
   return (
     <div className="departure">
       <div className="fields">
@@ -48,6 +50,13 @@ export function Departure() {
             {choices.map((title) => (
               <option key={title}>{title}</option>
             ))}
+            {scav.length > 0 && (
+              <optgroup label="Scav">
+                {scav.map((title) => (
+                  <option key={title}>{title}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         <label>
@@ -116,6 +125,30 @@ export function Remaining() {
   );
 }
 
+/** Always in the header: the time left, or the time the next raid will have. */
+export function RaidTime() {
+  const { map, book, turn } = useApp();
+  if (!map) return null;
+  const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
+  return (
+    <a
+      className={'timer' + (book.start ? ' on' : '')}
+      href="#/raid"
+      onClick={() => turn('plan')}
+    >
+      <Timer />
+      <span className="hidden-text">
+        {book.start ? 'レイドの残り時間' : 'レイドの時間'}
+      </span>
+      {book.start ? (
+        <Remaining />
+      ) : (
+        <span className="remaining">{clock(minutes * 60000)}</span>
+      )}
+    </a>
+  );
+}
+
 export function Running() {
   const { map, book, catalog, letters, openMap } = useApp();
   const [ending, end] = useState(false);
@@ -164,8 +197,9 @@ export function Running() {
           return (
             <section className="group" key={t.id}>
               <h3 className="running-task">
+                <Letter task={t} />
+                <span className="grow">{t.name}</span>
                 <TraderTag id={t.trader} />
-                {letters.get(t.id)} {t.name}
               </h3>
               <ul className="goals">
                 {goals.map((g) => (
@@ -206,6 +240,7 @@ export function Running() {
 function Finish({ close }: { close: () => void }) {
   const app = useApp();
   const { book, catalog, letters, change, state, store, prefs, verdicts } = app;
+  const { judged } = app;
   const tasks = catalog.tasks.filter((t) => letters.has(t.id));
   const [turned, turn] = useState<Record<string, boolean>>({});
   const done = useMemo(
@@ -230,7 +265,7 @@ function Finish({ close }: { close: () => void }) {
         checklist: own.map((c) => ({ ...c, done: false })),
         pins: b.pins.filter((p) => !p.temporary),
       });
-    const next = assess(catalog, patch(book), prefs.player).verdicts;
+    const next = assess(catalog, patch(book), prefs.player, judged).verdicts;
     const opened = [...next].filter(
       ([id, v]) => v.state === 'ready' && verdicts.get(id)?.state === 'locked',
     );
@@ -279,8 +314,9 @@ function Finish({ close }: { close: () => void }) {
             return (
               <section className="group" key={t.id}>
                 <h3 className="running-task">
+                  <Letter task={t} />
+                  <span className="grow">{t.name}</span>
                   <TraderTag id={t.trader} />
-                  {t.name}
                 </h3>
                 <ul className="goals">
                   {t.goals
