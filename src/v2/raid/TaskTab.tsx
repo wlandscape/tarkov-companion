@@ -4,15 +4,14 @@ import { useApp } from '../context';
 import { anywhere, belongsTo, goalsOn } from '../logic/plan';
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import type { Task } from '../types';
-import { Dialog, Kinds, TraderTag, useTrader } from '../ui/parts';
+import { Dialog, Kinds, TaskMarks, TraderTag, useTrader } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
 
 export function TaskRow({ task }: { task: Task }) {
   const app = useApp();
-  const { book, map, letters, kappa, choose, warm, hot, state, picked, pick } =
-    app;
+  const { book, map, letters, choose, warm, hot, state, picked, pick } = app;
   const [open, toggle] = useState(false);
   const { color } = useTrader(task.trader);
   if (!map) return null;
@@ -54,7 +53,7 @@ export function TaskRow({ task }: { task: Task }) {
           <span className="grow">
             <span>
               {task.name}
-              {kappa.has(task.id) && <span className="kappa-mark">Kappa</span>}
+              <TaskMarks task={task} />
             </span>
             {!open && <Kinds goals={goals} />}
             {with_.length > 0 && (

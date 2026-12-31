@@ -185,6 +185,16 @@ it('finds, completes and restores tasks from the list', async () => {
   press(/^元に戻す/);
   expect(saved().progress).toEqual({});
 });
+it('tells tasks for one faction apart', async () => {
+  await open();
+  await ready();
+  await visit('#/tasks');
+  const name = (text: string) =>
+    screen.getAllByText(text, { exact: false, selector: '.result-name' })[0]!
+      .textContent;
+  expect(name('bear name')).toBe('bear nameBEAR');
+  expect(name('first name')).toBe('first nameKappa');
+});
 it('shows Kappa as a separate view with its own checks', async () => {
   localStorage[bookKey('regular')] = JSON.stringify(
     setProgress({ third: { status: 'done' } })(blank()),

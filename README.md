@@ -10,8 +10,12 @@
 
 1. ログインし「ルーム」で部屋を選ぶか、表示名と招待コードを入力して参加します。
 2. PvP / PvE を選び「データ更新」で Tarkov.dev のマップ・タスク情報を取得します。
-3. 画像は配布していません。グリッドを使うか、設定の「端末の地図」で利用権のある対応画像を読み込みます。
+3. 現在の版では画像を配布していません。グリッドを使うか、設定の「端末の地図」で利用権のある対応画像を読み込みます。
 4. 「ピン」「現在地」「経由地」で作戦を共有します。位置共有は初期 OFF で、手動指定から 90 秒で仲間の画面から消えます。
+
+## 新しい版 (試作)
+
+現在の版を残したまま、別の画面を `src/v2` に作っています。開発環境では [/v2/](http://127.0.0.1:5173/v2/) で開きます。使い方と確認済みの範囲は [新しい版の説明](docs/v2/README.md) を参照してください。
 
 ## 開発を始める
 
@@ -33,6 +37,7 @@ npm run dev
 | ログイン、承認、接続モード     | [起動処理](src/app/runtime.ts)、[認証](src/features/auth/Access.tsx)、[仕様](docs/SPECIFICATION.md) |
 | 地図・ピン・タスク・レイド計画 | [機能別 UI](src/features)、[座標](docs/MAP_COORDINATES.md)、[スタイル](src/styles/main.css)         |
 | 保存・同期・権限               | [更新処理](src/app/useWorkspace.ts)、[保存処理](src/repositories)、[DB](docs/DATABASE.md)           |
+| 新しい版 (`/v2/`)              | [説明と構成](docs/v2/README.md)、[画面と処理](src/v2)、[テスト](tests/v2)                           |
 | 外部データ、画像               | [カタログ](src/services/tarkov/catalog.ts)、[出典と利用条件](docs/DATA_SOURCES.md)                  |
 | 回帰テスト、配信               | [テスト](tests)、[Actions](.github/workflows/ci-pages.yml)、[公開手順](docs/DEPLOYMENT.md)          |
 

@@ -25,7 +25,7 @@
 
 - [Tarkov GPS](https://tarkovgps.com/) の階層選択、仲間との共有、ピン配置と、[Tarkov Task Map](https://tarkovtaskmap.github.io/) の左右パネル、脱出地点、タスク絞り込み、バックアップを確認。デザインやコードの転用は行っていない。[Claude Artifact](https://claude.ai/artifact/NfySpkecrmiuFYM93H8A9Q) は取得できず、内容未確認。
 - [Tarkov.dev](https://tarkov.dev/api/) は EFT 関連ツールへの API 利用を無料で案内している。旧 GraphQL は終了の応答。現行の [JSON API 一覧](https://json.tarkov.dev/endpoints) に従い regular と pve の tasks / maps を取得。調査時の通常 PvP は 506 件、PvE は 523 件のタスク。日本語の訳は tasks_ja、items_ja、traders_ja、maps_ja の辞書を使用できる。データの複製配布許可は別途確認が必要。調査用応答は .local-tools/research 内にあり、Git 追跡対象外。
-- [コミュニティ地図](https://github.com/the-hideout/tarkov-dev-svg-maps) は利用条件と用途の制限を確認するまで採用保留。実地図の画像は同梱していない。
+- [コミュニティ地図](https://github.com/the-hideout/tarkov-dev-svg-maps) は 2026-12-31 に条件を確認し、新しい版だけで採用した。現在の版には実地図の画像を同梱していない。[確認した内容](#新しい版で配る地図画像) を参照。
 
 ## 実装に取り込んだ範囲
 
@@ -47,3 +47,18 @@
 | Woods、Lighthouse、Reserve、Shoreline、Streets of Tarkov | Jindouz の制作または更新の表記                                                                                         | 原作者・改変者を含む利用許諾未確認 |
 
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja) の表示、非営利、変更明示、改変物の継承条件を確認する。全 10 枚を引き続き配布対象外とする。アプリのログイン制限だけでは公開サーバー上の静的画像を保護できない。
+
+上の判断は利用者提供の 10 枚が対象で、次の画像とは別のもの。
+
+## 新しい版で配る地図画像
+
+[tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps) の SVG 10 枚を、内容を変えずに `src/v2/map/drawings` に置いた。条件は 2026-12-31 に同リポジトリの LICENSE と README で確認した。
+
+| 条件                                     | 対応                                                                               |
+| ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| CC BY-NC-SA 4.0 の表示                   | 地図の右下に作者、配布元、ライセンスへのリンクを常に出す。設定にも加工の内容を書く |
+| 非営利                                   | 広告、有料機能、寄付の見返りを付けない。付ける場合は先に画像を外す                 |
+| 継承                                     | ファイルは変えていない。描き変えて配る場合は同じライセンスにする                   |
+| チート、レーダー、ESP などでの利用の禁止 | ゲームに接続せず、位置は手動だけにする。自動測位を入れると許諾を失うおそれがある   |
+
+座標の対応値は tarkov-dev の `src/data/maps.json` (MIT、Copyright (c) 2019 Oskar Risberg) を参照した。作者の許諾であり、Battlestate Games の承認を示すものではない。

@@ -110,6 +110,19 @@ export function TraderTag({ id }: { id: string }) {
   );
 }
 
+/** Small notes after a task name: who can take it, and whether Kappa needs it. */
+export function TaskMarks({ task }: { task: Task }) {
+  const { kappa } = useApp();
+  return (
+    <>
+      {task.faction !== 'Any' && (
+        <span className="task-mark">{task.faction}</span>
+      )}
+      {kappa.has(task.id) && <span className="task-mark">Kappa</span>}
+    </>
+  );
+}
+
 export const StateTag = ({ state }: { state: State }) => (
   <span className={'state state-' + state}>{stateText[state]}</span>
 );

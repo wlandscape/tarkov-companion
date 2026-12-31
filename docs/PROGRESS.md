@@ -10,3 +10,12 @@
 - Windows で `npm ci`、`npm run verify` 成功。手元の素材を含む 76 件が成功。`npm run check:access` と `npm run check:dist` で一般登録・匿名ログインの無効化、匿名取得の拒否、配信構成と公開設定を確認。
 - CI の実行結果は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象コミットごとに確認する。個人の画像と API 保存データがない clone では関連 4 件がスキップされる。
 - 次は実際の友人との別端末での再接続・退出・位置共有の確認、地図校正と使い勝手の改善。[検証記録](TEST_REPORT.md) の実機項目は CI 対象外。
+
+## 新しい版 (2026-12-31)
+
+作業ブランチ `claude/peaceful-pasteur-77d5dq` に、現在の版と並ぶ [新しい版](v2/README.md) を実装した。`main` への統合と公開は行っていない。
+
+- 実装: レイドの計画から記録までの画面、タスクの検索と解放条件、持ち物の自動一覧、ルートの案、仲間、設定、Kappa の補助表示、10 種類の地図画像。
+- 検証: Linux、Node.js 26.15.1 で `npm run verify` が成功。4 件は素材がないためスキップ。画面、失敗時、2 人の同室、現在の版との同時利用は、Chromium と模擬サーバーで確認した。一覧は [確認したこと](v2/README.md#確認したこと-2026-12-31)。
+- 未検証: 本物の Supabase、実機のスマートフォン、Chrome 以外のブラウザー、画面読み上げソフト。このコンテナに接続設定と実機がないため。
+- 次: 依頼者が画面を確認し、公開するか決める。公開後に友人との別端末で確認する。The Lab、The Labyrinth、Icebreaker は、条件と座標の合う画像が見つかれば足す。

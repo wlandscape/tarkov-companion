@@ -4,7 +4,7 @@ import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import type { State } from '../logic/unlock';
 import { kinds, type Kind, type Task } from '../types';
-import { Kinds, StateTag, TraderTag } from '../ui/parts';
+import { Kinds, StateTag, TaskMarks, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
 import { Kappa } from './Kappa';
 import { TaskDetail } from './TaskDetail';
@@ -261,7 +261,7 @@ function Row({
   current: boolean;
   state: State;
 }) {
-  const { verdicts, setStatus, kappa, catalog, book } = useApp();
+  const { verdicts, setStatus, catalog, book } = useApp();
   const { reasons } = verdicts.get(task.id)!;
   const maps = [...new Set(task.goals.flatMap((g) => g.maps))];
   const names = maps
@@ -280,7 +280,7 @@ function Row({
         <span className="grow">
           <span className="result-name">
             {task.name}
-            {kappa.has(task.id) && <span className="kappa-mark">Kappa</span>}
+            <TaskMarks task={task} />
           </span>
           {state === 'locked' ? (
             <span className="reason">

@@ -809,7 +809,7 @@ progress::-moz-progress-bar {
 .needs {
   color: var(--accent);
 }
-.kappa-mark {
+.task-mark {
   margin-inline-start: 7px;
   color: var(--faint);
   font-size: 0.86rem;
@@ -947,6 +947,7 @@ progress::-moz-progress-bar {
   gap: 7px;
 }
 summary {
+  padding-block: 4px;
   cursor: pointer;
 }
 .add {
@@ -1747,7 +1748,7 @@ dialog .group {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0 14px;
+  padding: 10px 16px 14px;
   color: var(--active);
 }
 .waiting span {
