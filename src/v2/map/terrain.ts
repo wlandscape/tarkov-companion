@@ -1,0 +1,76 @@
+import L from 'leaflet';
+import type { MapInfo } from '../types';
+import type { Projection } from './projection';
+
+const at = (p: { x: number; y: number }): [number, number] => [-p.y, p.x];
+
+/**
+ * Draws a rough picture of the map from public coordinates: a faint grid of
+ * 100 m squares, and one dot per container, door, loose item and spawn.
+ */
+export function drawTerrain(
+  target: L.Map,
+  map: MapInfo,
+  projection: Projection,
+  frame: { left: number; right: number; top: number; bottom: number } | null,
+) {
+  const renderer = L.canvas({ padding: 0.4 });
+  const group = L.layerGroup().addTo(target);
+  if (frame) {
+    const from = (n: number) => Math.floor((n - 150) / 100) * 100,
+      to = (n: number) => Math.ceil((n + 150) / 100) * 100;
+    const line = (points: [number, number][]) =>
+      L.polyline(points, {
+        renderer,
+        color: '#2a2c25',
+        weight: 1,
+        interactive: false,
+      }).addTo(group);
+    for (let x = from(frame.left); x <= to(frame.right); x += 100)
+      line([
+        [-from(frame.top), x],
+        [-to(frame.bottom), x],
+      ]);
+    for (let y = from(frame.top); y <= to(frame.bottom); y += 100)
+      line([
+        [-y, from(frame.left)],
+        [-y, to(frame.right)],
+      ]);
+  }
+  const dots: { dot: L.CircleMarker; base: number }[] = [];
+  const plot = (
+    list: number[],
+    color: string,
+    opacity: number,
+    base: number,
+  ) => {
+    for (let i = 0; i < list.length; i += 2)
+      dots.push({
+        base,
+        dot: L.circleMarker(
+          at(projection.forward({ x: list[i]!, y: list[i + 1]! })),
+          {
+            renderer,
+            stroke: false,
+            fillColor: color,
+            fillOpacity: opacity,
+            radius: base,
+            interactive: false,
+          },
+        ).addTo(group),
+      });
+  };
+  plot(map.faint, '#8b8a78', 0.5, 1);
+  plot(map.dots, '#b9b496', 0.75, 1.5);
+  const resize = () => {
+    const grow = Math.min(3, Math.max(0.8, 2 ** (target.getZoom() * 0.55)));
+    for (const { dot, base } of dots) dot.setRadius(base * grow);
+  };
+  resize();
+  target.on('zoomend', resize);
+  return () => {
+    target.off('zoomend', resize);
+    group.remove();
+    renderer.remove();
+  };
+}

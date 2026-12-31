@@ -1,0 +1,579 @@
+import { z } from 'zod';
+import { project, size } from '../../features/map/world';
+import { id } from '../../types/raid';
+import type {
+  Catalog,
+  Exit,
+  Goal,
+  Kind,
+  MapInfo,
+  Need,
+  Role,
+  Spot,
+  Task,
+} from '../types';
+import { mobs, places, turns, variants, wikiTraders } from './places';
+
+const str = z.string();
+const strings = z.array(str).nullish();
+const point = z.object({ x: z.number(), y: z.number(), z: z.number() });
+type World = z.infer<typeof point>;
+const area = z.object({ position: point, outline: z.array(point).nullish() });
+const positioned = z.array(z.object({ position: point })).default([]);
+const thing = z.object({ id: str, name: str });
+const limit = z.object({ value: z.number(), compareMethod: str });
+
+const objective = z.object({
+  id,
+  description: str,
+  type: str,
+  count: z.number().nullish(),
+  optional: z.boolean(),
+  foundInRaid: z.boolean().nullish(),
+  items: strings,
+  useAny: strings,
+  item: str.nullish(),
+  questItem: str.nullish(),
+  markerItem: str.nullish(),
+  maps: strings,
+  requiredKeys: z.array(z.array(str)).nullish(),
+  usingWeapon: strings,
+  usingWeaponMods: z.array(z.array(str)).nullish(),
+  wearing: z.array(z.array(thing)).nullish(),
+  notWearing: z.array(thing).nullish(),
+  targetNames: strings,
+  bodyParts: strings,
+  distance: limit.nullish(),
+  timeFromHour: z.number().nullish(),
+  timeUntilHour: z.number().nullish(),
+  dogTagLevel: z.number().nullish(),
+  minDurability: z.number().nullish(),
+  exitName: str.nullish(),
+  exitStatus: strings,
+  level: z.number().nullish(),
+  value: z.number().nullish(),
+  zones: z.array(area.extend({ map: str })).nullish(),
+  possibleLocations: z
+    .array(z.object({ map: str, positions: z.array(point) }))
+    .nullish(),
+});
+type Objective = z.infer<typeof objective>;
+const task = z.object({
+  id,
+  name: str,
+  trader: str,
+  map: str.nullish(),
+  wikiLink: str.nullish(),
+  kappaRequired: z.boolean(),
+  minPlayerLevel: z.number().nullish(),
+  experience: z.number().nullish(),
+  factionName: str.nullish(),
+  requiredPrestige: z.unknown().optional(),
+  taskRequirements: z
+    .array(z.object({ task: str, status: z.array(str) }))
+    .nullish(),
+  traderRequirements: z
+    .array(
+      z.object({
+        trader: str,
+        requirementType: str,
+        compareMethod: str,
+        value: z.number(),
+      }),
+    )
+    .nullish(),
+  otherRequirements: z
+    .array(
+      z.object({
+        type: str,
+        variableId: str.nullish(),
+        value: z.number().nullish(),
+      }),
+    )
+    .nullish(),
+  neededKeys: z
+    .array(z.object({ map: str.nullish(), keys: z.array(str) }))
+    .nullish(),
+  failConditions: z
+    .array(z.object({ type: str, task: str.nullish(), status: strings }))
+    .nullish(),
+  finishRewards: z
+    .object({
+      traderStanding: z
+        .array(z.object({ trader: str, standing: z.number() }))
+        .nullish(),
+    })
+    .nullish(),
+  objectives: z.array(objective),
+});
+const gameMap = z.object({
+  id,
+  name: str,
+  normalizedName: str,
+  coordinateToCardinalRotation: z.number().nullish(),
+  raidDuration: z.number().nullish(),
+  players: str.nullish(),
+  spawns: z
+    .array(z.object({ position: point, zoneName: str.nullish() }))
+    .default([]),
+  extracts: z
+    .array(
+      area.extend({
+        name: str,
+        faction: str.nullish(),
+        switches: z.array(z.unknown()).nullish(),
+        transferItem: z.object({ item: str, count: z.number() }).nullish(),
+      }),
+    )
+    .default([]),
+  transits: z.array(area.extend({ map: str, description: str })).default([]),
+  locks: z.array(z.object({ position: point, key: str })).default([]),
+  padlocks: positioned,
+  hazards: z.array(area.extend({ name: str, hazardType: str })).default([]),
+  lootContainers: positioned,
+  lootLoose: positioned,
+  btrStops: z
+    .array(z.object({ name: str, x: z.number(), z: z.number() }))
+    .default([]),
+  bosses: z
+    .array(
+      z.object({
+        mob: str,
+        spawnChance: z.number().nullish(),
+        spawnLocations: z.array(z.object({ positions: z.array(point) })),
+      }),
+    )
+    .default([]),
+});
+const trader = z.object({
+  id,
+  levels: z
+    .array(
+      z.object({
+        level: z.number(),
+        requiredPlayerLevel: z.number().nullish(),
+        requiredReputation: z.number().nullish(),
+      }),
+    )
+    .default([]),
+});
+const dictionary = z.record(str, str);
+
+export const resources = [
+  'maps',
+  'tasks',
+  'traders',
+  'maps_ja',
+  'tasks_ja',
+  'traders_ja',
+  'items_ja',
+] as const;
+
+const kindOf: Record<string, Kind> = {
+  shoot: 'kill',
+  plantItem: 'place',
+  plantQuestItem: 'place',
+  mark: 'place',
+  useItem: 'use',
+  findItem: 'get',
+  findQuestItem: 'get',
+  giveItem: 'give',
+  giveQuestItem: 'give',
+  sellItem: 'give',
+  visit: 'scout',
+  extract: 'leave',
+  buildWeapon: 'build',
+};
+const inRaid = (kind: Kind) => !['give', 'build', 'other'].includes(kind);
+
+// Exits with a floor confirmed against the floor panels of the calibrated maps.
+const exitFloors: Record<string, string> = {
+  'Gate m': '1F',
+  'Gate 0': '1F',
+  'Gate 3': '1F',
+  Gate_o: '1F',
+  Cellars: 'B1',
+  'Camera Bunker Door': 'B1',
+  'Office Window': '3F',
+  lab_Hangar_Gate: '1F',
+  lab_Parking_Gate: '1F',
+  lab_Elevator_Cargo: '1F',
+  lab_Elevator_Med: 'B1',
+  lab_Vent: 'B1',
+  lab_Elevator_Main: 'B1',
+  lab_Under_Storage_Collector: 'B1',
+};
+
+const inside = (p: { x: number; z: number }) =>
+  Math.abs(p.x) <= size / 2 && Math.abs(p.z) <= size / 2;
+const middle = (values: number[]) =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+const hour = (n: number) => n + ':00';
+
+/** Flat list of rounded grid coordinates without repeated points. */
+function plot(rows: { position: World }[]) {
+  const seen = new Set<string>(),
+    out: number[] = [];
+  for (const { position } of rows) {
+    if (!inside(position)) continue;
+    const p = project(position),
+      x = Math.round(p.x),
+      y = Math.round(p.y);
+    if (seen.has(x + '/' + y)) continue;
+    seen.add(x + '/' + y);
+    out.push(x, y);
+  }
+  return out;
+}
+
+export function normalize(raw: Record<string, unknown>): Catalog {
+  const maps = Object.values(
+    z.object({ maps: z.record(str, gameMap) }).parse(raw.maps).maps,
+  );
+  const tasks = Object.values(
+    z.object({ tasks: z.record(str, task) }).parse(raw.tasks).tasks,
+  );
+  const traderRoot = z.record(str, z.unknown()).parse(raw.traders);
+  const traders = Object.values(
+    z.record(str, trader).parse(traderRoot.traders ?? traderRoot),
+  );
+  if (!maps.length || !tasks.length) throw Error('empty');
+  const mj = dictionary.parse(raw.maps_ja),
+    tj = dictionary.parse(raw.tasks_ja),
+    nj = dictionary.parse(raw.traders_ja),
+    ij = dictionary.parse(raw.items_ja);
+  const item = (key: string) => ij[key + ' Name'] || tj[key + ' Name'] || key;
+  const known = new Set(maps.map((m) => m.id));
+  const spot = (
+    position: World,
+    outline?: World[] | null,
+  ): Omit<Spot, 'mapId' | 'title'> | undefined => {
+    if (!inside(position)) return;
+    const { x, y, altitude } = project(position);
+    return {
+      x,
+      y,
+      altitude,
+      outline:
+        outline && outline.length > 2 && outline.every(inside)
+          ? outline.map((p) => {
+              const q = project(p);
+              return { x: q.x, y: q.y };
+            })
+          : undefined,
+    };
+  };
+
+  const mapList = maps.map((m): MapInfo => {
+    const at = (
+      position: World,
+      title: string,
+      outline?: World[] | null,
+    ): Spot[] => {
+      const p = spot(position, outline);
+      return p ? [{ ...p, mapId: m.id, title }] : [];
+    };
+    const zones = new Map<string, World[]>();
+    for (const s of m.spawns)
+      if (s.zoneName)
+        zones.set(s.zoneName, [...(zones.get(s.zoneName) ?? []), s.position]);
+    const named = Object.entries(places[m.normalizedName] ?? {}).flatMap(
+      ([zone, name]) => {
+        const all = zones.get(zone);
+        if (!all) return [];
+        const p = spot({
+          x: middle(all.map((q) => q.x)),
+          y: 0,
+          z: middle(all.map((q) => q.z)),
+        });
+        return p ? [{ x: p.x, y: p.y, name }] : [];
+      },
+    );
+    return {
+      id: m.id,
+      key: m.normalizedName,
+      name: variants[m.normalizedName] ?? (mj[m.name] || m.normalizedName),
+      image: '',
+      width: size,
+      height: size,
+      turn: turns[m.normalizedName] ?? m.coordinateToCardinalRotation ?? 0,
+      minutes: Math.min(180, Math.max(1, Math.round(m.raidDuration || 40))),
+      players: m.players ?? '',
+      dots: plot([...m.lootContainers, ...m.locks, ...m.padlocks]),
+      faint: plot([...m.lootLoose, ...m.spawns]),
+      places: [
+        ...named,
+        ...m.btrStops.flatMap((b) => {
+          const name = mj[b.name];
+          const p = spot({ x: b.x, y: 0, z: b.z });
+          const near = (q: { x: number; y: number; name: string }) =>
+            q.name === name || (p && Math.hypot(q.x - p.x, q.y - p.y) < 45);
+          return p && name && !named.some(near)
+            ? [{ x: p.x, y: p.y, name }]
+            : [];
+        }),
+      ],
+      exits: m.extracts.flatMap((e): Exit[] =>
+        at(e.position, mj[e.name] || e.name, e.outline).map((p) => ({
+          ...p,
+          floor: exitFloors[e.name],
+          faction:
+            e.faction === 'scav' || e.faction === 'shared' ? e.faction : 'pmc',
+          power: !!e.switches?.length,
+          cost: e.transferItem
+            ? item(e.transferItem.item) +
+              ' ×' +
+              e.transferItem.count.toLocaleString('ja-JP')
+            : undefined,
+        })),
+      ),
+      transits: m.transits.flatMap((t) =>
+        at(t.position, mj[t.description] || t.description, t.outline),
+      ),
+      locks: m.locks.flatMap((l) => at(l.position, item(l.key))),
+      hazards: m.hazards.flatMap((h) =>
+        at(h.position, mj[h.name] || h.hazardType, h.outline),
+      ),
+      bosses: m.bosses.flatMap((b) => {
+        const name = mobs[b.mob] ?? (mj[b.mob] || tj[b.mob] || b.mob);
+        const spots = b.spawnLocations.flatMap(({ positions }) => {
+          if (!positions.length) return [];
+          const cx = middle(positions.map((p) => p.x)),
+            cz = middle(positions.map((p) => p.z));
+          const nearest = positions.reduce((a, p) =>
+            Math.hypot(p.x - cx, p.z - cz) < Math.hypot(a.x - cx, a.z - cz)
+              ? p
+              : a,
+          );
+          return at(nearest, name + ' の出現候補').map((p) => ({
+            ...p,
+            candidate: true,
+          }));
+        });
+        return b.spawnChance
+          ? [{ mob: b.mob.toLowerCase(), name, chance: b.spawnChance, spots }]
+          : [];
+      }),
+    };
+  });
+
+  // The order of variable ids inside a trader equals loyalty tiers 1 to 4.
+  const variables = new Map<string, string[]>();
+  for (const t of tasks)
+    for (const r of t.otherRequirements ?? [])
+      if (r.type === 'globalVariable' && r.variableId) {
+        const all = variables.get(t.trader) ?? [];
+        if (!all.includes(r.variableId)) all.push(r.variableId);
+        variables.set(t.trader, all.sort());
+      }
+
+  const goalOf = (t: z.infer<typeof task>, o: Objective): Goal => {
+    const kind = kindOf[o.type] ?? 'other';
+    const needs: Need[] = [];
+    const count = Math.max(1, Math.ceil(o.count || 1));
+    const need = (role: Role, ids: string[] | null | undefined, n = 1) => {
+      const names = [...new Set((ids ?? []).filter(Boolean).map(item))];
+      if (names.length)
+        needs.push({
+          role,
+          names: names.slice(0, 40),
+          more: Math.max(0, names.length - 40),
+          count: n,
+        });
+    };
+    for (const group of o.requiredKeys ?? []) need('key', group);
+    if (o.type === 'shoot') {
+      need('weapon', o.usingWeapon);
+      need('mod', o.usingWeaponMods?.flat());
+    }
+    need(
+      'gear',
+      o.wearing?.flat().map((w) => w.id),
+    );
+    need(
+      'avoid',
+      o.notWearing?.map((w) => w.id),
+    );
+    if (o.type === 'mark')
+      need('tool', o.markerItem ? [o.markerItem] : [], count);
+    if (o.type === 'plantItem') need('tool', o.items, count);
+    if (o.type === 'plantQuestItem')
+      need('tool', o.questItem ? [o.questItem] : []);
+    if (o.type === 'useItem') need('tool', o.useAny, count);
+    if (o.type === 'findItem') need('find', o.items, count);
+    if (o.type === 'findQuestItem')
+      need('find', o.questItem ? [o.questItem] : [], count);
+    if (o.type === 'giveItem')
+      need(o.foundInRaid ? 'find' : 'hand', o.items, count);
+    if (o.type === 'buildWeapon') need('build', o.item ? [o.item] : []);
+
+    const notes: string[] = [];
+    if (o.type === 'shoot' && o.bodyParts?.length && o.bodyParts.length < 7)
+      notes.push(
+        o.bodyParts.map((b) => tj[b] || b.split('/').at(-1)).join('・'),
+      );
+    if (o.distance?.value)
+      notes.push(
+        o.distance.value +
+          ' m ' +
+          (o.distance.compareMethod.startsWith('<') ? '以内' : '以上'),
+      );
+    if (o.type === 'shoot' && (o.timeFromHour || o.timeUntilHour))
+      notes.push(hour(o.timeFromHour ?? 0) + '〜' + hour(o.timeUntilHour ?? 0));
+    if (o.foundInRaid) notes.push('レイド内で入手');
+    if (o.dogTagLevel) notes.push('Lv ' + o.dogTagLevel + ' 以上');
+    if (o.minDurability) notes.push('耐久 ' + o.minDurability + ' 以上');
+    if (
+      o.exitStatus?.includes('ExpBonusSurvived') &&
+      !o.exitStatus.includes('ExpBonusRunner')
+    )
+      notes.push('生還');
+
+    const text = tj[o.description] || o.description;
+    let where = (o.maps ?? []).filter((m) => known.has(m));
+    const spots: Spot[] = [];
+    for (const a of o.zones ?? []) {
+      const p = spot(a.position, a.outline);
+      if (p && known.has(a.map))
+        spots.push({ ...p, mapId: a.map, title: text });
+    }
+    for (const l of o.possibleLocations ?? [])
+      for (const position of l.positions) {
+        const p = spot(position);
+        if (p && known.has(l.map))
+          spots.push({
+            ...p,
+            mapId: l.map,
+            title: text,
+            candidate: l.positions.length > 1,
+          });
+      }
+    if (o.exitName) {
+      const title = mj[o.exitName] || o.exitName;
+      for (const m of mapList)
+        if (!where.length || where.includes(m.id))
+          for (const e of m.exits)
+            if (e.title === title && e.faction !== 'scav')
+              spots.push({ ...e, title: text });
+    }
+    if (o.type === 'shoot' && o.targetNames?.length) {
+      const targets = o.targetNames.map((n) => n.toLowerCase());
+      const homes = mapList.flatMap((m) =>
+        !where.length || where.includes(m.id)
+          ? m.bosses
+              .filter((b) => targets.includes(b.mob))
+              .map((b) => ({ map: m.id, spots: b.spots }))
+          : [],
+      );
+      if (!where.length) where = [...new Set(homes.map((h) => h.map))];
+      if (!spots.length) spots.push(...homes.flatMap((h) => h.spots));
+    }
+    if (!where.length && inRaid(kind)) {
+      where = [...new Set(spots.map((s) => s.mapId))];
+      if (!where.length && t.map && known.has(t.map)) where = [t.map];
+    }
+    return {
+      id: o.id,
+      kind,
+      text,
+      count,
+      optional: o.optional,
+      maps: inRaid(kind) ? where : [],
+      notes,
+      needs,
+      spots,
+    };
+  };
+
+  const taskList = tasks.map((t): Task => {
+    const name = tj[t.name] || t.name,
+      owner = nj[t.trader + ' Nickname'] || t.trader;
+    const variable = (t.otherRequirements ?? []).find(
+      (r) => r.type === 'globalVariable' && r.variableId,
+    );
+    const goals = t.objectives.map((o) => goalOf(t, o));
+    // Keys that the task lists as a whole but no single goal mentions.
+    const used = new Set(
+      goals.flatMap((g) =>
+        g.needs.filter((n) => n.role === 'key').flatMap((n) => n.names),
+      ),
+    );
+    for (const group of t.neededKeys ?? []) {
+      const names = group.keys.map(item).filter((n) => !used.has(n));
+      const goal =
+        goals.find(
+          (g) => inRaid(g.kind) && (!group.map || g.maps.includes(group.map)),
+        ) ?? goals[0];
+      if (names.length && goal)
+        goal.needs.push({ role: 'key', names, more: 0, count: 1 });
+    }
+    const ordinary = !name.includes('[') && wikiTraders.includes(owner);
+    return {
+      id: t.id,
+      name,
+      trader: t.trader,
+      kappa: t.kappaRequired,
+      level: t.minPlayerLevel ?? 0,
+      faction: t.factionName ?? 'Any',
+      goals,
+      before: (t.taskRequirements ?? []).map((r) => ({
+        task: r.task,
+        status: r.status,
+      })),
+      rules: (t.traderRequirements ?? []).flatMap((r) =>
+        r.requirementType === 'level' || r.requirementType === 'reputation'
+          ? [
+              {
+                trader: r.trader,
+                type: r.requirementType,
+                op: r.compareMethod,
+                value: r.value,
+              },
+            ]
+          : [],
+      ),
+      tier: variable
+        ? {
+            level: variables.get(t.trader)!.indexOf(variable.variableId!) + 1,
+            count: variable.value ?? 1,
+          }
+        : undefined,
+      dialogue: (t.otherRequirements ?? []).some((r) => r.type === 'dialogue'),
+      prestige: !!t.requiredPrestige,
+      failsWith: (t.failConditions ?? []).flatMap((f) =>
+        f.type === 'taskStatus' && f.task && f.status?.includes('complete')
+          ? [f.task]
+          : [],
+      ),
+      xp: t.experience ?? 0,
+      standing: (t.finishRewards?.traderStanding ?? []).map((s) => ({
+        trader: s.trader,
+        value: s.standing,
+      })),
+      wiki: ordinary
+        ? 'https://wikiwiki.jp/eft/' + owner + '/' + encodeURIComponent(name)
+        : undefined,
+      wikiEn: t.wikiLink?.startsWith(
+        'https://escapefromtarkov.fandom.com/wiki/',
+      )
+        ? t.wikiLink
+        : undefined,
+    };
+  });
+
+  return {
+    version: 1,
+    updated: Date.now(),
+    maps: mapList,
+    tasks: taskList,
+    traders: traders.map((t) => ({
+      id: t.id,
+      name: nj[t.id + ' Nickname'] || t.id,
+      levels: t.levels.map((l) => ({
+        level: l.level,
+        player: l.requiredPlayerLevel ?? 0,
+        rep: l.requiredReputation ?? 0,
+      })),
+    })),
+  };
+}
