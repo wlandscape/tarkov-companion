@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { Expand, Minus, Plus } from 'lucide-react';
+import { Crosshair, Expand, Minus, Plus } from 'lucide-react';
 import {
   useEffect,
   useEffectEvent,
@@ -23,6 +23,8 @@ export interface Mark extends Point {
   group?: string;
   look:
     | 'task'
+    | 'active'
+    | 'rest'
     | 'exit'
     | 'transit'
     | 'lock'
@@ -42,6 +44,10 @@ export interface Mark extends Point {
   dashed?: boolean;
   dim?: boolean;
   heading?: number;
+  /** Floor of a place that is not at ground level. */
+  level?: string;
+  /** Writes the floor on the mark. */
+  badge?: boolean;
   pick?: () => void;
   move?: (p: Point) => void;
 }
@@ -68,15 +74,31 @@ interface Props {
   lines: Line[];
   areas: Area[];
   hot: string;
-  focus: { point: Point; at: number } | null;
+  focus: { points: Point[]; at: number } | null;
+  /** Size of the marks in percent. */
+  size: number;
   aiming: boolean;
+  /** Pressing a mark puts the new thing there instead of opening the mark. */
+  placing: boolean;
   brightness: number;
   contrast: number;
   click: (p: Point) => void;
+  /** Room to keep free beside the map for the open list of layers. */
+  side: number;
+  /** Goes back to the own position, if there is one on this map. */
+  locate?: () => void;
 }
 
 const at = (p: Point): [number, number] => [-p.y, p.x];
-const order = { me: 900, task: 600, friend: 500, stop: 400, pin: 300 };
+const order = {
+  me: 900,
+  task: 600,
+  active: 550,
+  rest: -100,
+  friend: 500,
+  stop: 400,
+  pin: 300,
+};
 
 function face(mark: Mark) {
   const el = document.createElement('span');
@@ -93,6 +115,11 @@ function face(mark: Mark) {
       icon.style.transform = 'rotate(' + mark.heading + 'deg)';
     el.append(icon);
   } else el.append(mark.text ?? '');
+  if (mark.level && mark.badge) {
+    const level = document.createElement('small');
+    level.textContent = mark.level;
+    el.append(level);
+  }
   if (mark.named) {
     const name = document.createElement('span');
     name.className = 'mark-name';
@@ -101,6 +128,8 @@ function face(mark: Mark) {
   }
   return el;
 }
+const label = (mark: Mark) =>
+  mark.title + (mark.level ? '(' + mark.level + ')' : '');
 const signature = ({ pick, move, ...rest }: Mark) =>
   JSON.stringify([rest, !!pick, !!move]);
 
@@ -117,16 +146,21 @@ export function MapCanvas({
   areas,
   hot,
   focus,
+  size,
   aiming,
+  placing,
   brightness,
   contrast,
   click,
+  side,
+  locate,
 }: Props) {
   const box = useRef<HTMLDivElement>(null),
     leaflet = useRef<L.Map | null>(null),
     drawn = useRef(new Map<string, { sign: string; marker: L.Marker }>()),
     latest = useRef(new Map<string, Mark>()),
-    base = useRef(0);
+    base = useRef(0),
+    fitted = useRef(false);
   const [cursor, point] = useState(''),
     [scale, measure] = useState({ width: 0, meters: 100 }),
     [broken, fail] = useState<Blob | string | null>(null);
@@ -143,43 +177,66 @@ export function MapCanvas({
     [spotKey],
   );
 
+  /** Leaves room for the tools around the map and the names beside marks. */
+  const margins = () => {
+    const narrow = leaflet.current!.getSize().x < 600;
+    return {
+      paddingTopLeft: (narrow ? [20, 60] : [66, 40]) as [number, number],
+      paddingBottomRight: (narrow
+        ? [20, 96]
+        : [Math.max(40, side + 20), 84]) as [number, number],
+    };
+  };
   const bounds = () => {
     if (start)
       return L.latLngBounds(
         [-start.cy - start.half, start.cx - start.half],
         [-start.cy + start.half, start.cx + start.half],
       );
+    if (image && !frame)
+      return L.latLngBounds([-projection.height, 0], [0, projection.width]);
     // Loose items and spawns can lie far outside, so buildings decide.
     const pairs = map.dots.length > 80 ? map.dots : map.faint,
       points: Point[] = [];
-    if (!image || frame) {
-      for (let i = 0; i < pairs.length; i += 2)
-        points.push({ x: pairs[i]!, y: pairs[i + 1]! });
-      points.push(...map.exits.filter((e) => e.faction !== 'scav'));
-    }
+    for (let i = 0; i < pairs.length; i += 2)
+      points.push({ x: pairs[i]!, y: pairs[i + 1]! });
     const area = frameOf(points.map((p) => projection.forward(p)));
+    const ways = [
+      ...map.exits.filter((e) => e.faction !== 'scav'),
+      ...map.transits,
+    ].map((p) => at(projection.forward(p)));
+    if (!area && ways.length < 2)
+      return L.latLngBounds([-projection.height, 0], [0, projection.width]);
+    const all = L.latLngBounds(ways);
     return area
-      ? L.latLngBounds([-area.bottom, area.left], [-area.top, area.right])
-      : L.latLngBounds([-projection.height, 0], [0, projection.width]);
+      ? all.extend([-area.bottom, area.left]).extend([-area.top, area.right])
+      : all;
   };
   const fit = (animate = true) => {
     const m = leaflet.current;
     if (!m || !m.getSize().x) return false;
-    // Leaves room for the tools above and the names beside the marks.
-    const narrow = m.getSize().x < 600;
-    m.fitBounds(bounds(), {
-      animate,
-      maxZoom: 2.5,
-      paddingTopLeft: [narrow ? 14 : 30, 64],
-      paddingBottomRight: [narrow ? 14 : 80, 48],
-    });
+    const snap = m.options.zoomSnap;
+    // The usual steps would leave the map noticeably smaller than the space.
+    m.options.zoomSnap = 0.02;
+    m.fitBounds(bounds(), { animate, maxZoom: 2.5, ...margins() });
+    m.options.zoomSnap = snap;
     base.current = m.getZoom();
+    fitted.current = true;
     return true;
   };
   const fitFirst = useEffectEvent(() => fit(false));
+  const zoomBy = (step: number) => {
+    fitted.current = false;
+    leaflet.current?.setZoom(leaflet.current.getZoom() + step);
+  };
   const place = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
     if (p) click(p);
+  });
+  const press = useEffectEvent((id: string) => {
+    const mark = latest.current.get(id);
+    if (!placing) mark?.pick?.();
+    else if (mark) click({ x: mark.x, y: mark.y });
   });
   const track = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
@@ -210,6 +267,13 @@ export function MapCanvas({
     leaflet.current = m;
     let done = fitFirst();
     m.on('click', place);
+    const moved = () => {
+      fitted.current = false;
+    };
+    m.on('dragstart', moved);
+    box.current!.addEventListener('wheel', moved, { passive: true });
+    box.current!.addEventListener('touchmove', moved, { passive: true });
+    box.current!.addEventListener('keydown', moved);
     m.on('mousemove', track);
     m.on('mouseout', () => point(''));
     m.on('zoomend', () => rule(m));
@@ -217,7 +281,8 @@ export function MapCanvas({
     const resize = new ResizeObserver(() => {
       m.invalidateSize({ animate: false });
       // A map that was mounted while hidden is framed when it first appears.
-      if (!done) done = fitFirst();
+      // Until it is moved by hand, it also follows the size of its space.
+      if (!done || fitted.current) done = fitFirst();
     });
     resize.observe(box.current!);
     const markers = drawn.current;
@@ -358,7 +423,7 @@ export function MapCanvas({
           icon,
           draggable: !!mark.move,
         })
-          .on('click', () => latest.current.get(mark.id)?.pick?.())
+          .on('click', () => press(mark.id))
           .on('dragend', () => {
             const now = latest.current.get(mark.id),
               to = marker.getLatLng(),
@@ -378,12 +443,12 @@ export function MapCanvas({
       marker.unbindTooltip();
       if (!mark.named) {
         const tip = document.createElement('span');
-        tip.textContent = mark.title;
+        tip.textContent = label(mark);
         marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
       }
       const el = marker.getElement();
       if (el) {
-        el.setAttribute('aria-label', mark.title);
+        el.setAttribute('aria-label', label(mark));
         el.dataset.group = mark.group ?? '';
         if (held) el.focus();
       }
@@ -399,13 +464,33 @@ export function MapCanvas({
   }, [hot, marks, projection, map]);
 
   useEffect(() => {
+    if (fitted.current) fitFirst();
+  }, [side]);
+
+  const go = useEffectEvent((points: Point[]) => {
     const m = leaflet.current!;
-    if (!focus || !projection.covers(focus.point) || !m.getSize().x) return;
-    const zoom = Math.max(m.getZoom(), Math.min(2.5, base.current + 1.25));
-    m.setView(at(projection.forward(focus.point)), zoom, {
-      animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-      duration: 0.2,
-    });
+    const spots = points.filter((p) => projection.covers(p));
+    if (!spots.length || !m.getSize().x) return;
+    fitted.current = false;
+    const near = Math.min(2.5, base.current + 1.25),
+      animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
+        .matches;
+    const [first, ...more] = spots.map((p) => at(projection.forward(p)));
+    if (more.length)
+      m.fitBounds(L.latLngBounds([first!, ...more]), {
+        ...margins(),
+        maxZoom: Math.max(m.getZoom(), near),
+        animate,
+        duration: 0.2,
+      });
+    else
+      m.setView(first!, Math.max(m.getZoom(), near), {
+        animate,
+        duration: 0.2,
+      });
+  });
+  useEffect(() => {
+    if (focus) go(focus.points);
   }, [focus, projection, map]);
 
   return (
@@ -417,6 +502,7 @@ export function MapCanvas({
         aria-label={map.name + ' の地図'}
         style={
           {
+            '--size': size / 100,
             '--picture':
               'brightness(' + brightness + '%) contrast(' + contrast + '%)',
           } as CSSProperties
@@ -426,21 +512,37 @@ export function MapCanvas({
         <button
           type="button"
           aria-label="拡大"
-          onClick={() => leaflet.current?.zoomIn()}
+          title="拡大"
+          onClick={() => zoomBy(0.75)}
         >
           <Plus />
         </button>
         <button
           type="button"
           aria-label="縮小"
-          onClick={() => leaflet.current?.zoomOut()}
+          title="縮小"
+          onClick={() => zoomBy(-0.75)}
         >
           <Minus />
         </button>
-        <button type="button" onClick={() => fit()}>
+        <button
+          type="button"
+          aria-label="全体を表示"
+          title="全体を表示"
+          onClick={() => fit()}
+        >
           <Expand />
-          <span>全体</span>
         </button>
+        {locate && (
+          <button
+            type="button"
+            aria-label="自分の位置へ戻る"
+            title="自分の位置へ戻る"
+            onClick={locate}
+          >
+            <Crosshair />
+          </button>
+        )}
       </div>
       <div className="legend">
         {image && broken === image && (

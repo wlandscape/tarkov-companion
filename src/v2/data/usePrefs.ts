@@ -10,12 +10,17 @@ const adjustment = z.object({
   degrees: z.number(),
 });
 export const layerNames = {
+  task: '選んだタスク',
+  active: '受注中のタスク',
+  rest: 'ほかのタスク',
+  route: 'ルート',
+  me: '自分の位置',
   exit: 'PMC の脱出地点',
   scav: 'Scav の脱出地点',
-  transit: '別マップへの移動地点',
+  transit: '別マップへの移動',
   lock: '鍵のかかった扉',
   boss: 'ボスの出現候補',
-  hazard: '地雷と狙撃の危険地帯',
+  hazard: '地雷と狙撃の範囲',
   pin: 'ピン',
   friend: '仲間の位置とタスク',
   place: '地名',
@@ -43,6 +48,17 @@ const schema = z.object({
   /** Checklist names written by hand, to tell them from generated ones. */
   typed: z.array(z.string()).max(500),
   room: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** The plan is folded away on a wide screen. Added after the first release. */
+  folded: z.boolean().default(false),
+  /** Whether the list of map layers stays open on a wide screen. */
+  layers: z.boolean().default(true),
+  /** Tasks that are neither chosen nor held. Undefined: while there are none. */
+  rest: z.boolean().optional(),
+  /** Names beside every mark, and the size of the marks in percent. */
+  labels: z.boolean().default(false),
+  size: z.number().min(70).max(170).default(100),
+  /** Judges which tasks can be taken. Undefined: once something is entered. */
+  judge: z.boolean().optional(),
 });
 export type Prefs = z.infer<typeof schema>;
 export const defaultPrefs: Prefs = {
@@ -57,6 +73,10 @@ export const defaultPrefs: Prefs = {
   known: false,
   typed: [],
   room: null,
+  folded: false,
+  layers: true,
+  labels: false,
+  size: 100,
 };
 
 function read(key: string, old: string): Prefs {
@@ -104,4 +124,10 @@ export function usePrefs(mode: Mode, owner?: string) {
   );
   return { prefs, change };
 }
+/** Level 1 without any loyalty is what a player has who entered nothing. */
+export const judging = ({ judge, player: p }: Prefs) =>
+  judge ??
+  (p.level > 1 ||
+    p.faction !== '' ||
+    Object.keys(p.ll).length + Object.keys(p.rep).length > 0);
 export const isFloor = (f: string) => floors.includes(f);

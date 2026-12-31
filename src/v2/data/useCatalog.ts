@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { cache } from '../../repositories/cache';
+import { withFloors } from '../map/levels';
 import type { Mode } from '../../types/raid';
 import { emptyCatalog, type Catalog } from '../types';
 import { normalize, resources } from './normalize';
@@ -60,7 +61,7 @@ export function useCatalog(mode: Mode): CatalogState {
     fail('');
     try {
       const next = await download(mode, step);
-      set(next);
+      set(withFloors(next));
       try {
         await cache(cacheKey(mode), next);
       } catch {
@@ -85,7 +86,7 @@ export function useCatalog(mode: Mode): CatalogState {
       .then((found) => {
         if (!active) return;
         if (saved.safeParse(found).success) {
-          set(found as Catalog);
+          set(withFloors(found as Catalog));
           move('idle');
         } else void refresh();
       });

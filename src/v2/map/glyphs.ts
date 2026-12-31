@@ -24,4 +24,16 @@ export function glyph(name: Glyph) {
   svg.append(path);
   return svg;
 }
+/** Symbol and colour of each layer, the same on the map and in its list. */
+export const looks = {
+  exit: ['exit', '#82d2b4'],
+  scav: ['exit', '#93a2a6'],
+  transit: ['transit', '#9cc8e0'],
+  lock: ['lock', '#d2b98a'],
+  boss: ['boss', '#e58ba0'],
+  hazard: ['hazard', '#ef8d7a'],
+  pin: ['flag', '#efc374'],
+  friend: ['me', '#8db8ff'],
+  me: ['me', '#82d2b4'],
+} as const satisfies Record<string, readonly [Glyph, string]>;
 export const shapeOf = (name: Glyph) => shapes[name];

@@ -80,33 +80,41 @@ export function Segmented<T extends string>({
   );
 }
 
-const traderStyle: Record<string, [string, string]> = {
-  Prapor: ['Pr', '#e3a83b'],
-  Therapist: ['Th', '#f58fb8'],
-  Skier: ['Sk', '#b98cff'],
-  Peacekeeper: ['Pk', '#7fa6ff'],
-  Mechanic: ['Me', '#4fc4da'],
-  Ragman: ['Ra', '#ec7a68'],
-  Jaeger: ['Ja', '#b9d86a'],
+const colors: Record<string, string> = {
+  Prapor: '#e3a83b',
+  Therapist: '#f58fb8',
+  Skier: '#b98cff',
+  Peacekeeper: '#7fa6ff',
+  Mechanic: '#4fc4da',
+  Ragman: '#ec7a68',
+  Jaeger: '#b9d86a',
 };
+export const traderColor = (name = '') => colors[name] ?? '#9cabaf';
 export function useTrader(id: string) {
   const name = useApp().traders.get(id)?.name ?? 'トレーダー';
-  const [short, color] = traderStyle[name] ?? [name.slice(0, 2), '#b3b09d'];
-  return { name, short, color };
+  return { name, color: traderColor(name) };
 }
-export const traderColor = (name = '') => traderStyle[name]?.[1] ?? '#b3b09d';
 
 export function TraderTag({ id }: { id: string }) {
-  const { name, short, color } = useTrader(id);
+  const { name, color } = useTrader(id);
   return (
-    <span
-      className="trader"
-      style={{ '--trader': color } as CSSProperties}
-      title={name}
-    >
-      <span aria-hidden="true">{short}</span>
-      <span className="hidden-text">{name}</span>
+    <span className="trader" style={{ '--trader': color } as CSSProperties}>
+      {name}
     </span>
+  );
+}
+
+/** The letter that marks a chosen task on the map, in the same colour. */
+export function Letter({ task }: { task: Task }) {
+  const { letters } = useApp();
+  const { color } = useTrader(task.trader);
+  const text = letters.get(task.id);
+  return (
+    text && (
+      <b className="letter" style={{ '--trader': color } as CSSProperties}>
+        {text}
+      </b>
+    )
   );
 }
 

@@ -54,7 +54,7 @@ export function rankMaps(
       return {
         map,
         active: count('active'),
-        ready: count('ready'),
+        ready: count('ready') + count('open'),
         chosen: here.filter((t) => progressOf(book, t.id).chosen).length,
         friends: friends.filter((m) =>
           catalog.tasks.some((t) => {

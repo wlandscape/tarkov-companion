@@ -2,9 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { rankMaps } from '../logic/plan';
+import { stateText } from '../logic/unlock';
 
 export function MapPicker() {
-  const { map, catalog, verdicts, book, state, openMap } = useApp();
+  const { map, catalog, verdicts, book, state, openMap, judged } = useApp();
   const [open, toggle] = useState(false);
   const maps = useMemo(
     () => (open ? rankMaps(catalog, verdicts, book, state.friends) : []),
@@ -26,7 +27,11 @@ export function MapPicker() {
         <strong>{m.name}</strong>
         <span className="map-counts">
           {active > 0 && <span className="state-active">受注中 {active}</span>}
-          {ready > 0 && <span className="state-ready">着手できる {ready}</span>}
+          {ready > 0 && (
+            <span className="state-ready">
+              {stateText[judged ? 'ready' : 'open']} {ready}
+            </span>
+          )}
           {friends > 0 && <span>仲間 {friends} 人</span>}
         </span>
         <small>

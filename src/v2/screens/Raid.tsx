@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Pin } from '../../types/raid';
 import { useApp } from '../context';
-import { Departure, Remaining, Running } from '../raid/Departure';
+import { Departure, Running } from '../raid/Departure';
 import { MapPicker } from '../raid/MapPicker';
 import { PackTab, usePack } from '../raid/PackTab';
 import { PinForm } from '../raid/PinForm';
@@ -13,7 +13,7 @@ import { Segmented } from '../ui/parts';
 type Tab = 'tasks' | 'pack' | 'route';
 
 export function Raid({ hidden }: { hidden: boolean }) {
-  const { book, pane, turn, data, map, letters } = useApp();
+  const { book, pane, turn, data, map, letters, prefs } = useApp();
   const [tab, choose] = useState<Tab>('tasks'),
     [pin, editPin] = useState<Pin | null>(null);
   const { rows, packed } = usePack();
@@ -51,7 +51,10 @@ export function Raid({ hidden }: { hidden: boolean }) {
   const carry = rows.filter((r) => r.role === 'key' || r.role === 'tool');
   const ready = carry.filter((r) => packed.has(r.label)).length;
   return (
-    <section className={'raid pane-' + pane} hidden={hidden}>
+    <section
+      className={'raid pane-' + pane + (prefs.folded ? ' folded' : '')}
+      hidden={hidden}
+    >
       <h1 className="hidden-text">レイドの準備と進行</h1>
       <div className="pane-switch">
         <Segmented
@@ -63,7 +66,6 @@ export function Raid({ hidden }: { hidden: boolean }) {
           ]}
           change={turn}
         />
-        {book.start && <Remaining />}
       </div>
       <div className="plan">
         {book.start ? (
@@ -80,7 +82,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
                     '持ち物',
                     carry.length ? ready + '/' + carry.length : '',
                   ],
-                  ['route', 'ルートとピン', ''],
+                  ['route', 'ルートと地点', ''],
                 ] as const
               ).map(([key, name, n]) => (
                 <button

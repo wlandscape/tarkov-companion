@@ -11,10 +11,12 @@ export interface Player {
 }
 export const newPlayer: Player = { level: 1, faction: '', ll: {}, rep: {} };
 
-export type State = 'active' | 'ready' | 'locked' | 'done';
+/** 'open' only says that nobody judged whether the task can be taken. */
+export type State = 'active' | 'ready' | 'open' | 'locked' | 'done';
 export const stateText: Record<State, string> = {
   active: '受注中',
   ready: '着手できる',
+  open: '未着手',
   locked: '未解放',
   done: '完了',
 };
@@ -95,7 +97,16 @@ const compare = (a: number, op: string, b: number) =>
           ? a < b
           : a === b;
 
-export function assess(catalog: Catalog, book: Book, player: Player) {
+/**
+ * Without `judge`, tasks only carry the status the player gave them. Guessing
+ * level 1 for someone who entered nothing would hide tasks they can take.
+ */
+export function assess(
+  catalog: Catalog,
+  book: Book,
+  player: Player,
+  judge = true,
+) {
   const index = taskIndex(catalog);
   const names = new Map(catalog.traders.map((t) => [t.id, t.name]));
   const effective = inferPlayer(catalog, book, player);
@@ -116,6 +127,10 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
     const { status } = progressOf(book, t.id);
     if (status !== 'open') {
       verdicts.set(t.id, { state: status, reasons: [] });
+      continue;
+    }
+    if (!judge) {
+      verdicts.set(t.id, { state: 'open', reasons: [] });
       continue;
     }
     const reasons: Reason[] = [];

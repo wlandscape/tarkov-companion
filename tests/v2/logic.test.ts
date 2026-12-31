@@ -1,3 +1,4 @@
+import { floorAt, floorsOf, withFloors } from '../../src/v2/map/levels';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { project } from '../../src/features/map/world';
@@ -86,6 +87,43 @@ it('explains why a task is locked and which ones are close', () => {
   ).toBe('ready');
   expect(state(blank(), 'high').soon).toBeUndefined();
   expect(state(blank(), 'third').reasons[0]).toMatchObject({ task: 'second' });
+});
+it('judges nothing when it is told not to', () => {
+  const book = setProgress({ third: { status: 'active' } })(withDone('first'));
+  const { verdicts } = assess(data, book, newPlayer, false);
+  expect(
+    ['first', 'second', 'third', 'high'].map((id) => verdicts.get(id)),
+  ).toEqual([
+    { state: 'done', reasons: [] },
+    { state: 'open', reasons: [] },
+    { state: 'active', reasons: [] },
+    { state: 'open', reasons: [] },
+  ]);
+});
+it('tells the floor from the altitude, as the room numbers in the game do', () => {
+  const at = (key: string, x: number, altitude: number, z: number) =>
+    floorAt(key, project({ x, y: altitude, z }));
+  // Health resort, east wing 206 and 306, and a hill far away from it.
+  expect(at('shoreline', -285.8, 0.1, -92.9)).toBe('2F');
+  expect(at('shoreline', -285.8, 3.0, -92.9)).toBe('3F');
+  expect(at('shoreline', -333.8, -2.7, -80)).toBe('1F');
+  expect(at('shoreline', -214.3, -1, -361.8)).toBeUndefined();
+  expect(at('customs', 107, -4.7, -43.6)).toBe('B1');
+  expect(at('night-factory', 17.8, 8.7, 39.9)).toBe('3F');
+  expect(at('woods', 0, 30, 0)).toBeUndefined();
+});
+it('gives floors to places but keeps ground exits on every floor', () => {
+  const found = withFloors(data),
+    map = found.maps[0]!;
+  expect(
+    found.tasks.find((t) => t.id === 'first')!.goals[0]!.spots[0]!.floor,
+  ).toBe('1F');
+  expect(map.exits.map((e) => e.floor)).toEqual([undefined, undefined]);
+  expect(floorsOf('customs')).toEqual(['B1', '1F', '2F', '3F', '4F']);
+  // The saved catalog itself stays as it was downloaded.
+  expect(
+    data.tasks.find((t) => t.id === 'first')!.goals[0]!.spots[0]!.floor,
+  ).toBeUndefined();
 });
 it('raises the level from held tasks instead of asking again', () => {
   const held = setProgress({ high: { status: 'active' } })(withDone('first'));

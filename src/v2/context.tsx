@@ -16,7 +16,7 @@ import type { Point } from '../types/domain';
 import type { Mode, Progress } from '../types/raid';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
-import { usePrefs } from './data/usePrefs';
+import { judging, usePrefs, type LayerName } from './data/usePrefs';
 import { kappaTasks } from './logic/kappa';
 import { belongsTo, letter, rankMaps, touches } from './logic/plan';
 import {
@@ -76,9 +76,10 @@ function useModel(session: Session) {
     [catalog],
   );
   const kappa = useMemo(() => kappaTasks(catalog), [catalog]);
+  const judged = judging(prefs);
   const { player, verdicts } = useMemo(
-    () => assess(catalog, book, prefs.player),
-    [catalog, book, prefs.player],
+    () => assess(catalog, book, prefs.player, judged),
+    [catalog, book, prefs.player, judged],
   );
   // Until a map is chosen, start with the one that offers the most tasks.
   const [firstMap, keep] = useState<MapInfo>();
@@ -128,7 +129,7 @@ function useModel(session: Session) {
           : '「' + task.name + '」を未着手に戻しました。';
     if (earlier.length) text += '前提の ' + earlier.length + ' 件も完了です。';
     if (status === 'done') {
-      const next = assess(catalog, patch(book), prefs.player).verdicts;
+      const next = assess(catalog, patch(book), prefs.player, judged).verdicts;
       const opened = [...next].filter(
         ([id, v]) =>
           v.state === 'ready' && verdicts.get(id)?.state === 'locked',
@@ -162,18 +163,32 @@ function useModel(session: Session) {
   }, [chosen, map, book]);
 
   const [hot, warm] = useState(''),
-    [focus, aim] = useState<{ point: Point; at: number } | null>(null),
+    [focus, aim] = useState<{ points: Point[]; at: number } | null>(null),
     [picked, pick] = useState('');
   const [pane, turn] = useState<'plan' | 'map'>('plan'),
     [tool, setTool] = useState<Tool>({ kind: 'pan' }),
     [routeId, openRoute] = useState('');
-  /** Brings a point into view, also when the phone shows the plan. */
-  const show = useCallback((point: Point) => {
-    turn('map');
-    aim({ point, at: Date.now() });
+  /** Moves the map to some places without leaving the plan on a phone. */
+  const look = useCallback((points: Point[]) => {
+    if (points.length) aim({ points, at: Date.now() });
   }, []);
+  /** Brings a place into view, together with its floor and its layer. */
+  const show = useCallback(
+    (point: Point & { floor?: string }, layer?: LayerName) => {
+      turn('map');
+      setPrefs((now) => ({
+        hidden: now.hidden.filter((l) => l !== layer),
+        floor: now.floor && point.floor ? point.floor : now.floor,
+      }));
+      look([point]);
+    },
+    [setPrefs, look],
+  );
   const openMap = useCallback(
-    (id: string) => setPrefs({ mapId: id, floor: '' }),
+    (id: string) => {
+      aim(null);
+      setPrefs({ mapId: id, floor: '' });
+    },
     [setPrefs],
   );
 
@@ -189,6 +204,7 @@ function useModel(session: Session) {
     kappa,
     player,
     verdicts,
+    judged,
     prefs,
     setPrefs,
     pictures,
@@ -204,6 +220,7 @@ function useModel(session: Session) {
     hot,
     warm,
     focus,
+    look,
     show,
     picked,
     pick,
