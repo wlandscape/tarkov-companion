@@ -1,4 +1,4 @@
-import { ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { noFilter, useApp } from '../context';
 import {
@@ -13,7 +13,9 @@ import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import type { Task } from '../types';
 import {
+  Code,
   Dialog,
+  GuestTag,
   Kinds,
   Segmented,
   StateTag,
@@ -26,6 +28,7 @@ import {
 import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
+import { Share } from './Share';
 
 /** Runs once for each press on a mark whose task is in the given list. */
 function useAsked(tasks: Task[], found: (index: number) => void) {
@@ -39,7 +42,8 @@ function useAsked(tasks: Task[], found: (index: number) => void) {
 
 export function TaskRow({ task, state }: { task: Task; state?: State }) {
   const app = useApp();
-  const { book, map, letters, choose, warm, hot, picked, pick, look } = app;
+  // Teammates' tasks have their own state here, apart from the own records.
+  const { plan: book, map, put, warm, hot, picked, pick, look } = app;
   const [open, toggle] = useState(false),
     row = useRef<HTMLLIElement>(null);
   useAsked([task], () => toggle(true));
@@ -50,7 +54,6 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
   const { color } = useTrader(task.trader);
   if (!map) return null;
   const { chosen, status } = progressOf(book, task.id),
-    letter = letters.get(task.id),
     goals = goalsAt(task, map.id),
     others = task.goals.filter((g) => !goals.includes(g)),
     spots = spotsOn(task, map.id, book, status === 'done');
@@ -75,9 +78,9 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
           aria-checked={chosen}
           aria-label={task.name + 'をレイドに追加する'}
           style={chosen ? { background: color, borderColor: color } : undefined}
-          onClick={() => choose([task], !chosen)}
+          onClick={() => put([task], !chosen)}
         >
-          {chosen ? (letter ?? '') : ''}
+          {chosen && <Check />}
         </button>
         <button
           type="button"
@@ -94,7 +97,9 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
         >
           <span className="grow">
             <span>
+              <Code task={task} />
               {task.name}
+              <GuestTag task={task} />
               <TaskMarks task={task} />
             </span>
             <span className="result-info">
@@ -283,9 +288,10 @@ function Found({ found }: { found: Task[] }) {
 
 export function TaskTab() {
   const app = useApp();
-  const { map, catalog, book, verdicts, state, prefs, judged } = app;
-  const { setPrefs, choose, change, filter, narrow, found } = app;
-  const [profile, edit] = useState(false);
+  const { map, catalog, plan: book, verdicts, state, prefs, judged } = app;
+  const { setPrefs, choose, change, guide, filter, narrow, found } = app;
+  const [profile, edit] = useState(false),
+    [sharing, share] = useState(false);
   const lists = useMemo(() => {
     const mapId = map?.id ?? '';
     const pointed = (t: Task) =>
@@ -309,14 +315,15 @@ export function TaskTab() {
       friends: free.filter((t) => wanted(t) && has(t, 'locked')),
       locked: free.filter((t) => has(t, 'locked') && !wanted(t)).sort(byUse),
       done: catalog.tasks.filter(
-        (t) => has(t, 'done') && touches(t, mapId, book) && !chosen.includes(t),
+        (t) =>
+          has(t, 'done') && touches(t, mapId, app.book) && !chosen.includes(t),
       ),
       anywhere: catalog.tasks.filter(
         (t) =>
           has(t, 'active') && !belongsTo(t, mapId, book) && anywhere(t, book),
       ),
     };
-  }, [map, catalog, book, verdicts, state.friends]);
+  }, [map, catalog, book, app.book, verdicts, state.friends]);
   // Goals only count in the game once the trader has handed out the task.
   const waiting = lists.chosen.filter(
     (t) => progressOf(book, t.id).status === 'open',
@@ -333,7 +340,7 @@ export function TaskTab() {
         <span className="hidden-text">このマップのタスクを検索</span>
         <input
           type="search"
-          placeholder="タスク名・目標・鍵・アイテム"
+          placeholder="タスク名・番号（S12）・鍵・アイテム"
           value={filter.words}
           onChange={(e) => narrow({ words: e.target.value })}
         />
@@ -392,11 +399,7 @@ export function TaskTab() {
             プレイヤーレベルとトレーダーのLLを入力すると、受注可能なタスクを見分けられます。入力した内容はこのブラウザだけに保存され、ほかの人の画面には影響しません。入力しなくても、すべてのタスクを利用できます。
           </p>
           <div className="row">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => edit(true)}
-            >
+            <button type="button" onClick={() => edit(true)}>
               レベルとLLを入力する
             </button>
             <button
@@ -424,11 +427,18 @@ export function TaskTab() {
         </Dialog>
       )}
       <Group title="レイドに追加したタスク" tasks={lists.chosen} limit={99} />
+      {lists.chosen.length > 0 && (
+        <button type="button" className="share" onClick={() => share(true)}>
+          <Share2 />
+          仲間に共有する
+        </button>
+      )}
+      {sharing && <Share close={() => share(false)} />}
       {waiting.length > 0 && (
         <p className="note waiting">
           <span>
             未受注のタスクが{waiting.length}
-            件あります。レイド前にトレーダーから受注してください。
+            件あります。自分のタスクは、レイド前にトレーダーから受注してください。
           </span>
           <button
             type="button"
@@ -441,7 +451,7 @@ export function TaskTab() {
                 ),
                 waiting.length + '件を受注中にしました。',
                 revertProgress(
-                  book,
+                  app.book,
                   waiting.map((t) => t.id),
                 ),
               )
@@ -449,11 +459,20 @@ export function TaskTab() {
           >
             受注中にする
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              choose(waiting, false);
+              guide(waiting, true);
+            }}
+          >
+            仲間のタスクにする
+          </button>
         </p>
       )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
-          左のボックスを選択すると、タスクをレイドに追加できます。ボックスに付いた文字は、地図のアイコンにも表示されます。
+          左のボックスを選択すると、タスクをレイドに追加できます。「S12」などの番号はタスクごとに決まっていて、誰の画面でも同じです。地図のアイコンにも表示されます。
           {lists.active.length > 1 && (
             <button
               type="button"

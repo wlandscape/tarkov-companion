@@ -133,11 +133,15 @@ export function Settings({ part }: { part: string }) {
       <section>
         <h2>データの出典</h2>
         <p>
-          マップの座標とタスクは、Tarkov.devの公開データを使用しています。受注条件はwikiwiki.jpの記載と照合しています。
+          マップの座標とタスクは、Tarkov.devの公開データを使用しています。受注条件はwikiwiki.jp、鍵と脱出条件は英語版Wikiの記載と照合し、誤りを修正しています。
         </p>
         <p>
           地図画像は、Shebukaほかが制作したtarkov-dev-svg-mapsをCC BY-NC-SA
           4.0に従って使用しています。営利目的では使用できません。階を切り替えるために一部を非表示にし、色を調整しています。
+        </p>
+        <p>
+          文字には、IBM Plex Sans JP（SIL Open Font License
+          1.1）を使用しています。
         </p>
         <p className="note">
           非公式のツールであり、Battlestate
@@ -146,6 +150,14 @@ export function Settings({ part }: { part: string }) {
         <p className="sources">
           <a href="https://wikiwiki.jp/eft/" target="_blank" rel="noreferrer">
             wikiwiki.jp/eft
+            <ExternalLink />
+          </a>
+          <a
+            href="https://escapefromtarkov.fandom.com/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            英語版Wiki
             <ExternalLink />
           </a>
           <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">

@@ -1,5 +1,6 @@
 import type { Book, Member } from '../../types/raid';
 import type { Catalog, Goal, MapInfo, Need, Role, Spot, Task } from '../types';
+import { placesOf } from './codes';
 import { countOf, goalDone, progressOf } from './progress';
 import type { Verdict } from './unlock';
 
@@ -191,6 +192,8 @@ export const setPacked =
 export interface TaskSpot extends Spot {
   task: Task;
   goal?: Goal;
+  /** Tells the places of one task apart: the "a" in S12a. */
+  letter: string;
 }
 /** Places still to visit, or all the places the task ever had. */
 export function spotsOn(
@@ -199,12 +202,13 @@ export function spotsOn(
   book: Book,
   all = false,
 ): TaskSpot[] {
+  const letters = placesOf(task, mapId);
   return [
     ...(all ? goalsAt(task, mapId) : goalsOn(task, mapId, book)).flatMap(
       (goal) =>
         goal.spots
           .filter((s) => s.mapId === mapId)
-          .map((s) => ({ ...s, task, goal })),
+          .map((s) => ({ ...s, task, goal, letter: letters.get(s)! })),
     ),
     ...manualOn(book, task, mapId).map((m) => ({
       x: m.x,
@@ -215,11 +219,7 @@ export function spotsOn(
       title: m.source,
       candidate: m.certainty === '候補',
       task,
+      letter: '',
     })),
   ];
 }
-
-/** A, B, C … Z, AA. Letters name tasks so that numbers can mean route order. */
-export const letter = (n: number): string =>
-  (n >= 26 ? letter(Math.floor(n / 26) - 1) : '') +
-  String.fromCharCode(65 + (n % 26));

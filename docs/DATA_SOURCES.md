@@ -84,3 +84,29 @@
 
 - 利用者や仲間が自分で撮影した画像を使う。
 - 画像の投稿者とゲームの権利者から許可を得る。
+
+## 隠しスタッシュ
+
+- 座標と種類は、Tarkov.dev の公開データ (`lootContainers`) のうち、隠しバレルと埋没クレートを使用する。通常 PvP では Customs 65、Woods 45、Lighthouse 24、Shoreline 63、Interchange 89、Streets of Tarkov 32 の計 318 か所 (2026-12-31)。ほかのマップのデータにはない。
+- 見た目のイラストは、このサイトのために `src/v2/raid/StashLook.tsx` で描いた。形と色は英語版 Wiki の [Buried barrel cache](https://escapefromtarkov.fandom.com/wiki/Buried_barrel_cache) と [Ground cache](https://escapefromtarkov.fandom.com/wiki/Ground_cache) を参考にした。Wiki の画像は利用条件の表示がないため配布せず、リンクだけを付ける。
+- 場所ごとの写真は、英語版 Wiki のマップ別のインタラクティブマップにある。Customs、Woods、Lighthouse、Shoreline、Streets of Tarkov の 229 か所すべてを位置と写真の風景で対応付け、`src/v2/data/stash-pictures.json` に座標とファイル名だけを保存した。写真は利用条件の表示がないため配布せず、リンクだけを付ける。Interchange のインタラクティブマップにはスタッシュがない。
+
+## タスクと脱出地点の照合
+
+Tarkov.dev のデータを、2026-12-31 に英語版 Wiki のタスク 506 件、脱出地点の表、インタラクティブマップと照合した。wikiwiki.jp は自動での取得を受け付けないため、照合には使っていない。
+
+| 対象           | 結果                                                                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| アイテムと個数 | 1 種類のアイテムを指定する 329 の目標のうち、308 は個数とレイド内入手の条件まで一致。残りは Wiki の表の欠けや数え方の違いで、データの誤りは見つからなかった |
+| 鍵             | 65 件が一致。違う鍵が 1 件、不要な鍵が 2 件、鍵の不足が 9 の目標で見つかったため修正                                                                        |
+| マップ         | 5 件を修正。例: The Labyrinth の中央に仮置きされていた目標を、入り口のある Shoreline へ移した                                                               |
+| 階             | 部屋番号、「3 階」「地下」などを含む説明は、計算した階とすべて一致                                                                                          |
+| 脱出地点の位置 | 10 マップで照合。The Lab、Interchange、Factory は Wiki の地図の描き方が違うため、比較できた数が少ない                                                       |
+| 脱出地点の条件 | データに鍵、信号弾、装備の制限、操作の手順がないため、Wiki の表から追加                                                                                     |
+| 英語版の名前   | 一部の脱出地点は英語版のゲームで改名されている。データの `maps_en` と比べ、違う場合だけ表示                                                                 |
+
+修正は `src/v2/data/fixes.ts` にまとめた。タスクの修正は、元のデータが誤った値のままの場合だけ適用する。データが直ると自動で外れるため、古い修正が正しい値を上書きすることはない。Wiki から使ったのは事実だけで、文章と画像は転載していない。
+
+## フォント
+
+新バージョンの文字には [IBM Plex Sans JP](https://fonts.google.com/specimen/IBM+Plex+Sans+JP) (Google Fonts で公開、SIL Open Font License 1.1) を使用する。npm の `@fontsource/ibm-plex-sans-jp` に含まれるファイルを、変更せずにサイトから配信する。ライセンスの全文は、配信する `v2/THIRD_PARTY_LICENSES.md` に加える。

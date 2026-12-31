@@ -7,9 +7,9 @@ import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
 import { isGlyph, looks } from '../map/glyphs';
 import { floorsOf } from '../map/levels';
-import { belongsTo, spotsOn } from '../logic/plan';
+import { belongsTo, spotsOn, type TaskSpot } from '../logic/plan';
 import { goalDone, progressOf } from '../logic/progress';
-import type { Exit, Goal, Spot, Task } from '../types';
+import { sideOf, type Exit, type Spot, type Stash, type Task } from '../types';
 import { traderColor } from '../ui/parts';
 import { useNow } from '../ui/useNow';
 import { useExit } from './RouteTab';
@@ -19,7 +19,7 @@ export interface Info {
   spot: Omit<Spot, 'mapId'>;
   lines: string[];
   task?: Task;
-  goal?: Goal;
+  stash?: Stash;
   exit?: Exit;
   pin?: Pin;
 }
@@ -30,7 +30,9 @@ export function useStage(
   open: (id: string, task?: string) => void,
 ) {
   const app = useApp();
-  const { map, book, prefs, state, catalog, letters, picked, pictures } = app;
+  // Read from the plan, so that tasks of teammates are on the map as well.
+  const { map, plan: book, prefs, state, catalog, picked, pictures } = app;
+  const { planned, codes } = app;
   const { routeId, remote, traders, change, setPrefs } = app;
   const { verdicts, found } = app;
   const aligning = app.tool.kind === 'align';
@@ -96,7 +98,7 @@ export function useStage(
     (!!found ||
       !catalog.tasks.some(
         (t) =>
-          letters.has(t.id) ||
+          planned.has(t.id) ||
           (map &&
             progressOf(book, t.id).status === 'active' &&
             belongsTo(t, map.id, book)),
@@ -128,6 +130,7 @@ export function useStage(
           mark.named ||
           (prefs.labels &&
             mark.look !== 'rest' &&
+            mark.look !== 'stash' &&
             // One name is enough for the places of one task.
             !(mark.group && marks.some((m) => m.group === mark.group))),
         selected: card === mark.id || mark.selected,
@@ -142,12 +145,15 @@ export function useStage(
     };
 
     for (const task of catalog.tasks) {
-      const text = letters.get(task.id),
+      const chosen = planned.has(task.id),
+        code = codes.get(task.id)!,
         { status } = progressOf(book, task.id);
       const kind =
-        text || picked === task.id
+        chosen || picked === task.id
           ? 'task'
-          : status === 'active'
+          : status === 'active' ||
+              // Somebody looked for just this task, so it is worth a full mark.
+              (found && found.length < 4 && found.includes(task))
             ? 'active'
             : (
                   found
@@ -162,36 +168,48 @@ export function useStage(
         continue;
       const color = traderColor(traders.get(task.trader)?.name);
       // Looking up a finished task shows where it was.
-      const all = status === 'done' && !text;
+      const all = status === 'done' && !chosen;
+      // Goals at the same place share one mark.
+      const places = new Map<string, TaskSpot[]>();
       spotsOn(task, map.id, book, all).forEach((spot, i) => {
+        const key = spot.goal ? spot.letter : 'own' + i;
+        places.set(key, [...(places.get(key) ?? []), spot]);
+      });
+      for (const [key, spots] of places) {
+        const spot = spots[0]!,
+          text = code + spot.letter,
+          candidate = spots.every((s) => s.candidate);
         if (kind !== 'rest' && spot.floor)
           perFloor.set(spot.floor, (perFloor.get(spot.floor) ?? 0) + 1);
-        if (!here(spot)) return;
+        if (!here(spot)) continue;
         add(
           {
-            id: 'task/' + task.id + '/' + (spot.goal?.id ?? '') + '/' + i,
+            id: 'task/' + task.id + '/' + key,
             group: task.id,
             look: kind,
             x: spot.x,
             y: spot.y,
-            text: kind === 'task' ? (text ?? '?') : '',
-            title: (text ? text + ' ' : '') + task.name,
+            text: kind === 'rest' ? '' : text,
+            title: text + ' ' + task.name,
             color,
-            dashed: spot.candidate,
+            dashed: candidate,
           },
           {
-            spot: { ...spot, title: task.name },
+            spot: { ...spot, title: text + ' ' + task.name },
             task,
-            goal: spot.goal,
             lines: [
-              spot.goal?.text ?? '手動で追加した地点。出典：' + spot.title,
-              ...(spot.candidate
+              ...new Set(
+                spots.map(
+                  (s) => s.goal?.text ?? '手動で追加した地点。出典：' + s.title,
+                ),
+              ),
+              ...(candidate
                 ? ['候補地点の1つです。ほかの候補地点の場合もあります。']
                 : []),
             ],
           },
         );
-      });
+      }
     }
 
     map.exits.forEach((e, i) => {
@@ -207,7 +225,8 @@ export function useStage(
           x: e.x,
           y: e.y,
           title: e.title,
-          named: chosen,
+          // In a raid there is no hand free to look up which exit is which.
+          named: chosen || (book.start !== null && !scav),
           selected: chosen,
           dim: scav,
           // While a picture is being aligned, dragging an exit moves the picture.
@@ -230,13 +249,9 @@ export function useStage(
           spot: e,
           exit: e,
           lines: [
-            scav
-              ? 'Scavの脱出地点'
-              : e.faction === 'shared'
-                ? 'PMCとScavが協力して使う脱出地点'
-                : 'PMCの脱出地点',
-            ...(e.cost ? ['必要：' + e.cost] : []),
-            ...(e.power ? ['スイッチの操作が必要です'] : []),
+            sideOf(e) + 'の脱出地点',
+            ...(e.needs ?? []).map((n) => n + '。'),
+            ...(e.english ? ['英語版の表示：' + e.english] : []),
           ],
         },
       );
@@ -273,6 +288,26 @@ export function useStage(
       looks.transit[1],
       '別マップへの移動地点',
     );
+    if (shown('stash'))
+      for (const s of map.stashes ?? [])
+        if (here(s))
+          add(
+            {
+              id: 'stash/' + s.n,
+              look: 'stash',
+              shape: s.kind,
+              tag: String(s.n),
+              x: s.x,
+              y: s.y,
+              title: '隠しスタッシュ' + s.n + '（' + s.title + '）',
+              color: looks.stash[1],
+            },
+            {
+              spot: { ...s, title: '隠しスタッシュ' + s.n },
+              stash: s,
+              lines: [],
+            },
+          );
     spots('lock', 'lock', map.locks, looks.lock[1], 'この鍵で開く扉です');
     spots(
       'hazard',
@@ -407,7 +442,7 @@ export function useStage(
       if (!own && shown('friend'))
         for (const task of catalog.tasks) {
           const p = progressOf(m.book, task.id);
-          if (!p.chosen || p.status === 'done' || letters.has(task.id))
+          if (!p.chosen || p.status === 'done' || planned.has(task.id))
             continue;
           spotsOn(task, map.id, m.book).forEach((spot, i) => {
             if (!here(spot) || (spot.goal && goalDone(m.book, task, spot.goal)))
@@ -417,7 +452,7 @@ export function useStage(
                 id: 'their/' + m.userId + task.id + '/' + i,
                 group: task.id,
                 look: 'task',
-                text: m.name.slice(0, 1),
+                text: codes.get(task.id)! + spot.letter,
                 x: spot.x,
                 y: spot.y,
                 title: m.name + ': ' + task.name,
@@ -427,7 +462,6 @@ export function useStage(
               {
                 spot: { ...spot, title: task.name },
                 task,
-                goal: spot.goal,
                 lines: [m.name + 'のタスク', spot.goal?.text ?? ''],
               },
             );
@@ -451,7 +485,8 @@ export function useStage(
     card,
     open,
     catalog,
-    letters,
+    planned,
+    codes,
     verdicts,
     found,
     picked,

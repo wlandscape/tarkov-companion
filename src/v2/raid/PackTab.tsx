@@ -9,7 +9,7 @@ import {
   splitChecklist,
 } from '../logic/plan';
 import { roles, type Role, type Task } from '../types';
-import { Letter } from '../ui/parts';
+import { Code } from '../ui/parts';
 
 const sections: { title: string; roles: Role[]; hint?: string }[] = [
   { title: '鍵', roles: ['key'] },
@@ -22,13 +22,16 @@ const sections: { title: string; roles: Role[]; hint?: string }[] = [
 ];
 
 export function usePack() {
-  const { catalog, letters, map, book, prefs } = useApp();
+  const { catalog, planned, map, book, prefs } = useApp();
   const names = useMemo(() => packNames(catalog), [catalog]);
   return useMemo(() => {
-    const tasks = catalog.tasks.filter((t: Task) => letters.has(t.id));
+    // Teammates carry the things for their own tasks.
+    const tasks = catalog.tasks.filter(
+      (t: Task) => planned.has(t.id) && !prefs.guests[t.id],
+    );
     const rows = map ? pack(tasks, map.id, book) : [];
     return { rows, ...splitChecklist(book, rows, names, prefs.typed) };
-  }, [catalog, letters, map, book, names, prefs.typed]);
+  }, [catalog, planned, map, book, names, prefs.typed, prefs.guests]);
 }
 
 export function PackTab() {
@@ -39,7 +42,7 @@ export function PackTab() {
     <span className="why">
       {[...new Map(from.map((f) => [f.task.id, f.task])).values()].map((t) => (
         <span key={t.id}>
-          <Letter task={t} />
+          <Code task={t} />
           {t.name}
         </span>
       ))}

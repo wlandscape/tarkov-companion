@@ -23,6 +23,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans-jp": "6.0.1",
     "@supabase/supabase-js": "2.120.0",
     "leaflet": "1.9.4",
     "lucide-react": "1.96.0",

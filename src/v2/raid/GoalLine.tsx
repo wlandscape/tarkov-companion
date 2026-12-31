@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context';
+import { placesOf } from '../logic/codes';
 import { goalDone } from '../logic/progress';
 import { packTitle } from '../logic/plan';
 import { Counter } from '../ui/parts';
@@ -21,13 +22,18 @@ export function GoalLine({
   /** Includes places on other maps. */
   everywhere?: boolean;
 }) {
-  const { book, catalog, map, show, warm, pick, openMap } = useApp();
+  const { book, plan, catalog, map, show, warm, pick, openMap } = useApp();
   const spots = goal.spots.filter((s) => everywhere || s.mapId === map?.id);
+  const letters = map && !everywhere && placesOf(task, map.id);
   // Each press moves on to the next place of the same goal.
   const [turn, next] = useState(0);
   const spot = spots[turn % spots.length];
   return (
-    <li className={'goal' + (goalDone(book, task, goal) ? ' met' : '')}>
+    <li
+      className={
+        'goal' + (goalDone(everywhere ? book : plan, task, goal) ? ' met' : '')
+      }
+    >
       <span className="kind">{kinds[goal.kind]}</span>
       <div className="goal-text">
         <span>
@@ -72,13 +78,14 @@ export function GoalLine({
               : everywhere
                 ? '地点を見る'
                 : '地図で見る'}
+            {letters && letters.get(spot) && ' ' + letters.get(spot)}
             {spots.length > 1 &&
               ' ' + ((turn % spots.length) + 1) + '/' + spots.length}
             {spot.floor && spot.floor !== '1F' && '（' + spot.floor + '）'}
           </button>
         )}
       </div>
-      <Counter task={task} goal={goal} />
+      <Counter task={task} goal={goal} own={everywhere} />
     </li>
   );
 }

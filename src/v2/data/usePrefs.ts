@@ -18,6 +18,7 @@ export const layerNames = {
   exit: 'PMCの脱出地点',
   scav: 'Scavの脱出地点',
   transit: '別マップへの移動',
+  stash: '隠しスタッシュ',
   lock: '施錠された扉',
   boss: 'ボスの出現地点',
   hazard: '地雷・狙撃の範囲',
@@ -59,6 +60,8 @@ const schema = z.object({
   size: z.number().min(70).max(170).default(100),
   /** Judges which tasks can be taken. Undefined: once something is entered. */
   judge: z.boolean().optional(),
+  /** Tasks of teammates and their goals that are done. Not own progress. */
+  guests: z.record(z.string(), z.array(z.string())).default({}),
 });
 export type Prefs = z.infer<typeof schema>;
 export const defaultPrefs: Prefs = {
@@ -77,6 +80,7 @@ export const defaultPrefs: Prefs = {
   layers: true,
   labels: false,
   size: 100,
+  guests: {},
 };
 
 function read(key: string, old: string): Prefs {

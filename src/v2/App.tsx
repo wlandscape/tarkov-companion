@@ -17,6 +17,7 @@ import { DataAge } from './ui/DataAge';
 import { stillShared } from './data/store';
 import { RaidTime } from './raid/Departure';
 import { Friends } from './screens/Friends';
+import { Join } from './raid/Join';
 import { Raid } from './screens/Raid';
 import { Settings } from './screens/Settings';
 import { Tasks } from './screens/Tasks';
@@ -68,7 +69,7 @@ function Session({
 
 function Shell() {
   const app = useApp();
-  const { screen, part } = useRoute();
+  const { screen, part, parts } = useRoute();
   const { state, mode, setMode, prefs, remote, account } = app;
   // Rooms need an account, so without login there is no screen for friends.
   const shown = screens.filter(([k]) => k !== 'friends' || account);
@@ -174,6 +175,7 @@ function Shell() {
       {state.copied > 0 && <Copied />}
       <main id="main" ref={main} tabIndex={-1}>
         <Raid hidden={current !== 'raid'} />
+        {screen === 'join' && <Join parts={parts} />}
         {current === 'tasks' && <Tasks part={part} />}
         {current === 'friends' && <Friends />}
         {current === 'settings' && <Settings part={part} />}

@@ -24,13 +24,18 @@ export const stop = (
  * several alternative places only takes as many as it still needs.
  */
 export function suggestStops(
-  tasks: { task: Task; book: Book; owner?: string }[],
+  tasks: { task: Task; book: Book; owner?: string; code?: string }[],
   mapId: string,
   from: Point | null,
   exit: Exit | undefined,
 ) {
-  const pool: { spots: TaskSpot[]; left: number; owner?: string }[] = [];
-  for (const { task, book, owner } of tasks) {
+  const pool: {
+    spots: TaskSpot[];
+    left: number;
+    owner?: string;
+    code?: string;
+  }[] = [];
+  for (const { task, book, owner, code } of tasks) {
     const groups = new Map<string, TaskSpot[]>();
     for (const s of spotsOn(task, mapId, book)) {
       const key = s.goal?.id ?? '';
@@ -41,6 +46,7 @@ export function suggestStops(
       pool.push({
         spots,
         owner,
+        code,
         left: goal
           ? Math.min(
               spots.length,
@@ -72,6 +78,7 @@ export function suggestStops(
         spot,
         mapId,
         (group.owner ? group.owner + ': ' : '') +
+          (group.code ? group.code + spot.letter + ' ' : '') +
           spot.task.name +
           (spot.goal ? ': ' + spot.goal.text : ''),
       ),

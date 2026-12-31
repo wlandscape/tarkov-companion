@@ -74,6 +74,12 @@ function check(
       found.push(drawing);
       continue;
     }
+    if (
+      file.isFile() &&
+      !shared &&
+      /^ibm-plex-sans-jp-[\w-]+\.woff2$/.test(file.name)
+    )
+      continue;
     if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {
       throw new Error(folder + ' で配信対象外の資産を検出しました。');
     }

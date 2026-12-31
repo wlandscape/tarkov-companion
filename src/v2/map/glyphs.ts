@@ -34,6 +34,7 @@ export const looks = {
   hazard: ['hazard', '#ef8d7a'],
   pin: ['flag', '#efc374'],
   friend: ['me', '#8db8ff'],
+  stash: ['supply', '#d6e07c'],
   me: ['me', '#82d2b4'],
 } as const satisfies Record<string, readonly [Glyph, string]>;
 export const shapeOf = (name: Glyph) => shapes[name];

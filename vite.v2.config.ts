@@ -18,19 +18,27 @@ export default defineConfig((env) =>
               /(https:\/\/json\.tarkov\.dev)[^;]*;/,
               '$1;',
             );
-            if (closed === html) throw new Error('CSP not found.');
-            return closed;
+            // The typeface comes from this site, not from a font service.
+            const styled = closed.replace(/(?=img-src )/, "font-src 'self'; ");
+            if (closed === html || styled === closed)
+              throw new Error('CSP not found.');
+            return styled;
           },
         },
       },
       {
-        // The list only knows npm packages. The floor heights are copied.
+        // The list only knows scripts from npm. It misses copies and fonts.
         name: 'v2-copied-licenses',
         writeBundle() {
           appendFileSync(
             'dist/v2/THIRD_PARTY_LICENSES.md',
             '\n## tarkov-dev, floor heights and map positions (MIT)\n\n' +
-              readFileSync('src/v2/map/tarkov-dev-LICENSE.txt', 'utf8'),
+              readFileSync('src/v2/map/tarkov-dev-LICENSE.txt', 'utf8') +
+              '\n## IBM Plex Sans JP, web font (OFL-1.1)\n\n' +
+              readFileSync(
+                'node_modules/@fontsource/ibm-plex-sans-jp/LICENSE',
+                'utf8',
+              ),
           );
         },
       },
@@ -38,6 +46,9 @@ export default defineConfig((env) =>
     build: {
       emptyOutDir: false,
       assetsDir: 'v2/assets',
+      // The page policy allows no fonts inside the style sheet.
+      assetsInlineLimit: (file: string) =>
+        file.endsWith('.woff2') ? false : undefined,
       license: { fileName: 'v2/THIRD_PARTY_LICENSES.md' },
       rolldownOptions: { input: 'v2/index.html' },
     },

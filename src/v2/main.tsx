@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/ibm-plex-sans-jp/400.css';
+import '@fontsource/ibm-plex-sans-jp/600.css';
 import 'leaflet/dist/leaflet.css';
 import { createLocalWorkspaceRepository } from '../repositories/localWorkspaceRepository';
 import { App } from './App';

@@ -3,7 +3,7 @@ import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
-import { PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
+import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
 
 export function TaskDetail({ task }: { task: Task }) {
@@ -58,7 +58,10 @@ export function TaskDetail({ task }: { task: Task }) {
           {task.faction !== 'Any' && <span>{task.faction}限定</span>}
           {kappa.has(task.id) && <span>Kappaに必要</span>}
         </p>
-        <h1>{task.name}</h1>
+        <h1>
+          <Code task={task} />
+          {task.name}
+        </h1>
         <p className="sources">
           {task.wiki && (
             <a href={task.wiki} target="_blank" rel="noreferrer">
@@ -121,6 +124,11 @@ export function TaskDetail({ task }: { task: Task }) {
           ))}
         </ul>
         <PictureLink task={task} />
+        {task.goals.some((g) => g.fixed) && (
+          <p className="note">
+            元のデータに誤りがあるため、鍵やマップを英語版Wikiに合わせて修正しています。
+          </p>
+        )}
         {manual.length > 0 && (
           <>
             <h3>手動で追加した地点</h3>

@@ -4,7 +4,14 @@ import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Kind, type Task } from '../types';
-import { Kinds, StateTag, TaskMarks, TraderTag, WikiLink } from '../ui/parts';
+import {
+  Code,
+  Kinds,
+  StateTag,
+  TaskMarks,
+  TraderTag,
+  WikiLink,
+} from '../ui/parts';
 import { go } from '../ui/route';
 import { useSearch } from '../ui/useSearch';
 import { Kappa } from './Kappa';
@@ -60,7 +67,7 @@ export function Tasks({ part }: { part: string }) {
 }
 
 function List({ current }: { current?: Task }) {
-  const { catalog, traders, verdicts, book, kappa, judged } = useApp();
+  const { catalog, traders, verdicts, book, kappa, judged, codes } = useApp();
   // Without judging, tasks are held, done, or neither.
   const tabs = judged
     ? views
@@ -76,7 +83,7 @@ function List({ current }: { current?: Task }) {
     [limit, more] = useState(60);
   const words = useDeferredValue(query);
 
-  const search = useSearch(catalog, traders);
+  const search = useSearch(catalog, traders, codes);
   const pool = useMemo(() => {
     const matches = search(words);
     return catalog.tasks.filter(
@@ -123,7 +130,7 @@ function List({ current }: { current?: Task }) {
           <span className="hidden-text">タスクを検索</span>
           <input
             type="search"
-            placeholder="タスク名・目標・アイテム"
+            placeholder="タスク名・番号（S12）・アイテム"
             value={query}
             onChange={(e) => change(() => type(e.target.value))}
           />
@@ -271,6 +278,7 @@ function Row({
       >
         <span className="grow">
           <span className="result-name">
+            <Code task={task} />
             {task.name}
             <TaskMarks task={task} />
           </span>

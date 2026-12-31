@@ -37,19 +37,77 @@ export function layLabels(
   });
 }
 
-/** Puts each name on the free side of its mark. The first ones have priority. */
+interface Size {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+const boxAt = ({ x, y, width, height }: Size, dx = 0, dy = 0): Box => ({
+  left: x + dx - width / 2,
+  right: x + dx + width / 2,
+  top: y + dy - height / 2,
+  bottom: y + dy + height / 2,
+});
+
+/**
+ * Moves marks apart where they would cover each other or a fixed mark. All
+ * that fit stay at their true place, so only the others move, and as little as
+ * possible. A mark without any room becomes a dot (null).
+ */
+export function spread(
+  marks: Size[],
+  fixed: Size[] = [],
+): ({ x: number; y: number } | null)[] {
+  const taken = fixed.map((m) => boxAt(m));
+  const put = (box: Box) =>
+    !taken.some((t) => overlap(t, box)) && taken.push(box);
+  const stay = marks.map((m) => put(boxAt(m)));
+  return marks.map((m, i) => {
+    if (stay[i]) return { x: 0, y: 0 };
+    const up = m.height + 2,
+      side = m.width + 2;
+    for (const [dx, dy] of [
+      [0, -up],
+      [0, up],
+      [side, 0],
+      [-side, 0],
+      [side, -up],
+      [-side, -up],
+      [side, up],
+      [-side, up],
+      [0, -2 * up],
+      [0, 2 * up],
+      [side, -2 * up],
+      [-side, -2 * up],
+      [side, 2 * up],
+      [-side, 2 * up],
+    ] as const)
+      if (put(boxAt(m, dx, dy))) return { x: dx, y: dy };
+    return null;
+  });
+}
+
+/**
+ * Puts each name on the free side of its mark. The first ones have priority.
+ * A name that would leave the map at the right edge goes to the left instead.
+ */
 export function layNames(
   names: { x: number; y: number; half: number; width: number }[],
-  marks: { x: number; y: number; half: number }[],
+  marks: { x: number; y: number; half: number; tall?: number }[],
+  edgeX = Infinity,
 ): ('right' | 'left' | null)[] {
-  const taken: Box[] = marks.map(({ x, y, half }) => ({
+  const taken: Box[] = marks.map(({ x, y, half, tall = half }) => ({
     left: x - half + 1,
     right: x + half - 1,
-    top: y - half + 1,
-    bottom: y + half - 1,
+    top: y - tall + 1,
+    bottom: y + tall - 1,
   }));
   return names.map(({ x, y, half, width }) => {
-    for (const side of ['right', 'left'] as const) {
+    const cut = x < edgeX && x + half + 3 + width > edgeX;
+    for (const side of cut
+      ? (['left', 'right'] as const)
+      : (['right', 'left'] as const)) {
       const edge = side === 'right' ? x + half + 3 : x - half - 3 - width;
       const box = {
         left: edge,

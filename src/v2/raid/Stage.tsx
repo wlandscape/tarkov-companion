@@ -2,7 +2,7 @@ import {
   Hand,
   Layers,
   LocateFixed,
-  MapPin,
+  Flag,
   PanelLeftClose,
   PanelLeftOpen,
   Route as RouteIcon,
@@ -23,11 +23,12 @@ import { stop } from '../logic/route';
 import { Dialog, Icon, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
 import { putRoute } from './RouteTab';
+import { StashLook } from './StashLook';
 import { useStage, type Info } from './useStage';
 
 const tools = [
   ['pan', '移動', Hand],
-  ['pin', 'ピン', MapPin],
+  ['pin', 'ピン', Flag],
   ['me', '現在地', LocateFixed],
   ['route', '経由地', RouteIcon],
 ] as const;
@@ -40,7 +41,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     () => !!window.matchMedia?.('(min-width: 1200px)').matches,
   );
   const [card, open] = useState(''),
-    [layers, toggle] = useState(wide && prefs.layers),
+    [listed, toggle] = useState(wide && prefs.layers),
+    [listedInRaid, toggleInRaid] = useState(false),
     [spot, supplement] = useState<(Point & { floor: string }) | null>(null),
     [shown, note] = useState(0);
   const { focus, ask } = app;
@@ -54,6 +56,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   );
   const stage = useStage(card, press);
   const { map, floor, info, sheet } = stage;
+  // In a raid the map needs the room, so the list stays closed until asked for.
+  const layers = book.start ? listedInRaid : listed;
   // A place can be on a floor that is not shown, so the floor follows it.
   const visible = !focus?.points.every((p) => !stage.onFloor(p.floor));
   const follow = useEffectEvent(() => {
@@ -66,19 +70,25 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     note(focus.at);
     const { x, y } = focus.points[0]!,
       kind = { scav: 'exit', route: 'none', me: 'none' }[focus.card as string];
-    const mark = stage.marks.find(
-      (m) =>
-        m.x === x && m.y === y && m.id.startsWith((kind ?? focus.card) + '/'),
-    );
+    // Goals at the same place share a mark, which stands at the first of them.
+    const away = (m: Point) => Math.hypot(m.x - x, m.y - y);
+    const mark = stage.marks
+      .filter(
+        (m) => away(m) <= 3 && m.id.startsWith((kind ?? focus.card) + '/'),
+      )
+      .sort((a, b) => away(a) - away(b))[0];
     if (mark) open(mark.id);
   }
   if (!map) return null;
   const aligning = tool.kind === 'align' && sheet;
   const showLayers = (on: boolean) => {
+    if (book.start) return toggleInRaid(on);
     toggle(on);
     if (wide) setPrefs({ layers: on });
   };
-  const lost = focus?.points.every((p) => !stage.projection.covers(p));
+  const lost =
+    !!focus?.points.length &&
+    focus.points.every((p) => !stage.projection.covers(p));
   const mine = state.fix?.mapId === map.id ? state.fix : null;
 
   function addStop(point: Parameters<typeof stop>[0], name: string) {
@@ -148,7 +158,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         areas={stage.areas}
         hot={app.hot || (info?.task?.id ?? '')}
         focus={focus}
-        size={prefs.size}
+        size={prefs.size * (book.start ? 1.2 : 1)}
         aiming={tool.kind !== 'pan'}
         placing={['pin', 'me', 'spot'].includes(tool.kind)}
         brightness={prefs.brightness}
@@ -282,9 +292,9 @@ function Card({
   editPin: (pin: Pin) => void;
   addStop: () => void;
 }) {
-  const { book, map, change, choose } = useApp();
-  const { spot, task, exit, pin } = info;
-  const chosen = task && progressOf(book, task.id).chosen;
+  const { plan, map, change, put } = useApp();
+  const { spot, task, exit, pin, stash } = info;
+  const chosen = task && progressOf(plan, task.id).chosen;
   return (
     <section className="card" aria-label="選択した地点">
       <div className="card-head">
@@ -301,7 +311,8 @@ function Card({
       {info.lines.filter(Boolean).map((l) => (
         <p key={l}>{l}</p>
       ))}
-      {(spot.floor || spot.altitude !== undefined) && (
+      {stash && <StashLook map={map!.key} stash={stash} />}
+      {!stash && (spot.floor || spot.altitude !== undefined) && (
         <p className="note">
           {[
             spot.floor && '階：' + spot.floor,
@@ -335,7 +346,7 @@ function Card({
           <button
             type="button"
             className="primary"
-            onClick={() => choose([task], true)}
+            onClick={() => put([task], true)}
           >
             レイドに追加する
           </button>
@@ -495,11 +506,18 @@ function Sign({ layer }: { layer: LayerName }) {
         <Type />
       </span>
     );
+  if (layer === 'stash')
+    return (
+      <span className="layer-sign">
+        <i className="mark-stash barrel" />
+        <i className="mark-stash crate" />
+      </span>
+    );
   if (['task', 'active', 'rest', 'route'].includes(layer))
     return (
       <span className="layer-sign">
         <b className={'sign-' + layer}>
-          {{ task: 'A', route: '1' }[layer as string]}
+          {{ task: 'S1', route: '1' }[layer as string]}
         </b>
       </span>
     );

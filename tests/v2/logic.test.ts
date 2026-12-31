@@ -3,10 +3,18 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { project } from '../../src/features/map/world';
 import { blank, emptyProgress, type Book } from '../../src/types/raid';
+import table from '../../src/v2/data/codes.json';
 import { normalize } from '../../src/v2/data/normalize';
+import {
+  codeIn,
+  codesOf,
+  placesOf,
+  planPath,
+  readPlan,
+  withGuests,
+} from '../../src/v2/logic/codes';
 import { kappaTasks, kappaView } from '../../src/v2/logic/kappa';
 import {
-  letter,
   pack,
   packNames,
   rankMaps,
@@ -25,7 +33,7 @@ import { wikiPage } from '../../src/v2/data/places';
 import { suggestStops } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
-import { layLabels, layNames } from '../../src/v2/map/labels';
+import { layLabels, layNames, spread } from '../../src/v2/map/labels';
 import { turned } from '../../src/v2/map/projection';
 import {
   catalog,
@@ -191,7 +199,6 @@ it('lists open spots only and marks alternatives as candidates', () => {
   ).toEqual([true, true]);
   const done = setCount(task('second'), task('second').goals[0]!, 1)(blank());
   expect(spotsOn(task('second'), customs, done)).toEqual([]);
-  expect([letter(0), letter(25), letter(26)]).toEqual(['A', 'Z', 'AA']);
 });
 it('orders stops, takes one of several candidates and ends at the exit', () => {
   const exit = data.maps[0]!.exits.find((e) => e.title === 'Crossroads')!;
@@ -303,6 +310,7 @@ it('puts names on the free side of a mark, the important ones first', () => {
   expect(layNames([marks[1]!, marks[0]!, marks[2]!, marks[3]!], marks)).toEqual(
     ['right', 'left', null, 'right'],
   );
+  expect(layNames([marks[3]!], marks, 350)).toEqual(['left']);
 });
 
 it('names the wiki page of a task the way the wiki does', () => {
@@ -320,4 +328,90 @@ it('names the wiki page of a task the way the wiki does', () => {
     page + 'BTR%20Driver/Discombobulate',
   );
   expect(wikiPage('Someone else', 'Task')).toBeUndefined();
+});
+
+it('gives every known task a code that must never change', () => {
+  const ids = Object.values(table).flat();
+  expect(new Set(ids).size).toBe(ids.length);
+  // These are in use between people. If one fails, the table was re-sorted.
+  const at = (code: string) =>
+    table[code[0] as keyof typeof table][Number(code.slice(1)) - 1];
+  expect(at('S6')).toBe('5979f9ba86f7740f6c3fe9f2'); // Chemical - Part 1
+  expect(at('S63')).toBe('596b43fb86f77457ca186186'); // The Extortionist
+  expect(at('R11')).toBe('675c085d59b0575973005f52'); // Break the Deal
+});
+it('gives a task the same code whatever the order or the records are', () => {
+  const codes = codesOf(data);
+  const other = codesOf({ ...data, tasks: [...data.tasks].reverse() });
+  expect([...other].sort()).toEqual([...codes].sort());
+  expect(new Set(codes.values()).size).toBe(data.tasks.length);
+  // Not in the table: the trader and three digits taken from the id.
+  expect(codes.get('first')).toBe('P232');
+  expect(codes.get('hunt')).toMatch(/^J\d{3}$/);
+});
+it('names the places of a task a, b and keeps them when a goal is done', () => {
+  const letters = placesOf(task('second'), customs);
+  expect(task('second').goals[0]!.spots.map((s) => letters.get(s))).toEqual([
+    'a',
+    'b',
+  ]);
+  expect([...placesOf(task('first'), customs).values()]).toEqual(['']);
+});
+it('understands a code however it is typed', () => {
+  expect(['s12', 'S 12', 'S-12a', 'Ｓ１２'].map(codeIn)).toEqual(
+    Array(4).fill('S12'),
+  );
+  expect(['S', '12', 'S1234', 'Setup 12'].map(codeIn)).toEqual(
+    Array(4).fill(undefined),
+  );
+});
+it('reads back a shared plan and ignores what is not a code', () => {
+  const map = data.maps.find((m) => m.id === customs)!,
+    codes = codesOf(data);
+  const path = planPath('pve', map, [
+    codes.get('first')!,
+    codes.get('second')!,
+  ]);
+  const plan = readPlan(
+    (path + '-P232-P999-<b>-__proto__').split('/').slice(1),
+    data,
+  )!;
+  expect(plan.mode).toBe('pve');
+  expect(plan.map?.id).toBe(customs);
+  expect(plan.tasks.map((t) => t.id)).toEqual(['first', 'second']);
+  expect(plan.unknown).toBe(1);
+  expect(readPlan(['hardcore', 'customs', 'P232'], data)).toBeNull();
+});
+it('lays the tasks of teammates over the records without changing them', () => {
+  const book = setProgress({ first: { status: 'done' } })(blank()),
+    before = structuredClone(book);
+  const plan = withGuests(book, { first: ['hide'] }, data.tasks);
+  expect(plan.progress.first).toMatchObject({
+    status: 'active',
+    chosen: true,
+    counts: { hide: 3 },
+  });
+  expect(book).toEqual(before);
+});
+it('numbers hidden stashes from west to east as the map shows them', () => {
+  const { stashes } = data.maps.find((m) => m.id === customs)!;
+  expect(stashes!.map((s) => [s.n, s.kind])).toEqual([
+    [1, 'crate'],
+    [2, 'barrel'],
+  ]);
+  // Customs is turned by 180 degrees, so the west has the higher numbers.
+  expect(stashes![0]!.x).toBeGreaterThan(stashes![1]!.x);
+});
+it('moves codes apart, away from exits, and shrinks those without room', () => {
+  const mark = { x: 0, y: 0, width: 40, height: 24 };
+  const [first, second, ...rest] = spread(Array(20).fill(mark));
+  expect([first, second]).toEqual([
+    { x: 0, y: 0 },
+    { x: 0, y: -26 },
+  ]);
+  expect(rest.at(-1)).toBeNull();
+  expect(spread([mark], [mark])[0]).toEqual({ x: 0, y: -26 });
+  // The one in the middle moves, not the one that has room behind it.
+  const row = [0, 30, 60].map((x) => ({ ...mark, x }));
+  expect(spread(row).map((to) => to!.y)).toEqual([0, -26, 0]);
 });

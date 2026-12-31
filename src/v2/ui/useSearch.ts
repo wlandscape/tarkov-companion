@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { codeIn } from '../logic/codes';
 import type { Catalog, Task, Trader } from '../types';
 
 const fold = (s: string) =>
@@ -8,8 +9,15 @@ const fold = (s: string) =>
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
     .replace(/[\s\-・]+/g, '');
 
-/** Looks for words in the name, trader, goals and needed things of a task. */
-export function useSearch(catalog: Catalog, traders: Map<string, Trader>) {
+/**
+ * Looks for words in the name, trader, goals and needed things of a task.
+ * A code, as heard from a teammate, finds exactly that task.
+ */
+export function useSearch(
+  catalog: Catalog,
+  traders: Map<string, Trader>,
+  codes: Map<string, string>,
+) {
   return useMemo(() => {
     const texts = new Map(
       catalog.tasks.map((t) => [
@@ -27,8 +35,11 @@ export function useSearch(catalog: Catalog, traders: Map<string, Trader>) {
       ]),
     );
     return (words: string) => {
+      const code = codeIn(words);
+      if (code && [...codes.values()].includes(code))
+        return (t: Task) => codes.get(t.id) === code;
       const terms = words.split(/\s+/).map(fold).filter(Boolean);
       return (t: Task) => terms.every((w) => texts.get(t.id)!.includes(w));
     };
-  }, [catalog, traders]);
+  }, [catalog, traders, codes]);
 }

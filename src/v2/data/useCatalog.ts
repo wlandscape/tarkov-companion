@@ -26,7 +26,11 @@ export async function download(mode: Mode, step: (done: number) => void) {
         credentials: 'omit',
         redirect: 'error',
       });
-      if (!res.ok) throw Error('HTTP ' + res.status);
+      if (!res.ok) {
+        // Only adds the English names of a few exits.
+        if (name === 'maps_en') return [name, {}] as const;
+        throw Error('HTTP ' + res.status);
+      }
       const body = z.object({ data: z.unknown() }).parse(await res.json());
       step(++done);
       return [name, body.data] as const;

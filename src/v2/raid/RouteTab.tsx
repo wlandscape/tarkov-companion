@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Flag, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { nearestOrder } from '../../features/map/world';
 import { markerColors } from '../../types/domain';
@@ -8,6 +8,7 @@ import { looks } from '../map/glyphs';
 import { belongsTo } from '../logic/plan';
 import { progressOf, type Patch } from '../logic/progress';
 import { suggestStops } from '../logic/route';
+import { sideOf } from '../types';
 import { Icon } from '../ui/parts';
 
 export const putRoute =
@@ -35,8 +36,8 @@ export function useExit() {
 
 export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
-  const { map, book, state, change, catalog, letters, setTool, turn, show } =
-    app;
+  const { map, book, plan, state, change, catalog, planned, codes } = app;
+  const { setTool, turn, show } = app;
   const { routeId, openRoute, remote } = app;
   const [editing, edit] = useState(false),
     [withFriends, include] = useState(false);
@@ -47,18 +48,30 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const pins = book.pins.filter((p) => p.mapId === map.id);
   const save = (part: Partial<Route>) =>
     route && change(putRoute({ ...route, ...part }));
-  const mine = catalog.tasks.filter((t) => letters.has(t.id));
+  const mine = catalog.tasks.filter((t) => planned.has(t.id));
   const others = state.friends.flatMap((m) =>
     catalog.tasks
       .filter(
         (t) => progressOf(m.book, t.id).chosen && belongsTo(t, map.id, m.book),
       )
-      .map((task) => ({ task, book: m.book, owner: m.name })),
+      .map((task) => ({
+        task,
+        book: m.book,
+        owner: m.name,
+        code: codes.get(task.id),
+      })),
   );
   const from = state.fix?.mapId === map.id ? state.fix : null;
   function suggest() {
     const points = suggestStops(
-      [...mine.map((task) => ({ task, book })), ...(withFriends ? others : [])],
+      [
+        ...mine.map((task) => ({
+          task,
+          book: plan,
+          code: codes.get(task.id),
+        })),
+        ...(withFriends ? others : []),
+      ],
       map!.id,
       from,
       exit,
@@ -103,7 +116,6 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
         <div className="row">
           <button
             type="button"
-            className="primary"
             disabled={!mine.length && !(withFriends && others.length)}
             onClick={suggest}
           >
@@ -369,7 +381,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             turn('map');
           }}
         >
-          <MapPin />
+          <Flag />
           地図にピンを置く
         </button>
         <ul>
@@ -436,16 +448,14 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                     {e.title}
                     <small>
                       {[
-                        { pmc: 'PMC', shared: 'PMCとScavの協力', scav: 'Scav' }[
-                          side
-                        ],
+                        sideOf(e),
                         e.floor,
-                        e.cost && '必要：' + e.cost,
-                        e.power && 'スイッチの操作が必要',
+                        e.english && '英語版では' + e.english,
                       ]
                         .filter(Boolean)
                         .join('、')}
                     </small>
+                    {!!e.needs?.length && <small>{e.needs.join('。')}。</small>}
                   </button>
                 </li>
               )),

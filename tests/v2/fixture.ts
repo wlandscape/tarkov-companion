@@ -49,7 +49,17 @@ export const raw = () => ({
           { name: 'Old Road', faction: 'scav', position: at(-200, -70) },
         ],
         locks: [{ position: at(5, 5), key: 'key-1' }],
-        lootContainers: [{ position: at(6, 6) }],
+        lootContainers: [
+          { position: at(6, 6) },
+          {
+            position: at(-120, 90),
+            lootContainer: '5d6d2bb386f774785b07a77a',
+          },
+          {
+            position: at(670, -48),
+            lootContainer: '5d6d2b5486f774785c2ba8ea',
+          },
+        ],
         bosses: [
           {
             mob: 'bossBully',
@@ -146,6 +156,7 @@ export const raw = () => ({
     ]),
   },
   maps_ja: { 'customs Name': 'Customs', bossBully: 'Reshala' },
+  maps_en: { 'customs Name': 'Customs', Crossroads: 'UN Checkpoint' },
   tasks_ja: { 'hide text': '寮に隠す' },
   traders_ja: {
     [prapor + ' Nickname']: 'Prapor',

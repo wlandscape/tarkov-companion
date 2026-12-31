@@ -104,18 +104,24 @@ export function TraderTag({ id }: { id: string }) {
   );
 }
 
-/** The letter that marks a chosen task on the map, in the same colour. */
-export function Letter({ task }: { task: Task }) {
-  const { letters } = useApp();
+/** The code of a task, the same for everyone. Filled once it is in the raid. */
+export function Code({ task }: { task: Task }) {
+  const { codes, planned } = useApp();
   const { color } = useTrader(task.trader);
-  const text = letters.get(task.id);
   return (
-    text && (
-      <b className="letter" style={{ '--trader': color } as CSSProperties}>
-        {text}
-      </b>
-    )
+    <b
+      className={'code' + (planned.has(task.id) ? ' on' : '')}
+      style={{ '--trader': color } as CSSProperties}
+    >
+      {codes.get(task.id)}
+    </b>
   );
+}
+
+/** Says that a task in the raid belongs to a teammate. */
+export function GuestTag({ task }: { task: Task }) {
+  const { prefs } = useApp();
+  return prefs.guests[task.id] && <span className="guest">仲間</span>;
 }
 
 /** Small notes after a task name: who can take it, and whether Kappa needs it. */
@@ -211,17 +217,38 @@ export function Kinds({ goals }: { goals: Goal[] }) {
 }
 
 /** One control per goal: a checkbox, a counter, or a field for big numbers. */
-export function Counter({ task, goal }: { task: Task; goal: Goal }) {
-  const { book, change } = useApp();
-  const value = countOf(book, task, goal);
-  const set = (n: number) => change(setCount(task, goal, n));
-  if (goal.count === 1)
+export function Counter({
+  task,
+  goal,
+  own = false,
+}: {
+  task: Task;
+  goal: Goal;
+  /** Always the own record, even while a teammate's task is in the raid. */
+  own?: boolean;
+}) {
+  const { book, plan, change, prefs, setPrefs } = useApp();
+  const done = own ? undefined : prefs.guests[task.id];
+  const value = countOf(done ? plan : book, task, goal);
+  const set = (n: number) =>
+    done
+      ? setPrefs((now) => ({
+          guests: {
+            ...now.guests,
+            [task.id]: [
+              ...(now.guests[task.id] ?? []).filter((id) => id !== goal.id),
+              ...(n ? [goal.id] : []),
+            ],
+          },
+        }))
+      : change(setCount(task, goal, n));
+  if (goal.count === 1 || done)
     return (
       <input
         type="checkbox"
         className="tick"
         aria-label={'達成：' + goal.text}
-        checked={value === 1}
+        checked={value === goal.count}
         onChange={(e) => set(e.target.checked ? 1 : 0)}
       />
     );

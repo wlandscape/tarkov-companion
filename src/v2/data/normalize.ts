@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { project, size } from '../../features/map/world';
 import { id } from '../../types/raid';
+import { turned } from '../map/projection';
 import type {
   Catalog,
   Exit,
@@ -10,8 +11,10 @@ import type {
   Need,
   Role,
   Spot,
+  Stash,
   Task,
 } from '../types';
+import { coop, correct, exitNeeds, trains } from './fixes';
 import { mobs, places, turns, variants, wikiPage } from './places';
 
 const str = z.string();
@@ -133,7 +136,9 @@ const gameMap = z.object({
   locks: z.array(z.object({ position: point, key: str })).default([]),
   padlocks: positioned,
   hazards: z.array(area.extend({ name: str, hazardType: str })).default([]),
-  lootContainers: positioned,
+  lootContainers: z
+    .array(z.object({ position: point, lootContainer: str.nullish() }))
+    .default([]),
   lootLoose: positioned,
   btrStops: z
     .array(z.object({ name: str, x: z.number(), z: z.number() }))
@@ -170,6 +175,7 @@ export const resources = [
   'tasks_ja',
   'traders_ja',
   'items_ja',
+  'maps_en',
 ] as const;
 
 const kindOf: Record<string, Kind> = {
@@ -223,6 +229,25 @@ const inside = (p: { x: number; z: number }) =>
 const middle = (values: number[]) =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const hour = (n: number) => n + ':00';
+/** The English game may call an exit something else than the Japanese one. */
+const renamed = (japanese?: string, english?: string) => {
+  const plain = (s = '') =>
+    s
+      .toLowerCase()
+      .replace(/'s|s'/g, 's')
+      .replace(/[^a-z0-9]/g, '');
+  return english && plain(japanese) !== plain(english) ? english : undefined;
+};
+
+/** The two kinds of container that are hidden outdoors. */
+const stashes: Record<string, Stash['kind']> = {
+  '5d6d2bb386f774785b07a77a': 'barrel',
+  '5d6d2b5486f774785c2ba8ea': 'crate',
+};
+export const stashNames = {
+  barrel: '隠しバレル',
+  crate: '埋没クレート',
+} as const;
 
 /** Flat list of rounded grid coordinates without repeated points. */
 function plot(rows: { position: World }[]) {
@@ -255,9 +280,13 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   const mj = dictionary.parse(raw.maps_ja),
     tj = dictionary.parse(raw.tasks_ja),
     nj = dictionary.parse(raw.traders_ja),
-    ij = dictionary.parse(raw.items_ja);
+    ij = dictionary.parse(raw.items_ja),
+    me = dictionary.catch({}).parse(raw.maps_en);
   const item = (key: string) => ij[key + ' Name'] || tj[key + ' Name'] || key;
   const known = new Set(maps.map((m) => m.id));
+  const mapNames = new Map(
+    maps.map((m) => [m.id, me[m.name] || mj[m.name] || m.normalizedName]),
+  );
   const spot = (
     position: World,
     outline?: World[] | null,
@@ -303,6 +332,9 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         return p ? [{ x: p.x, y: p.y, name }] : [];
       },
     );
+    const turn = turns[m.normalizedName] ?? m.coordinateToCardinalRotation ?? 0;
+    // Counted from the west of the drawn map, so close numbers are close by.
+    const west = (p: Spot) => turned(turn).forward(p).x;
     return {
       id: m.id,
       key: m.normalizedName,
@@ -310,7 +342,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       image: '',
       width: size,
       height: size,
-      turn: turns[m.normalizedName] ?? m.coordinateToCardinalRotation ?? 0,
+      turn,
       minutes: Math.min(180, Math.max(1, Math.round(m.raidDuration || 40))),
       players: m.players ?? '',
       dots: plot([...m.lootContainers, ...m.locks, ...m.padlocks]),
@@ -331,23 +363,55 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         at(e.position, mj[e.name] || e.name, e.outline).map((p) => ({
           ...p,
           floor: exitFloors[e.name],
+          // Exits for a secret item are open to Scavs too, says the wiki.
           faction:
-            e.faction === 'scav' || e.faction === 'shared' ? e.faction : 'pmc',
-          power: !!e.switches?.length,
-          cost: e.transferItem
-            ? item(e.transferItem.item) +
-              ' ×' +
-              e.transferItem.count.toLocaleString('ja-JP')
-            : undefined,
+            e.faction === 'shared' || e.name.includes('secret')
+              ? 'shared'
+              : e.faction === 'scav'
+                ? 'scav'
+                : 'pmc',
+          coop: exitNeeds[e.name]?.includes(coop),
+          needs: [
+            ...(e.transferItem
+              ? [
+                  item(e.transferItem.item) +
+                    ' ×' +
+                    e.transferItem.count.toLocaleString('ja-JP') +
+                    'が必要です',
+                ]
+              : []),
+            ...(exitNeeds[e.name] ??
+              (e.switches?.length ? ['スイッチの操作が必要です'] : [])),
+            ...(e.name === 'EXFIL_Train' && trains[m.normalizedName]
+              ? [trains[m.normalizedName]!]
+              : []),
+          ],
+          english: renamed(mj[e.name], me[e.name]),
         })),
       ),
       transits: m.transits.flatMap((t) =>
-        at(t.position, mj[t.description] || t.description, t.outline),
+        // Some descriptions are missing in every language.
+        at(
+          t.position,
+          mj[t.description] && mj[t.description] !== t.description
+            ? mj[t.description]!
+            : 'Transit to ' + (mapNames.get(t.map) ?? '?'),
+          t.outline,
+        ).map((p) => ({ ...p, to: t.map })),
       ),
       locks: m.locks.flatMap((l) => at(l.position, item(l.key))),
       hazards: m.hazards.flatMap((h) =>
         at(h.position, mj[h.name] || h.hazardType, h.outline),
       ),
+      stashes: m.lootContainers
+        .flatMap(({ position, lootContainer }) => {
+          const kind = stashes[lootContainer ?? ''];
+          return kind
+            ? at(position, stashNames[kind]).map((p) => ({ ...p, kind }))
+            : [];
+        })
+        .sort((a, b) => west(a) - west(b) || a.x - b.x || a.y - b.y)
+        .map((p, i): Stash => ({ ...p, n: i + 1, floor: '1F' })),
       bosses: m.bosses.flatMap((b) => {
         const name = mobs[b.mob] ?? (mj[b.mob] || tj[b.mob] || b.mob);
         const spots = b.spawnLocations.flatMap(({ positions }) => {
@@ -381,7 +445,8 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         variables.set(t.trader, all.sort());
       }
 
-  const goalOf = (t: z.infer<typeof task>, o: Objective): Goal => {
+  const goalOf = (t: z.infer<typeof task>, raw: Objective): Goal => {
+    const { goal: o, fixed, through, note } = correct(raw);
     const kind = kindOf[o.type] ?? 'other';
     const needs: Need[] = [];
     const count = Math.max(1, Math.ceil(o.count || 1));
@@ -443,6 +508,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       !o.exitStatus.includes('ExpBonusRunner')
     )
       notes.push('生還');
+    if (note) notes.push(note);
 
     const text = tj[o.description] || o.description;
     let where = (o.maps ?? []).filter((m) => known.has(m));
@@ -463,6 +529,11 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             candidate: l.positions.length > 1,
           });
       }
+    if (through)
+      for (const m of mapList)
+        if (where.includes(m.id))
+          for (const { to, ...way } of m.transits)
+            if (to === through) spots.push({ ...way, title: text });
     if (o.exitName) {
       const title = mj[o.exitName] || o.exitName;
       for (const m of mapList)
@@ -497,6 +568,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       notes,
       needs,
       spots,
+      fixed: fixed || undefined,
     };
   };
 
@@ -513,8 +585,12 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         g.needs.filter((n) => n.role === 'key').flatMap((n) => n.names),
       ),
     );
+    const wrong = t.objectives.flatMap((o) => correct(o).wrong);
     for (const group of t.neededKeys ?? []) {
-      const names = group.keys.map(item).filter((n) => !used.has(n));
+      const names = group.keys
+        .filter((k) => !wrong.includes(k))
+        .map(item)
+        .filter((n) => !used.has(n));
       const goal =
         goals.find(
           (g) => inRaid(g.kind) && (!group.map || g.maps.includes(group.map)),

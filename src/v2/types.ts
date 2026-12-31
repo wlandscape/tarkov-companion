@@ -52,6 +52,8 @@ export interface Goal {
   notes: string[];
   needs: Need[];
   spots: Spot[];
+  /** The keys or maps differ from the data because the wiki is right. */
+  fixed?: boolean;
 }
 export interface TraderRule {
   trader: string;
@@ -89,8 +91,25 @@ export interface Trader {
 }
 export interface Exit extends Spot {
   faction: 'pmc' | 'scav' | 'shared';
-  cost?: string;
-  power: boolean;
+  /** A PMC and a Scav have to leave together. */
+  coop?: boolean;
+  /** What it takes to use this exit, as sentences without a full stop. */
+  needs?: string[];
+  /** Name in the English game where it differs from the Japanese one. */
+  english?: string;
+}
+export const sideOf = ({ faction, coop }: Exit) =>
+  coop
+    ? 'PMCとScavの協力'
+    : { pmc: 'PMC', shared: 'PMCとScav', scav: 'Scav' }[faction];
+/** A way to another map. */
+export interface Transit extends Spot {
+  to?: string;
+}
+/** A hidden stash. Its number is the same for everyone with the same data. */
+export interface Stash extends Spot {
+  kind: 'barrel' | 'crate';
+  n: number;
 }
 export interface Boss {
   mob: string;
@@ -108,9 +127,10 @@ export interface MapInfo extends GameMap {
   faint: number[];
   places: (Point & { name: string })[];
   exits: Exit[];
-  transits: Spot[];
+  transits: Transit[];
   locks: Spot[];
   hazards: Spot[];
+  stashes?: Stash[];
   bosses: Boss[];
 }
 export interface Catalog {
