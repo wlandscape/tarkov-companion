@@ -266,7 +266,7 @@ function Toast({
     >
       <span>{text}</span>
       {undo && (
-        <button type="button" onClick={undo}>
+        <button type="button" aria-label={'元に戻す: ' + text} onClick={undo}>
           元に戻す
         </button>
       )}

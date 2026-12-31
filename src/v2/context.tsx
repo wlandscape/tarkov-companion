@@ -18,7 +18,7 @@ import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
 import { usePrefs } from './data/usePrefs';
 import { kappaTasks } from './logic/kappa';
-import { belongsTo, letter, rankMaps } from './logic/plan';
+import { belongsTo, letter, rankMaps, touches } from './logic/plan';
 import {
   openPrerequisites,
   progressOf,
@@ -152,7 +152,10 @@ function useModel(session: Session) {
       ? chosen.filter(
           (t) =>
             belongsTo(t, map.id, book) ||
-            progressOf(book, t.id).status === 'done',
+            // A finished task keeps its letter until the raid is recorded.
+            (book.start !== null &&
+              book.raidMap === map.id &&
+              touches(t, map.id, book)),
         )
       : [];
     return new Map(here.map((t, i) => [t.id, letter(i)]));

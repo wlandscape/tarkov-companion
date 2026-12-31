@@ -14,33 +14,67 @@ if (
   throw new Error('公開先の設定が不正です。');
 
 const { url, publishableKey } = mode.settings;
-const names = readdirSync('dist').sort();
-if (
-  names.join('/') !== 'THIRD_PARTY_LICENSES.md/assets/index.html' ||
-  !lstatSync('dist/assets').isDirectory() ||
-  !lstatSync('dist/index.html').isFile() ||
-  !lstatSync('dist/THIRD_PARTY_LICENSES.md').isFile()
-) {
-  throw new Error('配信ファイルの構成を確認してください。');
+const maps = [
+  'Customs',
+  'Factory',
+  'GroundZero',
+  'Interchange',
+  'Lighthouse',
+  'Reserve',
+  'Shoreline',
+  'StreetsOfTarkov',
+  'Terminal',
+  'Woods',
+];
+
+/** The current version is at the top, and the new one in v2. */
+function check(folder: string, others: string[], drawings: string[]) {
+  const names = readdirSync(folder).sort();
+  if (
+    names.join('/') !==
+      ['THIRD_PARTY_LICENSES.md', 'assets', 'index.html', ...others].join(
+        '/',
+      ) ||
+    !lstatSync(join(folder, 'assets')).isDirectory() ||
+    !lstatSync(join(folder, 'index.html')).isFile() ||
+    !lstatSync(join(folder, 'THIRD_PARTY_LICENSES.md')).isFile()
+  ) {
+    throw new Error(folder + ' の配信ファイルの構成を確認してください。');
+  }
+
+  const html = readFileSync(join(folder, 'index.html'), 'utf8');
+  if (
+    !html.includes('Content-Security-Policy') ||
+    !html.includes(url + ' ' + url.replace(/^https:/, 'wss:'))
+  ) {
+    throw new Error(folder + ' の CSP の接続先が一致しません。');
+  }
+
+  let configured = false;
+  const found: string[] = [];
+  for (const file of readdirSync(join(folder, 'assets'), {
+    withFileTypes: true,
+  })) {
+    const drawing = /^([A-Za-z]+)-[\w-]+\.svg$/.exec(file.name)?.[1];
+    if (file.isFile() && drawing && drawings.includes(drawing)) {
+      found.push(drawing);
+      continue;
+    }
+    if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {
+      throw new Error(folder + ' で配信対象外の資産を検出しました。');
+    }
+    if (file.name.endsWith('.js')) {
+      const code = readFileSync(join(folder, 'assets', file.name), 'utf8');
+      if (code.includes(url) && code.includes(publishableKey))
+        configured = true;
+    }
+  }
+  if (found.sort().join('/') !== drawings.join('/'))
+    throw new Error(folder + ' の地図画像が一致しません。');
+  if (!configured)
+    throw new Error(folder + ' の配信物に公開設定がありません。');
 }
 
-const html = readFileSync('dist/index.html', 'utf8');
-if (
-  !html.includes('Content-Security-Policy') ||
-  !html.includes(url + ' ' + url.replace(/^https:/, 'wss:'))
-) {
-  throw new Error('CSP の接続先が一致しません。');
-}
-
-let configured = false;
-for (const file of readdirSync('dist/assets', { withFileTypes: true })) {
-  if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {
-    throw new Error('配信対象外の資産を検出しました。');
-  }
-  if (file.name.endsWith('.js')) {
-    const code = readFileSync(join('dist/assets', file.name), 'utf8');
-    if (code.includes(url) && code.includes(publishableKey)) configured = true;
-  }
-}
-if (!configured) throw new Error('配信物に公開設定がありません。');
+check('dist', ['v2'], []);
+check('dist/v2', [], maps);
 console.log('配信ファイル、CSP、公開設定を確認しました。');

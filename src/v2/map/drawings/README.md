@@ -3,7 +3,7 @@
 このフォルダーの SVG は [the-hideout/tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps) の commit `5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178`(2026-02-16)から、内容を変えずに複製したもの。
 
 - 作者: Shebuka ほか、同リポジトリの協力者
-- ライセンス: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja)。全文は同じフォルダーの `LICENSE.md`
+- ライセンス: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja)。全文は同じフォルダーの `LICENSE`
 - 追加の禁止事項: チート、レーダー、ESP、改造クライアント、自動操作のソフトでの利用。該当すると許諾は自動で失効する
 
 守ること:

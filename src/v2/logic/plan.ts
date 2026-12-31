@@ -23,6 +23,11 @@ export const belongsTo = (task: Task, mapId: string, book: Book) =>
   goalsOn(task, mapId, book).some((g) => g.maps.length) ||
   manualOn(book, task, mapId).length > 0;
 
+/** Like belongsTo, but finished goals count as well. */
+export const touches = (task: Task, mapId: string, book: Book) =>
+  task.goals.some((g) => !outside(g) && g.maps.includes(mapId)) ||
+  manualOn(book, task, mapId).length > 0;
+
 export const anywhere = (task: Task, book: Book) =>
   task.goals.some(
     (g) => !outside(g) && !g.maps.length && !goalDone(book, task, g),

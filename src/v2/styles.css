@@ -1273,6 +1273,9 @@ summary {
   pointer-events: none;
 }
 .credit {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: rgb(18 19 16 / 0.8);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1740,6 +1743,17 @@ dialog .group {
   }
 }
 
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 14px;
+  color: var(--active);
+}
+.waiting span {
+  flex: 1;
+}
+
 @media (max-width: 1080px) {
   .top {
     gap: 14px;
@@ -1839,6 +1853,7 @@ dialog .group {
   }
   .zoom {
     right: 8px;
+    bottom: 48px;
   }
   .hint,
   .popover {

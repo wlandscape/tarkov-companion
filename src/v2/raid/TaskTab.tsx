@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { anywhere, belongsTo, goalsOn } from '../logic/plan';
-import { progressOf } from '../logic/progress';
+import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import type { Task } from '../types';
 import { Dialog, Kinds, TraderTag, useTrader } from '../ui/parts';
 import { Profile } from '../ui/Profile';
@@ -143,8 +143,9 @@ function Group({
 }
 
 export function TaskTab() {
-  const { map, catalog, book, verdicts, state, prefs, setPrefs, choose } =
-    useApp();
+  const app = useApp();
+  const { map, catalog, book, verdicts, state, prefs } = app;
+  const { setPrefs, choose, change } = app;
   const [profile, edit] = useState(false);
   const lists = useMemo(() => {
     const mapId = map?.id ?? '';
@@ -175,6 +176,10 @@ export function TaskTab() {
       ),
     };
   }, [map, catalog, book, verdicts, state.friends]);
+  // Goals only count in the game once the trader has handed out the task.
+  const waiting = lists.chosen.filter(
+    (t) => progressOf(book, t.id).status === 'open',
+  );
   const nothing = !Object.values(lists).some((l) => l.length);
   return (
     <>
@@ -216,6 +221,33 @@ export function TaskTab() {
         </Dialog>
       )}
       <Group title="このレイドで進める" tasks={lists.chosen} limit={99} />
+      {waiting.length > 0 && (
+        <p className="note waiting">
+          <span>
+            未受注のタスクが {waiting.length}{' '}
+            件あります。出発前にトレーダーから受けてください。
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              change(
+                setProgress(
+                  Object.fromEntries(
+                    waiting.map((t) => [t.id, { status: 'active' as const }]),
+                  ),
+                ),
+                waiting.length + ' 件を受注中にしました。',
+                revertProgress(
+                  book,
+                  waiting.map((t) => t.id),
+                ),
+              )
+            }
+          >
+            受注した
+          </button>
+        </p>
+      )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
           左の枠を押すと、このレイドに入れます。同じ文字が地図にも出ます。
