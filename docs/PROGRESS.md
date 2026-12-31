@@ -4,6 +4,12 @@
 
 公開リポジトリの main を共同開発と配信の基準とする。[README](../README.md) と [共同開発](../CONTRIBUTING.md) を確認する。招待制ルーム、利用承認、マップ、タスク、ピン、経路、持ち物、手動位置共有を実装済み。個人の地図画像は端末内で管理する。スクリーンショット測位は保留。
 
+## 共同開発の引き継ぎ
+
+- [共通ワークフロー](WORKFLOW.md) に依頼範囲、受信 PR の確認、マージ条件、配信結果の照合を集約。README、AGENTS、CONTRIBUTING と PR テンプレートから参照できる。
+- GitHub の設定では最新 main に対する `verify` が必須。次の担当者は未統合 PR の最新 SHA と main との差を確認する。レビュー依頼とマージ・公開の依頼を区別する。
+- 文書とテンプレートの変更後、Windows / Node.js 26.15.1 で `npm run verify` が成功。76 件成功。PR 検証・統合・公開の状態は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) の該当実行で確認する。
+
 ## 開発環境と自動公開
 
 - Node.js 26.15.1、npm 11.21.3、lockfile、`npm run verify` で検証環境を統一。PR は検証、本家 main の統合後は公開前検査と Pages 配信を行う。設定と復旧は [公開手順](DEPLOYMENT.md) を参照。
