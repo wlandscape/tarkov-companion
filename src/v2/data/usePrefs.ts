@@ -30,6 +30,7 @@ const player = z.object({
 });
 const schema = z.object({
   mapId: z.string(),
+  /** Empty means every floor. */
   floor: z.string(),
   hidden: z.array(z.string()),
   adjustments: z.record(z.string(), adjustment),
@@ -39,12 +40,14 @@ const schema = z.object({
   player,
   /** False until the player has entered level and loyalty once. */
   known: z.boolean(),
+  /** Checklist names written by hand, to tell them from generated ones. */
+  typed: z.array(z.string()).max(500),
   room: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type Prefs = z.infer<typeof schema>;
 export const defaultPrefs: Prefs = {
   mapId: '',
-  floor: '1F',
+  floor: '',
   hidden: ['scav', 'lock', 'boss', 'hazard'],
   adjustments: {},
   customMaps: [],
@@ -52,6 +55,7 @@ export const defaultPrefs: Prefs = {
   contrast: 100,
   player: { level: 1, faction: '', ll: {}, rep: {} },
   known: false,
+  typed: [],
   room: null,
 };
 

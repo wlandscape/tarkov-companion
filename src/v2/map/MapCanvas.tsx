@@ -3,6 +3,7 @@ import { Expand, Minus, Plus } from 'lucide-react';
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -11,7 +12,9 @@ import type { Point } from '../../types/domain';
 import { world } from '../../features/map/world';
 import type { MapInfo } from '../types';
 import { glyph, type Glyph } from './glyphs';
+import type { Frame } from './drawings';
 import { frameOf, type Projection } from './projection';
+import { layLabels } from './labels';
 import { drawTerrain } from './terrain';
 
 export interface Mark extends Point {
@@ -54,8 +57,9 @@ export interface Area {
 interface Props {
   map: MapInfo;
   projection: Projection;
-  /** Picture placed over the whole projection. */
   image: Blob | string | null;
+  /** Place of a bundled drawing. Other pictures cover the whole projection. */
+  frame: Frame | null;
   /** Dots are drawn when there is no picture. */
   terrain: boolean;
   places: boolean;
@@ -104,6 +108,7 @@ export function MapCanvas({
   map,
   projection,
   image,
+  frame,
   terrain,
   places,
   start,
@@ -126,31 +131,48 @@ export function MapCanvas({
     [scale, measure] = useState({ width: 0, meters: 100 }),
     [broken, fail] = useState<Blob | string | null>(null);
 
+  // Only the positions matter here, so other changes keep the labels still.
+  const spots = marks.map((m) => Math.round(m.x) + ',' + Math.round(m.y));
+  const spotKey = spots.join(' ');
+  const obstacles = useMemo(
+    () =>
+      spotKey.split(' ').flatMap((s) => {
+        const [x, y] = s.split(',').map(Number);
+        return x !== undefined && y !== undefined ? [{ x, y }] : [];
+      }),
+    [spotKey],
+  );
+
   const bounds = () => {
     if (start)
       return L.latLngBounds(
         [-start.cy - start.half, start.cx - start.half],
         [-start.cy + start.half, start.cx + start.half],
       );
-    const pairs = [...map.dots, ...map.faint],
+    // Loose items and spawns can lie far outside, so buildings decide.
+    const pairs = map.dots.length > 80 ? map.dots : map.faint,
       points: Point[] = [];
-    if (!image) {
+    if (!image || frame) {
       for (let i = 0; i < pairs.length; i += 2)
         points.push({ x: pairs[i]!, y: pairs[i + 1]! });
       points.push(...map.exits.filter((e) => e.faction !== 'scav'));
     }
-    const frame = frameOf(points.map((p) => projection.forward(p)));
-    return frame
-      ? L.latLngBounds(
-          [-frame.bottom, frame.left],
-          [-frame.top, frame.right],
-        ).pad(0.04)
+    const area = frameOf(points.map((p) => projection.forward(p)));
+    return area
+      ? L.latLngBounds([-area.bottom, area.left], [-area.top, area.right])
       : L.latLngBounds([-projection.height, 0], [0, projection.width]);
   };
   const fit = (animate = true) => {
     const m = leaflet.current;
     if (!m || !m.getSize().x) return false;
-    m.fitBounds(bounds(), { animate, maxZoom: 2.5 });
+    // Leaves room for the tools above and the names beside the marks.
+    const narrow = m.getSize().x < 600;
+    m.fitBounds(bounds(), {
+      animate,
+      maxZoom: 2.5,
+      paddingTopLeft: [narrow ? 14 : 30, 64],
+      paddingBottomRight: [narrow ? 14 : 80, 48],
+    });
     base.current = m.getZoom();
     return true;
   };
@@ -167,7 +189,7 @@ export function MapCanvas({
   });
   // The scale bar only makes sense while one unit equals one meter.
   const rule = useEffectEvent((m: L.Map) => {
-    if (image) return measure({ width: 0, meters: 0 });
+    if (image && !frame) return measure({ width: 0, meters: 0 });
     const pixels = 2 ** m.getZoom();
     const meters =
       [10, 20, 50, 100, 200, 500].find((n) => n * pixels >= 60) ?? 500;
@@ -211,16 +233,26 @@ export function MapCanvas({
     const m = leaflet.current!;
     if (!image) return;
     const url = typeof image === 'string' ? image : URL.createObjectURL(image);
-    const overlay = L.imageOverlay(url, [
-      [-projection.height, 0],
-      [0, projection.width],
-    ]).addTo(m);
+    const { left, top, right, bottom } = frame ?? {
+      left: 0,
+      top: 0,
+      right: projection.width,
+      bottom: projection.height,
+    };
+    const overlay = L.imageOverlay(
+      url,
+      [
+        [-bottom, left],
+        [-top, right],
+      ],
+      { className: frame ? 'drawing' : '' },
+    ).addTo(m);
     overlay.on('error', () => fail(image));
     return () => {
       overlay.remove();
       if (typeof image !== 'string') URL.revokeObjectURL(url);
     };
-  }, [image, projection, map]);
+  }, [image, frame, projection, map]);
 
   useEffect(() => {
     if (!terrain) return;
@@ -233,22 +265,42 @@ export function MapCanvas({
 
   useEffect(() => {
     if (!places) return;
-    const group = L.layerGroup().addTo(leaflet.current!);
-    for (const p of map.places) {
-      if (!projection.covers(p)) continue;
-      const el = document.createElement('span');
-      el.textContent = p.name;
-      L.marker(at(projection.forward(p)), {
-        icon: L.divIcon({ html: el, className: 'place', iconSize: [0, 0] }),
-        interactive: false,
-        keyboard: false,
-        zIndexOffset: -500,
-      }).addTo(group);
-    }
+    const m = leaflet.current!,
+      group = L.layerGroup().addTo(m);
+    const labels = map.places
+      .filter((p) => projection.covers(p))
+      .map((p) => {
+        const el = document.createElement('span');
+        el.textContent = p.name;
+        const position = at(projection.forward(p));
+        L.marker(position, {
+          icon: L.divIcon({ html: el, className: 'place', iconSize: [0, 0] }),
+          interactive: false,
+          keyboard: false,
+          zIndexOffset: -500,
+        }).addTo(group);
+        // Rounded up: Japanese letters are as wide as the font size.
+        return { el, position, width: p.name.length * 13 };
+      });
+    const arrange = () => {
+      const pixel = (p: [number, number]) => m.latLngToContainerPoint(p);
+      const shifts = layLabels(
+        labels.map((l) => ({ ...pixel(l.position), width: l.width })),
+        obstacles.map((p) => pixel(at(projection.forward(p)))),
+      );
+      labels.forEach(({ el }, i) => {
+        const shift = shifts[i];
+        el.hidden = shift === null;
+        el.style.marginTop = (shift ?? 0) + 'px';
+      });
+    };
+    arrange();
+    m.on('zoomend', arrange);
     return () => {
+      m.off('zoomend', arrange);
       group.remove();
     };
-  }, [places, map, projection]);
+  }, [places, map, projection, obstacles]);
 
   useEffect(() => {
     const group = L.layerGroup().addTo(leaflet.current!);
@@ -400,9 +452,29 @@ export function MapCanvas({
           </span>
         )}
         {cursor && <span className="cursor">{cursor}</span>}
-        <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">
-          座標 Tarkov.dev
-        </a>
+        <span className="credit">
+          {image && frame && (
+            <>
+              <a
+                href="https://github.com/the-hideout/tarkov-dev-svg-maps"
+                target="_blank"
+                rel="noreferrer"
+              >
+                地図 Shebuka ほか
+              </a>
+              <a
+                href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY-NC-SA 4.0
+              </a>
+            </>
+          )}
+          <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">
+            座標 Tarkov.dev
+          </a>
+        </span>
       </div>
     </>
   );

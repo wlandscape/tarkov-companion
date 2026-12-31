@@ -19,7 +19,7 @@ export const roles = {
   mod: '武器パーツ',
   gear: '装備',
   avoid: '着けない装備',
-  tool: '設置・使用する物',
+  tool: '使う物',
   find: 'レイドで見つける物',
   hand: 'トレーダーに渡す物',
   build: '組み立てる武器',

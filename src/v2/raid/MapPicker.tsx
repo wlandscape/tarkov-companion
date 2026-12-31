@@ -1,0 +1,68 @@
+import { ChevronDown } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useApp } from '../context';
+import { rankMaps } from '../logic/plan';
+
+export function MapPicker() {
+  const { map, catalog, verdicts, book, state, openMap } = useApp();
+  const [open, toggle] = useState(false);
+  const maps = useMemo(
+    () => (open ? rankMaps(catalog, verdicts, book, state.friends) : []),
+    [open, catalog, verdicts, book, state.friends],
+  );
+  if (!map) return null;
+  const useful = maps.filter((m) => m.active + m.ready + m.friends > 0),
+    rest = maps.filter((m) => !useful.includes(m));
+  const row = ({ map: m, active, ready, friends }: (typeof maps)[number]) => (
+    <li key={m.id}>
+      <button
+        type="button"
+        aria-current={m === map}
+        onClick={() => {
+          openMap(m.id);
+          toggle(false);
+        }}
+      >
+        <strong>{m.name}</strong>
+        <span className="map-counts">
+          {active > 0 && <span className="state-active">受注中 {active}</span>}
+          {ready > 0 && <span className="state-ready">着手できる {ready}</span>}
+          {friends > 0 && <span>仲間 {friends} 人</span>}
+        </span>
+        <small>
+          {m.minutes} 分{m.players && '、' + m.players + ' 人'}
+        </small>
+      </button>
+    </li>
+  );
+  return (
+    <div className="picker">
+      <button
+        type="button"
+        className="picker-now"
+        aria-expanded={open}
+        onClick={() => toggle(!open)}
+      >
+        <strong>{map.name}</strong>
+        <small>
+          {map.minutes} 分{map.players && '、' + map.players + ' 人'}
+        </small>
+        <span className="picker-change">
+          マップを選ぶ
+          <ChevronDown />
+        </span>
+      </button>
+      {open && (
+        <div className="picker-list">
+          <ul>{useful.map(row)}</ul>
+          {rest.length > 0 && (
+            <>
+              <h3>いま進められるタスクがないマップ</h3>
+              <ul>{rest.map(row)}</ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

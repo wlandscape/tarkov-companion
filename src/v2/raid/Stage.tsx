@@ -1,0 +1,636 @@
+import {
+  Hand,
+  Layers,
+  LocateFixed,
+  MapPin,
+  Route as RouteIcon,
+  X,
+} from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { neutral } from '../../features/map/preferences';
+import { project } from '../../features/map/world';
+import type { Point } from '../../types/domain';
+import { fixSchema, fresh, uid, type Pin } from '../../types/raid';
+import { useApp, type Tool } from '../context';
+import { layerNames, type LayerName } from '../data/usePrefs';
+import { MapCanvas } from '../map/MapCanvas';
+import { progressOf } from '../logic/progress';
+import { stop } from '../logic/route';
+import { Dialog } from '../ui/parts';
+import { go } from '../ui/route';
+import { putRoute } from './RouteTab';
+import { useStage, type Info } from './useStage';
+
+const tools = [
+  ['pan', '移動', Hand],
+  ['pin', 'ピン', MapPin],
+  ['me', '現在地', LocateFixed],
+  ['route', '経由地', RouteIcon],
+] as const;
+
+export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
+  const app = useApp();
+  const { book, prefs, setPrefs, state, store, change, tool, setTool } = app;
+  const [card, open] = useState(''),
+    [layers, toggle] = useState(false),
+    [spot, supplement] = useState<Point | null>(null);
+  const press = useCallback(
+    (id: string) => open((now) => (now === id ? '' : id)),
+    [],
+  );
+  const stage = useStage(card, press);
+  const { map, floor, info, sheet } = stage;
+  if (!map) return null;
+  const aligning = tool.kind === 'align' && sheet;
+
+  function addStop(point: Parameters<typeof stop>[0], name: string) {
+    const routes = book.routes.filter((r) => r.mapId === map!.id),
+      route = routes.find((r) => r.id === app.routeId) ??
+        routes[0] ?? {
+          id: uid(),
+          name: map!.name + ' 1',
+          mapId: map!.id,
+          points: [],
+          shared: false,
+        };
+    if (
+      change(
+        putRoute({
+          ...route,
+          points: [...route.points, stop(point, map!.id, name)],
+        }),
+      )
+    )
+      app.openRoute(route.id);
+    return route.points.length + 1;
+  }
+  function click(p: Point) {
+    const place = { ...p, mapId: map!.id, floor: floor || '1F' };
+    if (tool.kind === 'pan') open('');
+    if (tool.kind === 'pin') {
+      setTool({ kind: 'pan' });
+      editPin({
+        ...place,
+        id: uid(),
+        name: 'ピン ' + (book.pins.length + 1),
+        color: 'amber',
+        icon: 'pin',
+        note: '',
+        shared: false,
+        temporary: false,
+      });
+    }
+    if (tool.kind === 'me') {
+      setTool({ kind: 'pan' });
+      void store.position({ ...place, at: Date.now() }, state.sharing);
+    }
+    if (tool.kind === 'route') {
+      const routes = book.routes.filter((r) => r.mapId === map!.id),
+        now = routes.find((r) => r.id === app.routeId) ?? routes[0];
+      addStop(place, '経由地 ' + ((now?.points.length ?? 0) + 1));
+    }
+    if (tool.kind === 'spot') supplement(p);
+  }
+
+  return (
+    <div className={'stage' + (stage.image ? ' pictured' : '')}>
+      <MapCanvas
+        key={map.id}
+        map={map}
+        projection={stage.projection}
+        image={stage.image}
+        frame={stage.frame}
+        terrain={stage.terrain}
+        places={
+          !prefs.hidden.includes('place') && (!stage.image || !!stage.frame)
+        }
+        start={sheet?.start ?? null}
+        marks={stage.marks}
+        lines={stage.lines}
+        areas={stage.areas}
+        hot={app.hot}
+        focus={app.focus}
+        aiming={tool.kind !== 'pan'}
+        brightness={prefs.brightness}
+        contrast={prefs.contrast}
+        click={click}
+      />
+      <div className="tools">
+        <div className="toolset" role="group" aria-label="地図の操作">
+          {tools.map(([kind, name, Icon]) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={tool.kind === kind}
+              onClick={() => setTool({ kind })}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="toolset">
+          {stage.floors.length > 1 && (
+            <select
+              aria-label="階"
+              value={floor}
+              onChange={(e) => setPrefs({ floor: e.target.value })}
+            >
+              {!(
+                sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1
+              ) && <option value="">全部の階</option>}
+              {stage.floors.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            aria-expanded={layers}
+            onClick={() => toggle(!layers)}
+          >
+            <Layers />
+            表示
+          </button>
+        </div>
+      </div>
+      {tool.kind !== 'pan' && !aligning && <Hint tool={tool} floor={floor} />}
+      {layers && (
+        <Display
+          close={() => toggle(false)}
+          picture={!!stage.image}
+          sheet={!!sheet}
+        />
+      )}
+      {aligning && <Align floor={floor || '1F'} />}
+      {info && !aligning && (
+        <Card
+          info={info}
+          close={() => open('')}
+          editPin={editPin}
+          addStop={() => {
+            const n = addStop(info.spot, info.spot.title);
+            app.notify('ルートの ' + n + ' 番目に入れました。');
+          }}
+        />
+      )}
+      {spot && tool.task && (
+        <SpotForm
+          point={spot}
+          floor={floor || '1F'}
+          task={tool.task}
+          close={() => {
+            supplement(null);
+            setTool({ kind: 'pan' });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+function Card({
+  info,
+  close,
+  editPin,
+  addStop,
+}: {
+  info: Info;
+  close: () => void;
+  editPin: (pin: Pin) => void;
+  addStop: () => void;
+}) {
+  const { book, map, change, choose } = useApp();
+  const { spot, task, exit, pin } = info;
+  const chosen = task && progressOf(book, task.id).chosen;
+  return (
+    <section className="card" aria-label="選んだ地点">
+      <div className="card-head">
+        <h3>{spot.title}</h3>
+        <button
+          type="button"
+          className="quiet square"
+          aria-label="閉じる"
+          onClick={close}
+        >
+          <X />
+        </button>
+      </div>
+      {info.lines.filter(Boolean).map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+      {spot.floor && <p>階: {spot.floor}</p>}
+      <div className="row">
+        {exit && exit.faction !== 'scav' && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              change((b) => ({
+                ...b,
+                exit: exit.title,
+                raidMap: map!.id,
+                minutes: b.raidMap === map!.id ? b.minutes : map!.minutes,
+              }));
+              close();
+            }}
+          >
+            ここから脱出する
+          </button>
+        )}
+        {task && !chosen && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => choose([task], true)}
+          >
+            このレイドに入れる
+          </button>
+        )}
+        {pin && (
+          <button type="button" onClick={() => editPin(pin)}>
+            ピンを編集
+          </button>
+        )}
+        <button type="button" onClick={addStop}>
+          ルートに足す
+        </button>
+        {task && (
+          <button type="button" onClick={() => go('tasks/' + task.id)}>
+            タスクの詳細
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Hint({ tool, floor }: { tool: Tool; floor: string }) {
+  const app = useApp();
+  const { state, store, remote, map, setTool, show, index } = app;
+  const [typing, type] = useState(false),
+    [wrong, fail] = useState(false);
+  const { fix, sharing, sending } = state;
+  const text = {
+    pan: '',
+    align: '',
+    pin: 'ピンを置く場所を押します。',
+    me: '自分がいる場所を押します。',
+    route: '通る場所を順に押します。',
+    spot:
+      '「' + (index.get(tool.task ?? '')?.name ?? '') + '」の地点を押します。',
+  }[tool.kind];
+  return (
+    <div className="hint">
+      <div className="row">
+        <span className="grow">{text}</span>
+        <button type="button" onClick={() => setTool({ kind: 'pan' })}>
+          {tool.kind === 'route' ? '終える' : 'やめる'}
+        </button>
+      </div>
+      {tool.kind === 'me' && (
+        <>
+          <div className="row">
+            <button
+              type="button"
+              aria-expanded={typing}
+              onClick={() => type(!typing)}
+            >
+              座標で入力
+            </button>
+            {fix && (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void store.position(null, false)}
+              >
+                位置を消す
+              </button>
+            )}
+          </div>
+          {remote && (
+            <label className="inline">
+              <input
+                type="checkbox"
+                disabled={sending}
+                checked={sharing}
+                onChange={(e) =>
+                  void store.position(
+                    e.target.checked && fix && !fresh(fix, Date.now())
+                      ? null
+                      : fix,
+                    e.target.checked,
+                  )
+                }
+              />
+              置いた位置を仲間に 90 秒間見せる
+            </label>
+          )}
+          {state.unconfirmed && (
+            <p role="alert">
+              共有の停止を確認できません。最大 90
+              秒間、仲間に位置が見える可能性があります。
+            </p>
+          )}
+          {typing && (
+            <form
+              className="fields"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const optional = (name: string) =>
+                  f.get(name) ? Number(f.get(name)) : undefined;
+                try {
+                  const next = fixSchema.parse({
+                    ...project({
+                      x: Number(f.get('x')),
+                      z: Number(f.get('z')),
+                      y: 0,
+                    }),
+                    altitude: optional('height'),
+                    heading: optional('heading'),
+                    mapId: map!.id,
+                    floor: floor || '1F',
+                    at: Date.now(),
+                  });
+                  fail(false);
+                  void store.position(next, sharing);
+                  show(next);
+                  setTool({ kind: 'pan' });
+                } catch {
+                  fail(true);
+                }
+              }}
+            >
+              <label>
+                X
+                <input name="x" type="number" step="any" required />
+              </label>
+              <label>
+                Z
+                <input name="z" type="number" step="any" required />
+              </label>
+              <label>
+                高さ
+                <input name="height" type="number" step="any" />
+              </label>
+              <label>
+                方角(0〜360)
+                <input name="heading" type="number" min={0} max={360} />
+              </label>
+              <button className="primary" disabled={sending}>
+                置く
+              </button>
+              {wrong && (
+                <p role="alert">地図の範囲にある座標を入れてください。</p>
+              )}
+            </form>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Display({
+  close,
+  picture,
+  sheet,
+}: {
+  close: () => void;
+  picture: boolean;
+  sheet: boolean;
+}) {
+  const { prefs, setPrefs, map, setTool } = useApp();
+  const custom = prefs.customMaps.includes(map!.id);
+  return (
+    <section className="popover" aria-label="地図の表示">
+      <div className="card-head">
+        <h3>地図に出す物</h3>
+        <button
+          type="button"
+          className="quiet square"
+          aria-label="閉じる"
+          onClick={close}
+        >
+          <X />
+        </button>
+      </div>
+      <ul>
+        {(Object.keys(layerNames) as LayerName[]).map((l) => (
+          <li key={l}>
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={!prefs.hidden.includes(l)}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setPrefs((now) => ({
+                    hidden: on
+                      ? now.hidden.filter((x) => x !== l)
+                      : [...now.hidden, l],
+                  }));
+                }}
+              />
+              {layerNames[l]}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <h3>背景</h3>
+      {(sheet || custom) && (
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={!custom}
+            onChange={(e) => {
+              const on = e.target.checked;
+              setPrefs((now) => ({
+                customMaps: [
+                  ...now.customMaps.filter((id) => id !== map!.id),
+                  ...(on ? [] : [map!.id]),
+                ],
+              }));
+            }}
+          />
+          端末の地図画像を使う
+        </label>
+      )}
+      {picture ? (
+        <>
+          {(['brightness', 'contrast'] as const).map((k) => (
+            <label key={k}>
+              {k === 'brightness' ? '明るさ' : 'コントラスト'} {prefs[k]}%
+              <input
+                type="range"
+                min={40}
+                max={180}
+                value={prefs[k]}
+                onChange={(e) => setPrefs({ [k]: Number(e.target.value) })}
+              />
+            </label>
+          ))}
+          {sheet && (
+            <button
+              type="button"
+              onClick={() => {
+                setTool({ kind: 'align' });
+                close();
+              }}
+            >
+              画像の位置を合わせる
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="note">
+          このマップは使える画像がないので、公開されているコンテナ、扉、出現地点の座標を点で描いています。
+        </p>
+      )}
+      <button
+        type="button"
+        className="link"
+        onClick={() => go('settings/maps')}
+      >
+        自分の地図画像を設定する
+      </button>
+    </section>
+  );
+}
+
+function Align({ floor }: { floor: string }) {
+  const { map, prefs, setPrefs, setTool } = useApp();
+  const key = map!.id + '/' + floor,
+    now = prefs.adjustments[key] ?? neutral;
+  const set = (part: Partial<typeof neutral>) =>
+    setPrefs((p) => ({
+      adjustments: {
+        ...p.adjustments,
+        [key]: { ...(p.adjustments[key] ?? neutral), ...part },
+      },
+    }));
+  return (
+    <section className="popover" aria-label="画像の位置合わせ">
+      <h3>画像の位置合わせ({floor})</h3>
+      <p className="note">
+        脱出地点の印を、画像の同じ場所までドラッグします。細かい差はつまみで直します。保存済みの座標は変わりません。
+      </p>
+      {(
+        [
+          ['x', '左右', -120, 120, 1, ''],
+          ['y', '上下', -120, 120, 1, ''],
+          ['percent', '倍率', 75, 125, 0.5, '%'],
+          ['degrees', '回転', -15, 15, 0.1, '°'],
+        ] as const
+      ).map(([field, name, min, max, step, unit]) => (
+        <label key={field}>
+          {name} {now[field]}
+          {unit}
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={now[field]}
+            onChange={(e) => set({ [field]: Number(e.target.value) })}
+          />
+        </label>
+      ))}
+      <div className="row">
+        <button type="button" onClick={() => set(neutral)}>
+          最初に戻す
+        </button>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => setTool({ kind: 'pan' })}
+        >
+          終える
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Spots the data does not know are added by hand, always with a source. */
+function SpotForm({
+  point,
+  floor,
+  task,
+  close,
+}: {
+  point: Point;
+  floor: string;
+  task: string;
+  close: () => void;
+}) {
+  const { change, map, index } = useApp();
+  return (
+    <Dialog title="タスクの地点を補う" close={close}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget),
+            at = Date.now();
+          if (
+            change(
+              (b) =>
+                b.manual.some((m) => m.at === at)
+                  ? b
+                  : {
+                      ...b,
+                      manual: [
+                        ...b.manual,
+                        {
+                          ...point,
+                          mapId: map!.id,
+                          floor,
+                          taskId: task,
+                          source: String(f.get('source')).trim(),
+                          certainty:
+                            f.get('certainty') === '候補' ? '候補' : '確認済',
+                          at,
+                        },
+                      ],
+                    },
+              '「' + index.get(task)?.name + '」の地点を足しました。',
+              (b) => ({ ...b, manual: b.manual.filter((m) => m.at !== at) }),
+            )
+          )
+            close();
+        }}
+      >
+        <label>
+          出典
+          <input
+            name="source"
+            autoFocus
+            required
+            maxLength={100}
+            pattern=".*\S.*"
+            placeholder="例: 自分の記録、wikiwiki"
+          />
+        </label>
+        <fieldset>
+          <legend>確かさ</legend>
+          <label className="inline">
+            <input
+              type="radio"
+              name="certainty"
+              value="確認済"
+              defaultChecked
+            />
+            確認した
+          </label>
+          <label className="inline">
+            <input type="radio" name="certainty" value="候補" />
+            候補
+          </label>
+        </fieldset>
+        <div className="dialog-foot">
+          <button className="primary">足す</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

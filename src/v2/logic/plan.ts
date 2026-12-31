@@ -131,8 +131,24 @@ export function pack(tasks: Task[], mapId: string, book: Book): PackRow[] {
 export const carried: Role[] = ['key', 'weapon', 'mod', 'gear', 'tool'];
 
 const plain = (name: string) => name.replace(/ ×[\d,]+$/, '');
-/** Checklist entries that no longer match a generated row are the user's own. */
-export function splitChecklist(book: Book, rows: PackRow[]) {
+/** Every name the app itself can write into the checklist. */
+export const packNames = (catalog: Catalog) =>
+  new Set(
+    catalog.tasks.flatMap((t) =>
+      t.goals.flatMap((g) => g.needs.map((n) => packLabel(n, 1))),
+    ),
+  );
+/**
+ * Ticks and hand-written entries share one list. A ticked entry with a name
+ * the app writes itself is a leftover tick of another plan, unless the user
+ * typed that name.
+ */
+export function splitChecklist(
+  book: Book,
+  rows: PackRow[],
+  names: Set<string>,
+  typed: string[],
+) {
   const labels = new Set(rows.map((r) => r.label)),
     bases = new Set(rows.map((r) => plain(r.label)));
   return {
@@ -142,7 +158,9 @@ export function splitChecklist(book: Book, rows: PackRow[]) {
         .map((c) => c.name),
     ),
     own: book.checklist.filter(
-      (c) => !labels.has(c.name) && !bases.has(plain(c.name)),
+      (c) =>
+        typed.includes(c.name) ||
+        (!bases.has(plain(c.name)) && !(c.done && names.has(plain(c.name)))),
     ),
   };
 }

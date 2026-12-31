@@ -95,4 +95,5 @@ export const wikiTraders = [
   'Ragman',
   'Jaeger',
   'Lightkeeper',
+  'BTR Driver',
 ];

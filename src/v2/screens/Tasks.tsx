@@ -1,0 +1,321 @@
+import { Search } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { useApp } from '../context';
+import { progressOf } from '../logic/progress';
+import type { State } from '../logic/unlock';
+import { kinds, type Kind, type Task } from '../types';
+import { Kinds, StateTag, TraderTag } from '../ui/parts';
+import { go } from '../ui/route';
+import { Kappa } from './Kappa';
+import { TaskDetail } from './TaskDetail';
+
+type View = 'now' | 'soon' | 'locked' | 'done' | 'all';
+const views: [View, string][] = [
+  ['now', 'いまできる'],
+  ['soon', 'もうすぐ'],
+  ['locked', '未解放'],
+  ['done', '完了'],
+  ['all', 'すべて'],
+];
+const fold = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
+    .replace(/[\s\-・]+/g, '');
+
+export function Tasks({ part }: { part: string }) {
+  const { index, data } = useApp();
+  const task = index.get(part);
+  return (
+    <section className={'tasks-screen' + (task ? ' with-detail' : '')}>
+      <nav className="subnav" aria-label="タスクの表示">
+        <a href="#/tasks" aria-current={part !== 'kappa' ? 'page' : undefined}>
+          一覧
+        </a>
+        <a
+          href="#/tasks/kappa"
+          aria-current={part === 'kappa' ? 'page' : undefined}
+        >
+          Kappa の残り
+        </a>
+      </nav>
+      {!index.size ? (
+        <p className="empty" role="status">
+          {data.error || 'データを取得しています。'}
+        </p>
+      ) : part === 'kappa' ? (
+        <Kappa />
+      ) : (
+        <div className="split">
+          <List current={task} />
+          <div className="detail">
+            {task ? (
+              <TaskDetail key={task.id} task={task} />
+            ) : (
+              <p className="empty">
+                タスクを選ぶと、解放条件と必要な物を表示します。
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function List({ current }: { current?: Task }) {
+  const { catalog, traders, verdicts, book, kappa } = useApp();
+  const [view, look] = useState<View>('now'),
+    [query, type] = useState(''),
+    [trader, byTrader] = useState(''),
+    [mapId, byMap] = useState(''),
+    [kind, byKind] = useState<Kind | ''>(''),
+    [kappaOnly, byKappa] = useState(false),
+    [limit, more] = useState(60);
+  const words = useDeferredValue(query);
+
+  const texts = useMemo(
+    () =>
+      new Map(
+        catalog.tasks.map((t) => [
+          t.id,
+          fold(
+            [
+              t.name,
+              traders.get(t.trader)?.name,
+              ...t.goals.flatMap((g) => [
+                g.text,
+                ...g.needs.flatMap((n) => n.names),
+              ]),
+            ].join(' '),
+          ),
+        ]),
+      ),
+    [catalog, traders],
+  );
+  const pool = useMemo(() => {
+    const terms = words.split(/\s+/).map(fold).filter(Boolean);
+    return catalog.tasks.filter(
+      (t) =>
+        (!trader || t.trader === trader) &&
+        (!mapId || t.goals.some((g) => g.maps.includes(mapId))) &&
+        (!kind || t.goals.some((g) => g.kind === kind)) &&
+        (!kappaOnly || kappa.has(t.id)) &&
+        terms.every((w) => texts.get(t.id)!.includes(w)),
+    );
+  }, [catalog, words, trader, mapId, kind, kappaOnly, kappa, texts]);
+
+  const state = (t: Task): State => verdicts.get(t.id)?.state ?? 'locked';
+  const soon = (t: Task) => state(t) === 'locked' && !!verdicts.get(t.id)!.soon;
+  const fits: Record<View, (t: Task) => boolean> = {
+    now: (t) => state(t) === 'active' || state(t) === 'ready',
+    soon,
+    locked: (t) => state(t) === 'locked' && !soon(t),
+    done: (t) => state(t) === 'done',
+    all: () => true,
+  };
+  // A search looks through every state, so it never hides an existing task.
+  const active = words.trim() ? 'all' : view;
+  const order: Record<State, number> = {
+    active: 0,
+    ready: 1,
+    locked: 2,
+    done: 3,
+  };
+  const list = pool
+    .filter(fits[active])
+    .sort((a, b) => order[state(a)] - order[state(b)]);
+  const change = (fn: () => void) => {
+    fn();
+    more(60);
+  };
+  return (
+    <div className="browser">
+      <div className="filters">
+        <label className="search">
+          <Search />
+          <span className="hidden-text">タスクを検索</span>
+          <input
+            type="search"
+            placeholder="タスク名、目標、必要な物"
+            value={query}
+            onChange={(e) => change(() => type(e.target.value))}
+          />
+        </label>
+        <div className="fields">
+          <select
+            aria-label="トレーダーで絞り込む"
+            value={trader}
+            onChange={(e) => change(() => byTrader(e.target.value))}
+          >
+            <option value="">トレーダー</option>
+            {catalog.traders
+              .filter((t) => catalog.tasks.some((x) => x.trader === t.id))
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="マップで絞り込む"
+            value={mapId}
+            onChange={(e) => change(() => byMap(e.target.value))}
+          >
+            <option value="">マップ</option>
+            {catalog.maps.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="目標の種類で絞り込む"
+            value={kind}
+            onChange={(e) => change(() => byKind(e.target.value as Kind | ''))}
+          >
+            <option value="">目標の種類</option>
+            {Object.entries(kinds).map(([k, name]) => (
+              <option key={k} value={k}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={kappaOnly}
+              onChange={(e) => change(() => byKappa(e.target.checked))}
+            />
+            Kappa
+          </label>
+        </div>
+        <div className="views" role="group" aria-label="状態で絞り込む">
+          {views.map(([v, name]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={active === v}
+              disabled={!!words.trim() && v !== 'all'}
+              onClick={() => change(() => look(v))}
+            >
+              {name}
+              <span>{pool.filter(fits[v]).length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="results">
+        {list.slice(0, limit).map((t) => (
+          <Row key={t.id} task={t} current={t === current} state={state(t)} />
+        ))}
+        {list.length > limit && (
+          <li>
+            <button
+              type="button"
+              className="more"
+              onClick={() => more(limit + 100)}
+            >
+              さらに表示(残り {list.length - limit} 件)
+            </button>
+          </li>
+        )}
+      </ul>
+      {!list.length && (
+        <div className="empty">
+          <p>条件に合うタスクはありません。</p>
+          {(query || trader || mapId || kind || kappaOnly) && (
+            <button
+              type="button"
+              onClick={() =>
+                change(() => {
+                  type('');
+                  byTrader('');
+                  byMap('');
+                  byKind('');
+                  byKappa(false);
+                })
+              }
+            >
+              絞り込みを解除
+            </button>
+          )}
+        </div>
+      )}
+      {!Object.keys(book.progress).length && (
+        <p className="note lead">
+          進行中のタスクを「受注中」にすると、前提のタスクもまとめて完了になります。
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Row({
+  task,
+  current,
+  state,
+}: {
+  task: Task;
+  current: boolean;
+  state: State;
+}) {
+  const { verdicts, setStatus, kappa, catalog, book } = useApp();
+  const { reasons } = verdicts.get(task.id)!;
+  const maps = [...new Set(task.goals.flatMap((g) => g.maps))];
+  const names = maps
+    .slice(0, 2)
+    .map((id) => catalog.maps.find((m) => m.id === id)?.name)
+    .join('、');
+  return (
+    <li className={'result' + (current ? ' current' : '')}>
+      <button
+        type="button"
+        className="plain grow"
+        aria-current={current || undefined}
+        onClick={() => go('tasks/' + task.id)}
+      >
+        <TraderTag id={task.trader} />
+        <span className="grow">
+          <span className="result-name">
+            {task.name}
+            {kappa.has(task.id) && <span className="kappa-mark">Kappa</span>}
+          </span>
+          {state === 'locked' ? (
+            <span className="reason">
+              {reasons[0]?.text}
+              {reasons.length > 1 && ' ほか ' + (reasons.length - 1) + ' 件'}
+            </span>
+          ) : (
+            <span className="result-info">
+              <Kinds goals={task.goals} />
+              {names && (
+                <span>
+                  {names}
+                  {maps.length > 2 && ' ほか ' + (maps.length - 2)}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+      {state === 'ready' ? (
+        <button type="button" onClick={() => setStatus(task, 'active')}>
+          受注した
+        </button>
+      ) : state === 'active' ? (
+        <>
+          {progressOf(book, task.id).chosen && (
+            <span className="note">選択中</span>
+          )}
+          <button type="button" onClick={() => setStatus(task, 'done')}>
+            完了した
+          </button>
+        </>
+      ) : (
+        <StateTag state={state} />
+      )}
+    </li>
+  );
+}

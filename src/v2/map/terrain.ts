@@ -37,6 +37,27 @@ export function drawTerrain(
         [-y, to(frame.right)],
       ]);
   }
+  // Soft squares merge into the outlines of buildings and yards.
+  const block = (list: number[], half: number) => {
+    for (let i = 0; i < list.length; i += 2) {
+      const { x, y } = projection.forward({ x: list[i]!, y: list[i + 1]! });
+      L.rectangle(
+        [
+          [-y - half, x - half],
+          [-y + half, x + half],
+        ],
+        {
+          renderer,
+          stroke: false,
+          fillColor: '#34352b',
+          fillOpacity: 1,
+          interactive: false,
+        },
+      ).addTo(group);
+    }
+  };
+  block(map.faint, 5);
+  block(map.dots, 8);
   const dots: { dot: L.CircleMarker; base: number }[] = [];
   const plot = (
     list: number[],
@@ -60,8 +81,8 @@ export function drawTerrain(
         ).addTo(group),
       });
   };
-  plot(map.faint, '#8b8a78', 0.5, 1);
-  plot(map.dots, '#b9b496', 0.75, 1.5);
+  plot(map.faint, '#8b8a78', 0.6, 1);
+  plot(map.dots, '#c9c3a2', 0.85, 1.6);
   const resize = () => {
     const grow = Math.min(3, Math.max(0.8, 2 ** (target.getZoom() * 0.55)));
     for (const { dot, base } of dots) dot.setRadius(base * grow);

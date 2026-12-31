@@ -21,13 +21,16 @@ type World = z.infer<typeof point>;
 const area = z.object({ position: point, outline: z.array(point).nullish() });
 const positioned = z.array(z.object({ position: point })).default([]);
 const thing = z.object({ id: str, name: str });
-const limit = z.object({ value: z.number(), compareMethod: str });
+// Optional numbers sometimes arrive as text. One odd value must not hide the
+// other 500 tasks, so an unreadable one counts as missing.
+const loose = z.coerce.number().nullish().catch(undefined);
+const limit = z.object({ value: loose, compareMethod: str });
 
 const objective = z.object({
   id,
   description: str,
   type: str,
-  count: z.number().nullish(),
+  count: loose,
   optional: z.boolean(),
   foundInRaid: z.boolean().nullish(),
   items: strings,
@@ -44,14 +47,14 @@ const objective = z.object({
   targetNames: strings,
   bodyParts: strings,
   distance: limit.nullish(),
-  timeFromHour: z.number().nullish(),
-  timeUntilHour: z.number().nullish(),
-  dogTagLevel: z.number().nullish(),
-  minDurability: z.number().nullish(),
+  timeFromHour: loose,
+  timeUntilHour: loose,
+  dogTagLevel: loose,
+  minDurability: loose,
   exitName: str.nullish(),
   exitStatus: strings,
-  level: z.number().nullish(),
-  value: z.number().nullish(),
+  level: loose,
+  value: loose,
   zones: z.array(area.extend({ map: str })).nullish(),
   possibleLocations: z
     .array(z.object({ map: str, positions: z.array(point) }))
@@ -65,8 +68,8 @@ const task = z.object({
   map: str.nullish(),
   wikiLink: str.nullish(),
   kappaRequired: z.boolean(),
-  minPlayerLevel: z.number().nullish(),
-  experience: z.number().nullish(),
+  minPlayerLevel: loose,
+  experience: loose,
   factionName: str.nullish(),
   requiredPrestige: z.unknown().optional(),
   taskRequirements: z
@@ -87,7 +90,7 @@ const task = z.object({
       z.object({
         type: str,
         variableId: str.nullish(),
-        value: z.number().nullish(),
+        value: loose,
       }),
     )
     .nullish(),
@@ -110,8 +113,8 @@ const gameMap = z.object({
   id,
   name: str,
   normalizedName: str,
-  coordinateToCardinalRotation: z.number().nullish(),
-  raidDuration: z.number().nullish(),
+  coordinateToCardinalRotation: loose,
+  raidDuration: loose,
   players: str.nullish(),
   spawns: z
     .array(z.object({ position: point, zoneName: str.nullish() }))
@@ -139,7 +142,7 @@ const gameMap = z.object({
     .array(
       z.object({
         mob: str,
-        spawnChance: z.number().nullish(),
+        spawnChance: loose,
         spawnLocations: z.array(z.object({ positions: z.array(point) })),
       }),
     )
@@ -151,8 +154,8 @@ const trader = z.object({
     .array(
       z.object({
         level: z.number(),
-        requiredPlayerLevel: z.number().nullish(),
-        requiredReputation: z.number().nullish(),
+        requiredPlayerLevel: loose,
+        requiredReputation: loose,
       }),
     )
     .default([]),
@@ -507,7 +510,8 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       if (names.length && goal)
         goal.needs.push({ role: 'key', names, more: 0, count: 1 });
     }
-    const ordinary = !name.includes('[') && wikiTraders.includes(owner);
+    const page = owner === 'BTR 運転手' ? 'BTR Driver' : owner,
+      ordinary = !name.includes('[') && wikiTraders.includes(page);
     return {
       id: t.id,
       name,
@@ -551,7 +555,10 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         value: s.standing,
       })),
       wiki: ordinary
-        ? 'https://wikiwiki.jp/eft/' + owner + '/' + encodeURIComponent(name)
+        ? 'https://wikiwiki.jp/eft/' +
+          encodeURIComponent(page) +
+          '/' +
+          encodeURIComponent(name)
         : undefined,
       wikiEn: t.wikiLink?.startsWith(
         'https://escapefromtarkov.fandom.com/wiki/',

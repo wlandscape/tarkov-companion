@@ -18,7 +18,7 @@ import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
 import { usePrefs } from './data/usePrefs';
 import { kappaTasks } from './logic/kappa';
-import { belongsTo, letter } from './logic/plan';
+import { belongsTo, letter, rankMaps } from './logic/plan';
 import {
   openPrerequisites,
   progressOf,
@@ -34,6 +34,12 @@ export interface Notice {
   id: number;
   text: string;
   undo?: Patch;
+}
+/** What the next press on the map does. */
+export interface Tool {
+  kind: 'pan' | 'pin' | 'me' | 'route' | 'spot' | 'align';
+  /** Task that receives a spot added by hand. */
+  task?: string;
 }
 export interface Session {
   runtime: Runtime;
@@ -74,8 +80,13 @@ function useModel(session: Session) {
     () => assess(catalog, book, prefs.player),
     [catalog, book, prefs.player],
   );
+  // Until a map is chosen, start with the one that offers the most tasks.
+  const [firstMap, keep] = useState<MapInfo>();
+  if (!firstMap && catalog.maps.length)
+    keep(rankMaps(catalog, verdicts, book, [])[0]!.map);
   const map: MapInfo | undefined =
-    catalog.maps.find((m) => m.id === prefs.mapId) ?? catalog.maps[0];
+    catalog.maps.find((m) => m.id === (prefs.mapId || firstMap?.id)) ??
+    catalog.maps[0];
 
   const [notices, post] = useState<Notice[]>([]);
   const notify = useCallback((text: string, undo?: Patch) => {
@@ -150,9 +161,17 @@ function useModel(session: Session) {
   const [hot, warm] = useState(''),
     [focus, aim] = useState<{ point: Point; at: number } | null>(null),
     [picked, pick] = useState('');
-  const show = useCallback(
-    (point: Point) => aim({ point, at: Date.now() }),
-    [],
+  const [pane, turn] = useState<'plan' | 'map'>('plan'),
+    [tool, setTool] = useState<Tool>({ kind: 'pan' }),
+    [routeId, openRoute] = useState('');
+  /** Brings a point into view, also when the phone shows the plan. */
+  const show = useCallback((point: Point) => {
+    turn('map');
+    aim({ point, at: Date.now() });
+  }, []);
+  const openMap = useCallback(
+    (id: string) => setPrefs({ mapId: id, floor: '' }),
+    [setPrefs],
   );
 
   return {
@@ -185,6 +204,13 @@ function useModel(session: Session) {
     show,
     picked,
     pick,
+    pane,
+    turn,
+    tool,
+    setTool,
+    routeId,
+    openRoute,
+    openMap,
   };
 }
 type Model = ReturnType<typeof useModel>;

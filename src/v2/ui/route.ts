@@ -10,8 +10,14 @@ const read = () => window.location.hash;
 export function useRoute() {
   const hash = useSyncExternalStore(listen, read);
   return useMemo(() => {
-    const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-    return { screen: parts[0] || 'raid', part: parts[1] ?? '' };
+    let path = hash.replace(/^#\/?/, '');
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      path = '';
+    }
+    const [screen, part] = path.split('/');
+    return { screen: screen || 'raid', part: part ?? '' };
   }, [hash]);
 }
 export function go(path: string, replace = false) {

@@ -1,0 +1,283 @@
+import { X } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { useApp } from '../context';
+import { shapeOf, type Glyph } from '../map/glyphs';
+import { countOf, setCount } from '../logic/progress';
+import { stateText, type State } from '../logic/unlock';
+import { kinds, type Goal, type Kind, type Task } from '../types';
+
+export function Dialog({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const el = useRef<HTMLDialogElement>(null),
+    id = useId();
+  useEffect(() => {
+    const d = el.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={el}
+      aria-labelledby={id}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div className="dialog-head">
+        <h2 id={id}>{title}</h2>
+        <button
+          type="button"
+          className="quiet square"
+          aria-label="閉じる"
+          onClick={close}
+        >
+          <X />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  change,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, ReactNode])[];
+  change: (value: T) => void;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={key === value}
+          onClick={() => change(key)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const traderStyle: Record<string, [string, string]> = {
+  Prapor: ['Pr', '#e3a83b'],
+  Therapist: ['Th', '#f58fb8'],
+  Skier: ['Sk', '#b98cff'],
+  Peacekeeper: ['Pk', '#7fa6ff'],
+  Mechanic: ['Me', '#4fc4da'],
+  Ragman: ['Ra', '#ec7a68'],
+  Jaeger: ['Ja', '#b9d86a'],
+};
+export function useTrader(id: string) {
+  const name = useApp().traders.get(id)?.name ?? 'トレーダー';
+  const [short, color] = traderStyle[name] ?? [name.slice(0, 2), '#b3b09d'];
+  return { name, short, color };
+}
+export const traderColor = (name = '') => traderStyle[name]?.[1] ?? '#b3b09d';
+
+export function TraderTag({ id }: { id: string }) {
+  const { name, short, color } = useTrader(id);
+  return (
+    <span
+      className="trader"
+      style={{ '--trader': color } as CSSProperties}
+      title={name}
+    >
+      <span aria-hidden="true">{short}</span>
+      <span className="hidden-text">{name}</span>
+    </span>
+  );
+}
+
+export const StateTag = ({ state }: { state: State }) => (
+  <span className={'state state-' + state}>{stateText[state]}</span>
+);
+
+export const Icon = ({ name }: { name: Glyph }) => (
+  <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true">
+    <path d={shapeOf(name)} />
+  </svg>
+);
+
+const brought = {
+  key: '鍵',
+  weapon: '武器',
+  mod: '武器',
+  gear: '装備',
+} as const;
+
+/** Goal kinds of a task, and the kinds of things it takes to bring. */
+export function Kinds({ goals }: { goals: Goal[] }) {
+  const counts = new Map<Kind, number>();
+  for (const g of goals) counts.set(g.kind, (counts.get(g.kind) ?? 0) + 1);
+  const needs = new Set(
+    goals.flatMap((g) =>
+      g.needs.flatMap((n) =>
+        n.role in brought ? [brought[n.role as keyof typeof brought]] : [],
+      ),
+    ),
+  );
+  return (
+    <span className="kinds">
+      {[...counts].map(([kind, n]) => (
+        <span key={kind}>
+          {kinds[kind]}
+          {n > 1 && <b>{n}</b>}
+        </span>
+      ))}
+      {needs.size > 0 && (
+        <span className="needs">{[...needs].join('と')}が必要</span>
+      )}
+    </span>
+  );
+}
+
+/** One control per goal: a checkbox, a counter, or a field for big numbers. */
+export function Counter({ task, goal }: { task: Task; goal: Goal }) {
+  const { book, change } = useApp();
+  const value = countOf(book, task, goal);
+  const set = (n: number) => change(setCount(task, goal, n));
+  if (goal.count === 1)
+    return (
+      <input
+        type="checkbox"
+        className="tick"
+        aria-label={'達成: ' + goal.text}
+        checked={value === 1}
+        onChange={(e) => set(e.target.checked ? 1 : 0)}
+      />
+    );
+  if (goal.count > 99)
+    return (
+      <span className="counter wide">
+        <input
+          key={value}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={goal.count}
+          defaultValue={value}
+          aria-label={'進んだ数: ' + goal.text}
+          onBlur={(e) => {
+            const n = Number(e.target.value);
+            if (n !== value) set(n);
+          }}
+        />
+        <span>/ {goal.count.toLocaleString('ja-JP')}</span>
+      </span>
+    );
+  return (
+    <span className="counter" role="group" aria-label={goal.text}>
+      <button
+        type="button"
+        aria-label="1 減らす"
+        disabled={!value}
+        onClick={() => set(value - 1)}
+      >
+        −
+      </button>
+      <output>
+        {value}/{goal.count}
+      </output>
+      <button
+        type="button"
+        aria-label="1 増やす"
+        disabled={value >= goal.count}
+        onClick={() => set(value + 1)}
+      >
+        ＋
+      </button>
+    </span>
+  );
+}
+
+export function Toasts() {
+  const { notices, dismiss, change } = useApp();
+  return (
+    <div className="toasts" role="status">
+      {notices.map((n) => (
+        <Toast
+          key={n.id}
+          text={n.text}
+          close={() => dismiss(n.id)}
+          undo={
+            n.undo &&
+            (() => {
+              change(n.undo!);
+              dismiss(n.id);
+            })
+          }
+        />
+      ))}
+    </div>
+  );
+}
+function Toast({
+  text,
+  undo,
+  close,
+}: {
+  text: string;
+  undo?: () => void;
+  close: () => void;
+}) {
+  const last = useRef(close),
+    timer = useRef(0);
+  useEffect(() => {
+    last.current = close;
+  });
+  const run = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => last.current(), 10000);
+  };
+  useEffect(() => {
+    run();
+    return () => window.clearTimeout(timer.current);
+  }, []);
+  const hold = () => window.clearTimeout(timer.current);
+  return (
+    <div
+      className="toast"
+      onPointerEnter={hold}
+      onPointerLeave={run}
+      onFocus={hold}
+      onBlur={run}
+    >
+      <span>{text}</span>
+      {undo && (
+        <button type="button" onClick={undo}>
+          元に戻す
+        </button>
+      )}
+      <button
+        type="button"
+        className="quiet square"
+        aria-label="通知を閉じる"
+        onClick={close}
+      >
+        <X />
+      </button>
+    </div>
+  );
+}
