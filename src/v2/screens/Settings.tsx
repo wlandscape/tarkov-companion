@@ -7,6 +7,8 @@ import { backup, restore, type Kind } from '../../repositories/book';
 import { cache } from '../../repositories/cache';
 import { blank, floors, type Book } from '../../types/raid';
 import { useApp } from '../context';
+import { stillShared } from '../data/store';
+import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
@@ -103,6 +105,10 @@ export function Settings({ part }: { part: string }) {
           <button
             type="button"
             onClick={async () => {
+              if (!(await app.store.leave())) {
+                app.notify(stillShared);
+                return;
+              }
               const { error } = await connection.client.auth.signOut({
                 scope: 'local',
               });
@@ -208,7 +214,10 @@ function CopyCurrent() {
               className="primary"
               onClick={() => {
                 if (store.copyCurrent())
-                  notify('現在の版の記録を写しました。', () => book);
+                  notify(
+                    '現在の版の記録を写しました。',
+                    replaceAll(store.get().book, book),
+                  );
                 ask(false);
               }}
             >
@@ -222,10 +231,15 @@ function CopyCurrent() {
 }
 
 function Records() {
-  const { book, mode, change, notify, remote } = useApp();
-  const [next, offer] = useState<{ kind: Kind; book: Book } | null>(null),
+  const { book, mode, change, remote } = useApp();
+  const [next, offer] = useState<{
+      kind: Kind;
+      raw: string;
+      seen: Book;
+      book: Book;
+    } | null>(null),
     [error, fail] = useState(''),
-    [clearing, clear] = useState(false);
+    [clearing, clear] = useState<Book | null>(null);
   const save = (kind: Kind) => {
     const url = URL.createObjectURL(
         new Blob([backup(book, mode, kind)], { type: 'application/json' }),
@@ -240,6 +254,12 @@ function Records() {
     <section id="set-records">
       <h2>記録の書き出しと復元</h2>
       <p>{count(book)}</p>
+      {!remote && (
+        <p className="note">
+          進捗、ピン、ルート、持ち物、レベルと
+          LL、読み込んだ画像は、このブラウザーの中だけに残ります。同じブラウザーを使う人には見えます。閲覧データを消すと一緒に消えるので、残したい記録は書き出してください。
+        </p>
+      )}
       <div className="row">
         {(Object.keys(kindNames) as Kind[]).map((k) => (
           <button type="button" key={k} onClick={() => save(k)}>
@@ -261,6 +281,8 @@ function Records() {
               if (file.size > 8e6) throw Error('size');
               const raw = await file.text();
               offer({
+                raw,
+                seen: book,
                 book: restore(raw, book, mode),
                 kind: (JSON.parse(raw) as { kind: Kind }).kind,
               });
@@ -279,7 +301,7 @@ function Records() {
           <dl className="facts">
             <div>
               <dt>いま</dt>
-              <dd>{count(book)}</dd>
+              <dd>{count(next.seen)}</dd>
             </div>
             <div>
               <dt>復元後</dt>
@@ -294,11 +316,21 @@ function Records() {
               type="button"
               className="primary"
               onClick={() => {
-                change(
-                  () => next.book,
-                  '記録を復元しました。',
-                  () => book,
-                );
+                const { kind, raw, seen } = next;
+                // One part goes on top of the newest records, so whatever
+                // was saved while this question was open stays.
+                if (kind === 'all')
+                  change(
+                    replaceAll(seen, next.book),
+                    '記録を復元しました。',
+                    replaceAll(next.book, seen),
+                  );
+                else
+                  change(
+                    (b) => restore(raw, b, mode),
+                    '記録を復元しました。',
+                    (b) => ({ ...b, [kind]: book[kind] }),
+                  );
                 offer(null);
               }}
             >
@@ -308,18 +340,18 @@ function Records() {
         </Dialog>
       )}
       <div>
-        <button type="button" className="danger" onClick={() => clear(true)}>
+        <button type="button" className="danger" onClick={() => clear(book)}>
           ワイプ後に記録を空にする
         </button>
       </div>
       {clearing && (
-        <Dialog title="記録を空にしますか" close={() => clear(false)}>
+        <Dialog title="記録を空にしますか" close={() => clear(null)}>
           <p>
             {remote ? '「' + remote.room.name + '」' : 'この端末'}の
             {mode === 'pve' ? 'PvE' : 'PvP'}
             の記録がすべて消えます。先に書き出しておくと、あとで復元できます。
             <br />
-            {count(book)}
+            {count(clearing)}
           </p>
           <div className="dialog-foot">
             <button type="button" onClick={() => save('all')}>
@@ -329,9 +361,12 @@ function Records() {
               type="button"
               className="danger"
               onClick={() => {
-                if (change(() => blank()))
-                  notify('記録を空にしました。', () => book);
-                clear(false);
+                change(
+                  replaceAll(clearing, blank()),
+                  '記録を空にしました。',
+                  replaceAll(blank(), clearing),
+                );
+                clear(null);
               }}
             >
               空にする

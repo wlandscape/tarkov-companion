@@ -9,13 +9,32 @@ import {
 import { readBook } from '../../repositories/book';
 import { createLocalWorkspaceRepository } from '../../repositories/localWorkspaceRepository';
 import { rpc, snapshot, subscribe, type Remote } from '../../repositories/room';
-import type { Patch } from '../logic/progress';
+import { replaceAll, seenBy, type Patch } from '../logic/progress';
 
 /** Separate from the keys of the current site, which this app only reads. */
 export const localKey = (kind: string, mode: Mode, owner?: string) =>
   'tarkov-companion.app2.' + kind + '.' + mode + (owner ? '.' + owner : '');
 
+/** The room returns the same records with their keys in another order. */
+const ordered = (value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([k, v]) => [k, ordered(v)]),
+      )
+    : Array.isArray(value)
+      ? value.map(ordered)
+      : value;
+const same = (a: Book, b: Book) =>
+  JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
+
 const current = createLocalWorkspaceRepository(() => window.localStorage);
+
+export const stillShared =
+  '位置共有の停止を確認できないため、切り替えていません。通信を確認して、もう一度お試しください。';
+const outdated =
+  '確認したあとに記録が変わったため、置き換えていません。いまの記録を確認してから、もう一度操作してください。';
 
 export interface StoreState {
   ready: boolean;
@@ -77,6 +96,10 @@ export class BookStore {
   private version = 0;
   private active = false;
   private mustClear = false;
+  /** The room revision that a waiting full replacement was agreed on. */
+  private agreed = 0;
+  /** Stays on screen even if other changes are saved afterwards. */
+  private stopped = '';
   private key: string;
 
   constructor(private options: StoreOptions) {
@@ -131,7 +154,7 @@ export class BookStore {
   copyCurrent() {
     try {
       const book = this.currentBook();
-      return !!book && this.change(() => book);
+      return !!book && this.change(replaceAll(this.state.book, book));
     } catch {
       this.emit({ problem: '現在の版のデータを読み込めませんでした。' });
       return false;
@@ -184,6 +207,7 @@ export class BookStore {
       if (this.active && version === this.version) {
         this.base = next.book;
         this.revision = next.revision;
+        this.dropStale();
         this.emit({
           ready: true,
           book: this.view(),
@@ -210,7 +234,26 @@ export class BookStore {
       this.emit({ problem: 'データを読み込んでから操作してください。' });
       return false;
     }
-    const result = bookSchema.safeParse(patch(this.state.book));
+    const seen = seenBy(patch);
+    if (seen && this.queue.length) {
+      this.emit({ problem: '保存が終わってから、もう一度操作してください。' });
+      return false;
+    }
+    let latest: Book;
+    try {
+      latest = this.latest();
+    } catch {
+      this.emit({
+        problem:
+          '端末の記録を読み込めないため、保存していません。元のデータは変更していません。',
+      });
+      return false;
+    }
+    if (seen && !same(seen, latest)) {
+      this.emit({ book: latest, problem: outdated });
+      return false;
+    }
+    const result = bookSchema.safeParse(patch(latest));
     if (!result.success) {
       this.emit({
         problem: '名前の長さか件数の上限を超えたため、保存していません。',
@@ -231,15 +274,30 @@ export class BookStore {
       this.emit({ book: result.data, problem: '' });
       return true;
     }
+    if (seen) this.agreed = this.revision;
     this.queue.push(patch);
     this.emit({
       book: result.data,
       pending: this.queue.length,
-      problem: this.failures < 2 ? '' : this.state.problem,
+      problem: this.failures < 2 ? this.stopped : this.state.problem,
     });
     if (!this.state.offline && this.failures < 2) void this.flush();
     return true;
   };
+
+  /** Another tab may have saved something this one has not heard of yet. */
+  private latest() {
+    const raw = this.options.remote ? null : localStorage.getItem(this.key);
+    return raw === null ? this.state.book : bookSchema.parse(JSON.parse(raw));
+  }
+  /** A room that has moved on must not be replaced by an older decision. */
+  private dropStale() {
+    if (this.revision === this.agreed || !this.queue.some(seenBy)) return;
+    this.queue = this.queue.filter((p) => !seenBy(p));
+    this.failures = 0;
+    this.stopped = outdated;
+    this.emit({ pending: this.queue.length, problem: outdated });
+  }
 
   private async flush() {
     const { remote, mode } = this.options;
@@ -266,7 +324,7 @@ export class BookStore {
         saving: false,
         pending: this.queue.length,
         book: this.view(),
-        problem: '',
+        problem: this.stopped,
       });
       if (this.queue.length) void this.flush();
       else void this.refresh();
@@ -277,7 +335,7 @@ export class BookStore {
         saving: false,
         problem:
           this.failures < 2
-            ? ''
+            ? this.stopped
             : 'ルームに保存できていない変更が ' +
               this.queue.length +
               ' 件あります。',
@@ -298,7 +356,18 @@ export class BookStore {
     this.emit({ pending: 0, problem: '', book: this.base });
     void this.refresh();
   };
-  dismiss = () => this.emit({ problem: '' });
+  dismiss = () => {
+    this.stopped = '';
+    this.emit({ problem: '' });
+  };
+
+  /**
+   * Friends must not keep seeing a position once this mode or room is closed.
+   * Returns false if the room has not confirmed that sharing has stopped.
+   */
+  leave = async (): Promise<boolean> =>
+    !(this.state.sharing || this.state.unconfirmed || this.state.sending) ||
+    this.position(null, false);
 
   /** Positions are only ever set by hand and only sent while sharing is on. */
   position = async (next: Fix | null, on: boolean): Promise<boolean> => {

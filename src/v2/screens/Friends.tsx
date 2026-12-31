@@ -4,6 +4,7 @@ import { roomList, rpc, type Room } from '../../repositories/room';
 import { markerColorOptions, markerColors } from '../../types/domain';
 import { fresh, type Member } from '../../types/raid';
 import { useApp } from '../context';
+import { stillShared } from '../data/store';
 import { rankMaps } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { Dialog, TraderTag } from '../ui/parts';
@@ -248,14 +249,10 @@ function RoomAccess() {
       );
       return;
     }
-    // Friends must not keep seeing a position after this user has left.
-    if (
-      (state.sharing || state.unconfirmed) &&
-      !(await store.position(null, false))
-    )
-      app.notify(
-        '位置共有の停止を確認できません。最大 90 秒間、位置が見える可能性があります。',
-      );
+    if (!(await store.leave())) {
+      fail(stillShared);
+      return;
+    }
     if (room) setPrefs({ room: { id: room.id, name: room.name } });
     openRoom(room && { client: client!, userId: account!.userId, room });
   }

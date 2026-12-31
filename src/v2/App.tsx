@@ -5,6 +5,7 @@ import { AccessGate, type Account } from '../features/auth/Access';
 import type { Remote } from '../repositories/room';
 import type { Mode } from '../types/raid';
 import { Provider, useApp } from './context';
+import { stillShared } from './data/store';
 import { Remaining } from './raid/Departure';
 import { Friends } from './screens/Friends';
 import { Raid } from './screens/Raid';
@@ -113,8 +114,10 @@ function Shell() {
               ['regular', 'PvP'],
               ['pve', 'PvE'],
             ]}
-            change={(next) => {
-              if (state.pending)
+            change={async (next) => {
+              if (!state.pending && !(await app.store.leave()))
+                app.notify(stillShared);
+              else if (app.store.get().pending)
                 app.notify('保存が終わってから切り替えてください。');
               else setMode(next);
             }}

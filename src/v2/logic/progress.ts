@@ -38,6 +38,15 @@ export const revertProgress =
     return { ...book, progress };
   };
 
+/**
+ * Replaces every record, but only while they are still what the user agreed
+ * to replace. It is never repeated over something saved afterwards.
+ */
+export const replaceAll = (seen: Book, book: Book): Patch =>
+  Object.assign(() => book, { seen });
+export const seenBy = (patch: Patch) =>
+  'seen' in patch ? (patch.seen as Book) : null;
+
 export const setCount =
   (task: Task, goal: Goal, value: number): Patch =>
   (book) =>

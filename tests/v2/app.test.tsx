@@ -12,7 +12,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRuntime } from '../../src/app/runtime';
-import { bookKey } from '../../src/repositories/book';
+import { backup, bookKey } from '../../src/repositories/book';
 import { blank, bookSchema } from '../../src/types/raid';
 import { App } from '../../src/v2/App';
 import { localKey } from '../../src/v2/data/store';
@@ -241,6 +241,93 @@ it('opens without login in production and asks only for public data', async () =
     ),
   ).toEqual([]);
   vi.unstubAllEnvs();
+});
+const pin = {
+  id: crypto.randomUUID(),
+  name: '復元したピン',
+  color: 'amber',
+  mapId: 'm',
+  x: 1,
+  y: 2,
+  createdBy: 'me',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  floor: '1F',
+  icon: 'pin',
+  temporary: false,
+  shared: false,
+  note: '',
+} as const;
+it.each([true, false])(
+  'restores one part on top of what another tab saved (told: %s)',
+  async (told) => {
+    const key = localKey('book', 'regular');
+    await open();
+    await ready();
+    await visit('#/settings');
+    const text = backup({ ...blank(), pins: [pin] }, 'regular', 'pins');
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('書き出したファイルから復元'), {
+        target: { files: [{ size: text.length, text: async () => text }] },
+      });
+    });
+    const dialog = document.querySelector('dialog')!;
+    // Another tab finishes a task while the question is open.
+    localStorage[key] = JSON.stringify(
+      setProgress({ first: { status: 'done' } })(saved()),
+    );
+    if (told)
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+    fireEvent.click(within(dialog).getByRole('button', { name: '復元する' }));
+    expect(saved().pins.map((p) => p.name)).toEqual(['復元したピン']);
+    expect(saved().progress.first?.status).toBe('done');
+    // Undo gives back the pins only.
+    press(/^元に戻す: 記録を復元/);
+    expect(saved().pins).toEqual([]);
+    expect(saved().progress.first?.status).toBe('done');
+  },
+);
+it('does not clear what another tab saved while the question was open', async () => {
+  const key = localKey('book', 'regular');
+  await open();
+  await ready();
+  await visit('#/settings');
+  press('ワイプ後に記録を空にする');
+  localStorage[key] = JSON.stringify(
+    setProgress({ first: { status: 'done' } })(saved()),
+  );
+  press('空にする');
+  expect(saved().progress.first?.status).toBe('done');
+  expect(screen.getByRole('alert').textContent).toContain('置き換えていません');
+  press('ワイプ後に記録を空にする');
+  press('空にする');
+  expect(saved()).toEqual(blank());
+  press(/^元に戻す: 記録を空に/);
+  expect(saved().progress.first?.status).toBe('done');
+});
+it('never shows or changes the records of an account on the same device', async () => {
+  const theirs = {
+    [bookKey('regular', 'account-1')]: JSON.stringify(
+      setProgress({ first: { status: 'done' } })(blank()),
+    ),
+    [localKey('book', 'regular', 'account-1')]: JSON.stringify(
+      setProgress({ second: { status: 'done' } })(blank()),
+    ),
+  };
+  Object.assign(localStorage, theirs);
+  await open();
+  await ready();
+  expect(saved()).toEqual(blank());
+  await visit('#/settings');
+  expect(
+    screen.queryByRole('button', { name: '現在の版の記録を写し直す' }),
+  ).toBeNull();
+  press('ワイプ後に記録を空にする');
+  press('空にする');
+  for (const [key, value] of Object.entries(theirs))
+    expect(localStorage[key]).toBe(value);
 });
 it('offers to copy records only where the current site has some', async () => {
   await open();

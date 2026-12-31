@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { bookKey } from '../../src/repositories/book';
+import { backup, bookKey, restore } from '../../src/repositories/book';
 import {
   LOCAL_PLAYER_ID,
   LOCAL_WORKSPACE_KEY,
@@ -9,7 +9,7 @@ import { emptyWorkspace } from '../../src/repositories/workspaceRepository';
 import type { Remote } from '../../src/repositories/room';
 import { blank, bookSchema, emptyProgress } from '../../src/types/raid';
 import { BookStore, localKey } from '../../src/v2/data/store';
-import { setProgress } from '../../src/v2/logic/progress';
+import { replaceAll, setProgress } from '../../src/v2/logic/progress';
 
 const read = (key: string) => bookSchema.parse(JSON.parse(localStorage[key]));
 const done = (id: string) => setProgress({ [id]: { status: 'done' } });
@@ -225,6 +225,113 @@ it('sends a position only while sharing and clears it afterwards', async () => {
   expect(store.get()).toMatchObject({ unconfirmed: true, sharing: false });
   server.down = false;
   expect(await store.position(fix, false)).toBe(true);
+  expect(server.fix).toBeNull();
+  stop();
+});
+it('restores pins in a room without losing progress saved elsewhere', async () => {
+  const { store, server } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  const raw = backup(blank(), 'regular', 'pins');
+  server.book = done('elsewhere')(server.book);
+  server.revision++;
+  store.change((b) => restore(raw, b, 'regular'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  expect(server.book.progress.elsewhere?.status).toBe('done');
+  stop();
+});
+it('does not clear a room again after another device saved', async () => {
+  const { store, server } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  store.change(done('old'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  server.book = done('elsewhere')(server.book);
+  server.revision++;
+  store.change(replaceAll(store.get().book, blank()));
+  // An edit made meanwhile is still saved, but the clearing is given up.
+  store.change(done('later'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  await vi.waitFor(() =>
+    expect(Object.keys(server.book.progress).sort()).toEqual([
+      'elsewhere',
+      'later',
+      'old',
+    ]),
+  );
+  expect(store.get().problem).toContain('置き換えていません');
+  store.dismiss();
+  store.change(replaceAll(store.get().book, blank()));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  expect(server.book.progress).toEqual({});
+  expect(store.get().problem).toBe('');
+  stop();
+});
+it('undoes a clearing only while nothing was saved after it', async () => {
+  const { store, server } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  store.change(done('b'));
+  store.change(done('a'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  const before = store.get().book;
+  const undo = replaceAll(blank(), before);
+  expect(store.change(replaceAll(before, blank()))).toBe(true);
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  expect(store.change(undo)).toBe(true);
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  // The room may answer with the same records in another order.
+  server.book = done('b')(done('a')(blank()));
+  server.revision++;
+  await store.refresh();
+  expect(store.change(replaceAll(before, blank()))).toBe(true);
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  store.change(done('later'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  expect(store.change(undo)).toBe(false);
+  expect(Object.keys(server.book.progress)).toEqual(['later']);
+  stop();
+});
+it('sends a clearing again when only the connection failed', async () => {
+  const { store, server } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  store.change(done('old'));
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  server.down = true;
+  store.change(replaceAll(store.get().book, blank()));
+  await vi.waitFor(() => expect(store.get().offline).toBe(true));
+  server.down = false;
+  store.retry();
+  await vi.waitFor(() => expect(store.get().pending).toBe(0));
+  expect(server.book.progress).toEqual({});
+  stop();
+});
+it('replaces everything only when nothing else is waiting', async () => {
+  const { store, server } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  server.down = true;
+  store.change(done('waiting'));
+  expect(store.change(replaceAll(store.get().book, blank()))).toBe(false);
+  expect(store.get().problem).toContain('保存が終わって');
+  expect(store.get().book.progress.waiting?.status).toBe('done');
+  stop();
+});
+it('stops sharing the position before a mode or room is left', async () => {
+  const { store, server, calls } = room();
+  const stop = store.start();
+  await vi.waitFor(() => expect(store.get().ready).toBe(true));
+  expect(await store.leave()).toBe(true);
+  expect(calls).not.toContain('set_position');
+  const fix = { x: 1, y: 2, mapId: 'm', floor: '1F', at: Date.now() } as const;
+  await store.position(fix, true);
+  server.down = true;
+  // Still visible to friends, so leaving has to wait for another try.
+  expect(await store.leave()).toBe(false);
+  expect(server.fix).toEqual(fix);
+  server.down = false;
+  expect(await store.leave()).toBe(true);
   expect(server.fix).toBeNull();
   stop();
 });
