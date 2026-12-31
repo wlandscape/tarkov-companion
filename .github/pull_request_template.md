@@ -7,4 +7,8 @@
 - [ ] 個人の地図・バックアップ・認証情報・利用者データが含まれていない
 - [ ] 仕様と進捗を更新し、main 統合後の自動公開に問題がない
 
+## マージ方法と理由
+
+[選択手順](https://github.com/wlandscape/tarkov-companion/blob/main/CONTRIBUTING.md#auto-merge) を確認し、手動または自動を選んだ理由を記入してください。本文の記載だけでは自動マージは予約されません。
+
 ## DB 作業や公開時の注意点

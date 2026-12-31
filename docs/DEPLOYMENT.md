@@ -20,7 +20,7 @@
 2. Settings → Secrets and variables → Actions → Variables に [SETUP](SETUP.md) の 3 変数を登録する。URL と公開用キーはブラウザーに配信される。秘密鍵、ユーザーのパスワード、PAT は使わない。[DB の所属判定と承認制](SECURITY.md) を維持する。
 3. Settings → Environments → github-pages の配信元をブランチ `main` に限定し、Settings → Pages → Source を GitHub Actions にする。[GitHub のカスタムワークフロー](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) も参照。
 4. [Actions 履歴](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象のコミット、verify と deploy を確認する。変数だけを更新した場合は Run workflow から最新の main を選択する。HTTPS で本体、JS、CSS、ライセンス、ログイン画面を確認する。
-5. 共同編集者を招待する前に、管理者は [ブランチ保護](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) で main 宛て PR と `verify` の成功を必須にすることを推奨する。承認人数はレビューできる人数に合わせる。設定の有無は GitHub で確認する。
+5. [main の保護ルール](https://github.com/wlandscape/tarkov-companion/rules/30988317) で PR と最新の main に対する `verify` の成功を必須にする。承認数は 0、例外なし。Settings → General → Pull Requests の Allow auto-merge を有効にし、[PR ごとに方式を選ぶ](../CONTRIBUTING.md#auto-merge)。手動・自動ともに統合後の配信手順は同じ。
 
 ## 障害時
 
