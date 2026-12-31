@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+supabase/.temp/
+.local-tools/
+
+# Personal local maps, served only during loopback development
+/Maps/
