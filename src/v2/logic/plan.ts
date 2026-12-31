@@ -6,14 +6,14 @@ import type { Verdict } from './unlock';
 export const outside = (goal: Goal) =>
   ['give', 'build', 'other'].includes(goal.kind);
 
-/** Goals still to do on this map, including goals that work on any map. */
-export function goalsOn(task: Task, mapId: string, book: Book) {
-  return task.goals.filter(
-    (g) =>
-      !outside(g) &&
-      !goalDone(book, task, g) &&
-      (!g.maps.length || g.maps.includes(mapId)),
+/** Goals of this map, done or not, including goals that work on any map. */
+export const goalsAt = (task: Task, mapId: string) =>
+  task.goals.filter(
+    (g) => !outside(g) && (!g.maps.length || g.maps.includes(mapId)),
   );
+/** The ones that are still to do. */
+export function goalsOn(task: Task, mapId: string, book: Book) {
+  return goalsAt(task, mapId).filter((g) => !goalDone(book, task, g));
 }
 export const manualOn = (book: Book, task: Task, mapId: string) =>
   book.manual.filter((m) => m.taskId === task.id && m.mapId === mapId);
@@ -77,17 +77,24 @@ export interface PackRow {
   need: Need;
   count: number;
   optional: boolean;
-  /** Name used in the shared checklist. */
+  /** Name in the saved checklist. Changing it would untick saved items. */
   label: string;
+  /** The same name as shown on screen. */
+  title: string;
   from: { task: Task; goal: Goal }[];
 }
+const kindsOf = (need: Need) => need.names.length + need.more;
+const times = (count: number) => (count > 1 ? ' ×' + count : '');
 export const packLabel = (need: Need, count: number) => {
-  const kinds = need.names.length + need.more;
   const suffix =
-    (kinds > 1 ? '(' + kinds + ' 種のどれか)' : '') +
-    (count > 1 ? ' ×' + count : '');
+    (kindsOf(need) > 1 ? '(' + kindsOf(need) + ' 種のどれか)' : '') +
+    times(count);
   return need.names[0]!.slice(0, 100 - suffix.length) + suffix;
 };
+export const packTitle = (need: Need, count: number) =>
+  need.names[0]! +
+  (kindsOf(need) > 1 ? '（' + kindsOf(need) + '種のいずれか）' : '') +
+  times(count);
 const summed: Role[] = ['tool', 'find', 'hand'];
 
 /** What the chosen tasks ask for on this map, merged across tasks. */
@@ -116,6 +123,7 @@ export function pack(tasks: Task[], mapId: string, book: Book): PackRow[] {
             count,
             optional: goal.optional,
             label: '',
+            title: '',
             from: [{ task, goal }],
           });
         else {
@@ -131,6 +139,7 @@ export function pack(tasks: Task[], mapId: string, book: Book): PackRow[] {
   return [...rows.values()].map((r) => ({
     ...r,
     label: packLabel(r.need, r.count),
+    title: packTitle(r.need, r.count),
   }));
 }
 export const carried: Role[] = ['key', 'weapon', 'mod', 'gear', 'tool'];
@@ -183,12 +192,19 @@ export interface TaskSpot extends Spot {
   task: Task;
   goal?: Goal;
 }
-export function spotsOn(task: Task, mapId: string, book: Book): TaskSpot[] {
+/** Places still to visit, or all the places the task ever had. */
+export function spotsOn(
+  task: Task,
+  mapId: string,
+  book: Book,
+  all = false,
+): TaskSpot[] {
   return [
-    ...goalsOn(task, mapId, book).flatMap((goal) =>
-      goal.spots
-        .filter((s) => s.mapId === mapId)
-        .map((s) => ({ ...s, task, goal })),
+    ...(all ? goalsAt(task, mapId) : goalsOn(task, mapId, book)).flatMap(
+      (goal) =>
+        goal.spots
+          .filter((s) => s.mapId === mapId)
+          .map((s) => ({ ...s, task, goal })),
     ),
     ...manualOn(book, task, mapId).map((m) => ({
       x: m.x,

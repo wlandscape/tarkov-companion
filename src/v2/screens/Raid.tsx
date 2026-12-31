@@ -36,12 +36,12 @@ export function Raid({ hidden }: { hidden: boolean }) {
             <p role="status">
               {data.phase === 'load'
                 ? 'マップとタスクのデータを取得しています。'
-                : '保存したデータを開いています。'}
+                : '保存したデータを読み込んでいます。'}
             </p>
             <progress max={data.total} value={data.done} />
             {data.phase === 'load' && (
               <p className="note">
-                約 2 MB です。次からは、この端末に保存した分を使います。
+                約2MBです。次回からは、このブラウザに保存したデータを使います。
               </p>
             )}
           </>
@@ -62,7 +62,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
           value={pane}
           options={[
             ['plan', book.start ? '進行' : '計画'],
-            ['map', '地図: ' + map.name],
+            ['map', '地図：' + map.name],
           ]}
           change={turn}
         />

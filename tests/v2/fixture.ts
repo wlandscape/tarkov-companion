@@ -20,6 +20,7 @@ const goal = (id: string, type: string, more: object = {}) => ({
 const task = (id: string, more: object = {}) => ({
   id,
   name: id + ' name',
+  wikiLink: 'https://escapefromtarkov.fandom.com/wiki/' + id,
   trader: prapor,
   kappaRequired: false,
   minPlayerLevel: 1,

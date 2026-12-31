@@ -32,10 +32,10 @@ export function MapPicker() {
               {stateText[judged ? 'ready' : 'open']} {ready}
             </span>
           )}
-          {friends > 0 && <span>仲間 {friends} 人</span>}
+          {friends > 0 && <span>仲間 {friends}人</span>}
         </span>
         <small>
-          {m.minutes} 分{m.players && '、' + m.players + ' 人'}
+          {m.minutes}分{m.players && '・' + m.players + '人'}
         </small>
       </button>
     </li>
@@ -50,7 +50,7 @@ export function MapPicker() {
       >
         <strong>{map.name}</strong>
         <small>
-          {map.minutes} 分{map.players && '、' + map.players + ' 人'}
+          {map.minutes}分{map.players && '・' + map.players + '人'}
         </small>
         <span className="picker-change">
           マップを選ぶ
@@ -62,7 +62,7 @@ export function MapPicker() {
           <ul>{useful.map(row)}</ul>
           {rest.length > 0 && (
             <>
-              <h3>いま進められるタスクがないマップ</h3>
+              <h3>対象のタスクがないマップ</h3>
               <ul>{rest.map(row)}</ul>
             </>
           )}

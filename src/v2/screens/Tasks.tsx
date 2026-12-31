@@ -4,7 +4,7 @@ import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Kind, type Task } from '../types';
-import { Kinds, StateTag, TaskMarks, TraderTag } from '../ui/parts';
+import { Kinds, StateTag, TaskMarks, TraderTag, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
 import { useSearch } from '../ui/useSearch';
 import { Kappa } from './Kappa';
@@ -12,8 +12,8 @@ import { TaskDetail } from './TaskDetail';
 
 type View = 'now' | 'soon' | 'locked' | 'done' | 'all';
 const views: [View, string][] = [
-  ['now', 'いまできる'],
-  ['soon', 'もうすぐ'],
+  ['now', '受注中・受注可能'],
+  ['soon', 'もうすぐ解放'],
   ['locked', '未解放'],
   ['done', '完了'],
   ['all', 'すべて'],
@@ -32,7 +32,7 @@ export function Tasks({ part }: { part: string }) {
           href="#/tasks/kappa"
           aria-current={part === 'kappa' ? 'page' : undefined}
         >
-          Kappa の残り
+          Kappaの進捗
         </a>
       </nav>
       {!index.size ? (
@@ -49,7 +49,7 @@ export function Tasks({ part }: { part: string }) {
               <TaskDetail key={task.id} task={task} />
             ) : (
               <p className="empty">
-                タスクを選ぶと、解放条件と必要な物を表示します。
+                タスクを選択すると、受注条件と必要なアイテムが表示されます。
               </p>
             )}
           </div>
@@ -60,13 +60,13 @@ export function Tasks({ part }: { part: string }) {
 }
 
 function List({ current }: { current?: Task }) {
-  const { catalog, verdicts, book, kappa, judged } = useApp();
+  const { catalog, traders, verdicts, book, kappa, judged } = useApp();
   // Without judging, tasks are held, done, or neither.
   const tabs = judged
     ? views
     : views
         .filter(([v]) => v !== 'soon' && v !== 'locked')
-        .map(([v, name]) => [v, v === 'now' ? '残り' : name] as const);
+        .map(([v, name]) => [v, v === 'now' ? '未完了' : name] as const);
   const [view, look] = useState<View>('now'),
     [query, type] = useState(''),
     [trader, byTrader] = useState(''),
@@ -76,7 +76,7 @@ function List({ current }: { current?: Task }) {
     [limit, more] = useState(60);
   const words = useDeferredValue(query);
 
-  const search = useSearch();
+  const search = useSearch(catalog, traders);
   const pool = useMemo(() => {
     const matches = search(words);
     return catalog.tasks.filter(
@@ -123,7 +123,7 @@ function List({ current }: { current?: Task }) {
           <span className="hidden-text">タスクを検索</span>
           <input
             type="search"
-            placeholder="タスク名、目標、必要な物"
+            placeholder="タスク名・目標・アイテム"
             value={query}
             onChange={(e) => change(() => type(e.target.value))}
           />
@@ -210,7 +210,7 @@ function List({ current }: { current?: Task }) {
               className="more"
               onClick={() => more(limit + 100)}
             >
-              さらに表示(残り {list.length - limit} 件)
+              残り{list.length - limit}件を表示する
             </button>
           </li>
         )}
@@ -231,14 +231,14 @@ function List({ current }: { current?: Task }) {
                 })
               }
             >
-              絞り込みを解除
+              絞り込みを解除する
             </button>
           )}
         </div>
       )}
       {!Object.keys(book.progress).length && (
         <p className="note lead">
-          進行中のタスクを「受注中」にすると、前提のタスクもまとめて完了になります。
+          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。
         </p>
       )}
     </div>
@@ -277,7 +277,7 @@ function Row({
           {state === 'locked' ? (
             <span className="reason">
               <TraderTag id={task.trader} /> {reasons[0]?.text}
-              {reasons.length > 1 && ' ほか ' + (reasons.length - 1) + ' 件'}
+              {reasons.length > 1 && 'ほか' + (reasons.length - 1) + '件'}
             </span>
           ) : (
             <span className="result-info">
@@ -286,24 +286,25 @@ function Row({
               {names && (
                 <span>
                   {names}
-                  {maps.length > 2 && ' ほか ' + (maps.length - 2)}
+                  {maps.length > 2 && 'ほか' + (maps.length - 2)}
                 </span>
               )}
             </span>
           )}
         </span>
       </button>
+      <WikiLink task={task} />
       {state === 'ready' || state === 'open' ? (
         <button type="button" onClick={() => setStatus(task, 'active')}>
-          受注した
+          受注中にする
         </button>
       ) : state === 'active' ? (
         <>
           {progressOf(book, task.id).chosen && (
-            <span className="note">選択中</span>
+            <span className="note">追加済み</span>
           )}
           <button type="button" onClick={() => setStatus(task, 'done')}>
-            完了した
+            完了にする
           </button>
         </>
       ) : (

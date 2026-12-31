@@ -763,6 +763,12 @@ progress::-moz-progress-bar {
   display: block;
   margin-top: 4px;
 }
+.found {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
 .finder {
   display: grid;
   gap: 8px;
@@ -839,6 +845,35 @@ progress::-moz-progress-bar {
 }
 .chosen .task-name > .grow {
   font-weight: 600;
+}
+.wiki {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  flex: none;
+  color: var(--soft);
+  font-size: 0.93rem;
+  font-weight: 400;
+  text-decoration: none;
+}
+.wiki svg {
+  width: 13px;
+  height: 13px;
+}
+.wiki:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.task-head > .wiki {
+  margin-top: 6px;
+}
+.pictures {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 36px;
 }
 .trader {
   display: inline-flex;
@@ -1046,6 +1081,10 @@ summary {
   min-height: var(--target);
   padding: 5px 0;
   border-top: 1px solid var(--line);
+}
+.stops small {
+  flex: none;
+  white-space: nowrap;
 }
 .stops .plain {
   min-height: 0;
@@ -1308,6 +1347,18 @@ summary {
   font-size: 13px;
   font-weight: 400;
   white-space: nowrap;
+}
+.mark-name[data-side='left'] {
+  right: calc(100% + 5px);
+  left: auto;
+  transform-origin: right;
+}
+.mark-name[data-side='none'] {
+  visibility: hidden;
+}
+:is(.hot, .mark-box:hover, .mark-box:focus-visible) .mark-name,
+.selected > .mark-name {
+  visibility: visible;
 }
 .leaflet-tooltip {
   padding: 4px 8px;
@@ -1777,6 +1828,20 @@ summary {
   color: var(--text);
   text-align: start;
   text-decoration: none;
+}
+.with-wiki {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+}
+.links .with-wiki > a {
+  border-top: 0;
+}
+.links .with-wiki > .wiki {
+  gap: 4px;
+  width: auto;
+  color: var(--soft);
 }
 .links .trader {
   flex: 0 0 92px;

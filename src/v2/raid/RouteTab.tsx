@@ -64,7 +64,9 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
       exit,
     );
     if (points.length < (exit ? 2 : 1)) {
-      app.notify('選んだタスクに、このマップで座標の分かる地点がありません。');
+      app.notify(
+        '追加したタスクには、このマップで座標が分かる地点がありません。',
+      );
       return;
     }
     const next: Route = {
@@ -77,7 +79,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
     if (
       change(
         putRoute(next),
-        points.length + ' 地点のルートを作りました。',
+        points.length + '地点のルートを作成しました。',
         (b) => ({ ...b, routes: b.routes.filter((r) => r.id !== next.id) }),
       )
     )
@@ -86,7 +88,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const drop = (r: Route) =>
     change(
       (b) => ({ ...b, routes: b.routes.filter((x) => x.id !== r.id) }),
-      '「' + r.name + '」を消しました。',
+      '「' + r.name + '」を削除しました。',
       putRoute(r),
     );
   const move = (i: number, by: number) => {
@@ -105,7 +107,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             disabled={!mine.length && !(withFriends && others.length)}
             onClick={suggest}
           >
-            選んだタスクから作る
+            追加したタスクから作成する
           </button>
           <button
             type="button"
@@ -115,7 +117,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             }}
           >
             <Plus />
-            地図で足す
+            地図で追加する
           </button>
           {route && (
             <button
@@ -134,7 +136,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 turn('map');
               }}
             >
-              新しいルート
+              新しいルートを作成する
             </button>
           )}
         </div>
@@ -145,11 +147,13 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
               checked={withFriends}
               onChange={(e) => include(e.target.checked)}
             />
-            仲間が選んだタスクの地点も入れる
+            仲間が追加したタスクの地点も含める
           </label>
         )}
         {!mine.length && (
-          <p className="note">先に「タスク」でこのレイドの分を選びます。</p>
+          <p className="note">
+            「タスク」タブで、レイドで進めるタスクを追加してください。
+          </p>
         )}
         {routes.length > 1 && (
           <label>
@@ -160,7 +164,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             >
               {routes.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}({r.points.length} 地点)
+                  {r.name}（{r.points.length}地点）
                 </option>
               ))}
             </select>
@@ -190,7 +194,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 onClick={() => edit(!editing)}
               >
                 <Pencil />
-                {editing ? '編集を終える' : '編集'}
+                {editing ? '編集を終了する' : '編集'}
               </button>
             </div>
             {editing && (
@@ -207,21 +211,21 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                     })
                   }
                 >
-                  近い順にする
+                  近い順に並べる
                 </button>
                 <button
                   type="button"
                   disabled={route.points.length < 2}
                   onClick={() => save({ points: [...route.points].reverse() })}
                 >
-                  逆にする
+                  逆順にする
                 </button>
                 <button
                   type="button"
                   className="danger"
                   onClick={() => drop(route)}
                 >
-                  ルートを消す
+                  ルートを削除する
                 </button>
               </div>
             )}
@@ -232,7 +236,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                   checked={route.shared}
                   onChange={(e) => save({ shared: e.target.checked })}
                 />
-                このルートを仲間に見せる
+                このルートを仲間と共有する
               </label>
             )}
             <ol className="stops">
@@ -248,7 +252,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                     <input
                       type="checkbox"
                       className="tick"
-                      aria-label={p.name + ' に着いた'}
+                      aria-label={p.name + 'に到着済み'}
                       checked={p.reached}
                       onChange={(e) => put({ reached: e.target.checked })}
                     />
@@ -257,7 +261,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                       <>
                         <input
                           key={route.id + i + p.name}
-                          aria-label={i + 1 + ' 番目の地点名'}
+                          aria-label={i + 1 + '番目の地点名'}
                           maxLength={100}
                           defaultValue={p.name}
                           onBlur={(e) => {
@@ -268,7 +272,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                         <button
                           type="button"
                           className="quiet square"
-                          aria-label={p.name + ' を前へ'}
+                          aria-label={p.name + 'を前に移動する'}
                           disabled={!i}
                           onClick={() => move(i, -1)}
                         >
@@ -277,7 +281,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                         <button
                           type="button"
                           className="quiet square"
-                          aria-label={p.name + ' を後へ'}
+                          aria-label={p.name + 'を後ろに移動する'}
                           disabled={i === route.points.length - 1}
                           onClick={() => move(i, 1)}
                         >
@@ -286,7 +290,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                         <button
                           type="button"
                           className="quiet square"
-                          aria-label={p.name + ' を外す'}
+                          aria-label={p.name + 'をルートから外す'}
                           onClick={() =>
                             save({
                               points: route.points.filter((_, j) => j !== i),
@@ -311,7 +315,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
               })}
             </ol>
             <p className="note">
-              順番は直線距離の目安です。壁、高低差、危険は考えていません。
+              順番は直線距離をもとにした目安です。壁や高低差、危険な場所は考慮していません。
             </p>
           </div>
         )}
@@ -322,7 +326,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
           .map((r) => (
             <section className="group" key={m.userId + r.id}>
               <h3>
-                {m.name} のルート「{r.name}」
+                {m.name}のルート「{r.name}」
               </h3>
               <ol className="stops">
                 {r.points.map((p, i) => (
@@ -345,13 +349,13 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                   if (
                     change(
                       putRoute({ ...r, id, shared: false }),
-                      '「' + r.name + '」を自分用に写しました。',
+                      '「' + r.name + '」を自分用にコピーしました。',
                     )
                   )
                     openRoute(id);
                 }}
               >
-                自分用に写す
+                自分用にコピーする
               </button>
             </section>
           )),
@@ -388,8 +392,8 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 {(p.shared || p.temporary) && (
                   <small>
                     {[
-                      p.shared && '仲間に表示',
-                      p.temporary && 'レイドが終わると消える',
+                      p.shared && '仲間と共有中',
+                      p.temporary && 'レイド終了時に削除',
                     ]
                       .filter(Boolean)
                       .join('、')}
@@ -409,7 +413,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
       </section>
       <section className="group">
         <h3>脱出地点</h3>
-        <p className="note">押すと、地図のその場所へ移ります。</p>
+        <p className="note">選択すると、地図上の場所を表示します。</p>
         <ul>
           {(['pmc', 'shared', 'scav'] as const).flatMap((side) =>
             map.exits
@@ -432,12 +436,12 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                     {e.title}
                     <small>
                       {[
-                        { pmc: 'PMC', shared: 'PMC と Scav', scav: 'Scav' }[
+                        { pmc: 'PMC', shared: 'PMCとScavの協力', scav: 'Scav' }[
                           side
                         ],
                         e.floor,
-                        e.cost && '必要: ' + e.cost,
-                        e.power && 'スイッチ',
+                        e.cost && '必要：' + e.cost,
+                        e.power && 'スイッチの操作が必要',
                       ]
                         .filter(Boolean)
                         .join('、')}
@@ -447,7 +451,9 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
               )),
           )}
         </ul>
-        {!map.exits.length && <p className="note">データにありません。</p>}
+        {!map.exits.length && (
+          <p className="note">このマップの脱出地点はデータにありません。</p>
+        )}
       </section>
     </>
   );

@@ -1,39 +1,66 @@
 import { ChevronDown, Search } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
-import { useApp } from '../context';
-import { anywhere, belongsTo, goalsOn, spotsOn, touches } from '../logic/plan';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { noFilter, useApp } from '../context';
+import {
+  anywhere,
+  belongsTo,
+  goalsAt,
+  goalsOn,
+  spotsOn,
+  touches,
+} from '../logic/plan';
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import type { Task } from '../types';
 import {
   Dialog,
   Kinds,
+  Segmented,
   StateTag,
   TaskMarks,
   TraderTag,
+  WikiLink,
+  PictureLink,
   useTrader,
 } from '../ui/parts';
-import { useSearch } from '../ui/useSearch';
 import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
 
+/** Runs once for each press on a mark whose task is in the given list. */
+function useAsked(tasks: Task[], found: (index: number) => void) {
+  const { asked } = useApp();
+  const [seen, see] = useState(0);
+  const index = asked ? tasks.findIndex((t) => t.id === asked.task) : -1;
+  if (index < 0 || asked!.at === seen) return;
+  see(asked!.at);
+  found(index);
+}
+
 export function TaskRow({ task, state }: { task: Task; state?: State }) {
   const app = useApp();
   const { book, map, letters, choose, warm, hot, picked, pick, look } = app;
-  const [open, toggle] = useState(false);
+  const [open, toggle] = useState(false),
+    row = useRef<HTMLLIElement>(null);
+  useAsked([task], () => toggle(true));
+  const at = app.asked?.task === task.id ? app.asked.at : 0;
+  useEffect(() => {
+    if (at) row.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [at]);
   const { color } = useTrader(task.trader);
   if (!map) return null;
-  const chosen = progressOf(book, task.id).chosen,
+  const { chosen, status } = progressOf(book, task.id),
     letter = letters.get(task.id),
-    goals = goalsOn(task, map.id, book),
-    spots = spotsOn(task, map.id, book);
+    goals = goalsAt(task, map.id),
+    others = task.goals.filter((g) => !goals.includes(g)),
+    spots = spotsOn(task, map.id, book, status === 'done');
   const with_ = app.state.friends.filter((m) => {
     const p = progressOf(m.book, task.id);
     return p.status !== 'done' && (p.chosen || p.status === 'active');
   });
   return (
     <li
+      ref={row}
       className={
         'task' + (chosen ? ' chosen' : '') + (hot === task.id ? ' hot' : '')
       }
@@ -46,7 +73,7 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
           role="checkbox"
           className="pick"
           aria-checked={chosen}
-          aria-label={task.name + ' をこのレイドに入れる'}
+          aria-label={task.name + 'をレイドに追加する'}
           style={chosen ? { background: color, borderColor: color } : undefined}
           onClick={() => choose([task], !chosen)}
         >
@@ -73,16 +100,23 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
             <span className="result-info">
               <TraderTag id={task.trader} />
               {state && <StateTag state={state} />}
-              {!open && <Kinds goals={goals} />}
+              {!open && (
+                <Kinds
+                  goals={
+                    status === 'done' ? goals : goalsOn(task, map.id, book)
+                  }
+                />
+              )}
             </span>
             {with_.length > 0 && (
               <span className="with">
-                {with_.map((m) => m.name).join('、')} も対象
+                {with_.map((m) => m.name).join('、')}も対象
               </span>
             )}
           </span>
           <ChevronDown className="turn" />
         </button>
+        <WikiLink task={task} />
       </div>
       {open && (
         <div className="task-body">
@@ -91,9 +125,36 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
               <GoalLine key={g.id} task={task} goal={g} needs />
             ))}
           </ul>
+          {others.length > 0 && (
+            <>
+              <p className="note">このマップ以外で進める目標</p>
+              <ul className="goals">
+                {others.map((g) => (
+                  <GoalLine
+                    key={g.id}
+                    task={task}
+                    goal={g}
+                    needs
+                    locate={false}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+          <PictureLink task={task} />
           <div className="row">
+            <Segmented
+              label={task.name + 'の状態'}
+              value={status}
+              options={[
+                ['open', '未受注'],
+                ['active', '受注中'],
+                ['done', '完了'],
+              ]}
+              change={(s) => app.setStatus(task, s)}
+            />
             <button type="button" onClick={() => go('tasks/' + task.id)}>
-              タスクの詳細
+              詳細を見る
             </button>
           </div>
         </div>
@@ -117,6 +178,10 @@ function Group({
 }) {
   const [all, more] = useState(false),
     [open, toggle] = useState(!closed);
+  useAsked(tasks, (i) => {
+    toggle(true);
+    if (i >= limit) more(true);
+  });
   if (!tasks.length) return null;
   const shown = all ? tasks : tasks.slice(0, limit);
   return (
@@ -142,7 +207,7 @@ function Group({
           </ul>
           {shown.length < tasks.length && (
             <button type="button" className="more" onClick={() => more(true)}>
-              残り {tasks.length - shown.length} 件を表示
+              残り{tasks.length - shown.length}件を表示する
             </button>
           )}
         </>
@@ -151,28 +216,13 @@ function Group({
   );
 }
 
-interface Filter {
-  words: string;
-  trader: string;
-  state: State | '';
-  kappa: boolean;
-}
 /** Finds any task of this map, also one that is locked or already done. */
-function Found({ words, trader, state: only, kappa: needed }: Filter) {
-  const { map, catalog, book, verdicts, kappa } = useApp();
-  const search = useSearch();
+function Found({ found }: { found: Task[] }) {
+  const { map, book, verdicts, narrow } = useApp();
   const [all, more] = useState(false),
     [wide, widen] = useState(false);
   const order: State[] = ['active', 'ready', 'open', 'locked', 'done'];
   const state = (t: Task) => verdicts.get(t.id)?.state ?? 'locked';
-  const matches = search(words);
-  const found = catalog.tasks.filter(
-    (t) =>
-      (!trader || t.trader === trader) &&
-      (!only || state(t) === only) &&
-      (!needed || kappa.has(t.id)) &&
-      matches(t),
-  );
   const here = found
     .filter(
       (t) =>
@@ -181,9 +231,17 @@ function Found({ words, trader, state: only, kappa: needed }: Filter) {
     )
     .sort((a, b) => order.indexOf(state(a)) - order.indexOf(state(b)));
   const others = found.filter((t) => !here.includes(t));
+  useAsked(here, (i) => {
+    if (i >= 30) more(true);
+  });
   return (
     <section className="group">
-      <h3 role="status">このマップで {here.length} 件</h3>
+      <div className="found">
+        <h3 role="status">このマップに{here.length}件</h3>
+        <button type="button" className="link" onClick={() => narrow(noFilter)}>
+          絞り込みを解除する
+        </button>
+      </div>
       <ul>
         {(all ? here : here.slice(0, 30)).map((t) => (
           <TaskRow key={t.id} task={t} state={state(t)} />
@@ -191,7 +249,7 @@ function Found({ words, trader, state: only, kappa: needed }: Filter) {
       </ul>
       {!all && here.length > 30 && (
         <button type="button" className="more" onClick={() => more(true)}>
-          残り {here.length - 30} 件を表示
+          残り{here.length - 30}件を表示する
         </button>
       )}
       {others.length > 0 && (
@@ -202,8 +260,8 @@ function Found({ words, trader, state: only, kappa: needed }: Filter) {
           onClick={() => widen(!wide)}
         >
           {wide
-            ? 'このマップだけにする'
-            : 'ほかのマップなどの ' + others.length + ' 件も見る'}
+            ? 'このマップのタスクだけを表示する'
+            : 'ほかのマップなどの' + others.length + '件も表示する'}
         </button>
       )}
       {wide && (
@@ -226,13 +284,8 @@ function Found({ words, trader, state: only, kappa: needed }: Filter) {
 export function TaskTab() {
   const app = useApp();
   const { map, catalog, book, verdicts, state, prefs, judged } = app;
-  const { setPrefs, choose, change } = app;
-  const [profile, edit] = useState(false),
-    [query, type] = useState(''),
-    [trader, byTrader] = useState(''),
-    [only, byState] = useState<State | ''>(''),
-    [kappaOnly, byKappa] = useState(false);
-  const words = useDeferredValue(query);
+  const { setPrefs, choose, change, filter, narrow, found } = app;
+  const [profile, edit] = useState(false);
   const lists = useMemo(() => {
     const mapId = map?.id ?? '';
     const pointed = (t: Task) =>
@@ -280,18 +333,18 @@ export function TaskTab() {
         <span className="hidden-text">このマップのタスクを検索</span>
         <input
           type="search"
-          placeholder="タスク名、目標、鍵、必要な物"
-          value={query}
-          onChange={(e) => type(e.target.value)}
+          placeholder="タスク名・目標・鍵・アイテム"
+          value={filter.words}
+          onChange={(e) => narrow({ words: e.target.value })}
         />
       </label>
       <div className="fields">
         <select
           aria-label="トレーダーで絞り込む"
-          value={trader}
-          onChange={(e) => byTrader(e.target.value)}
+          value={filter.trader}
+          onChange={(e) => narrow({ trader: e.target.value })}
         >
-          <option value="">全トレーダー</option>
+          <option value="">トレーダー</option>
           {catalog.traders
             .filter((t) => catalog.tasks.some((x) => x.trader === t.id))
             .map((t) => (
@@ -302,10 +355,10 @@ export function TaskTab() {
         </select>
         <select
           aria-label="状態で絞り込む"
-          value={only}
-          onChange={(e) => byState(e.target.value as State | '')}
+          value={filter.state}
+          onChange={(e) => narrow({ state: e.target.value as State | '' })}
         >
-          <option value="">全部の状態</option>
+          <option value="">状態</option>
           {states.map((s) => (
             <option key={s} value={s}>
               {stateText[s]}
@@ -315,19 +368,19 @@ export function TaskTab() {
         <label className="inline">
           <input
             type="checkbox"
-            checked={kappaOnly}
-            onChange={(e) => byKappa(e.target.checked)}
+            checked={filter.kappa}
+            onChange={(e) => narrow({ kappa: e.target.checked })}
           />
           Kappa
         </label>
       </div>
     </div>
   );
-  if (words.trim() || trader || only || kappaOnly)
+  if (found)
     return (
       <>
         {finder}
-        <Found words={words} trader={trader} state={only} kappa={kappaOnly} />
+        <Found found={found} />
       </>
     );
   return (
@@ -336,8 +389,7 @@ export function TaskTab() {
       {!prefs.known && (
         <section className="setup">
           <p>
-            レベルとトレーダーの LL
-            を入れると、受けられるタスクを見分けます。入れなくても全部のタスクを使えます。
+            プレイヤーレベルとトレーダーのLLを入力すると、受注可能なタスクを見分けられます。入力した内容はこのブラウザだけに保存され、ほかの人の画面には影響しません。入力しなくても、すべてのタスクを利用できます。
           </p>
           <div className="row">
             <button
@@ -345,20 +397,20 @@ export function TaskTab() {
               className="primary"
               onClick={() => edit(true)}
             >
-              レベルと LL を入力
+              レベルとLLを入力する
             </button>
             <button
               type="button"
               className="quiet"
               onClick={() => setPrefs({ known: true })}
             >
-              あとで
+              あとで入力する
             </button>
           </div>
         </section>
       )}
       {profile && (
-        <Dialog title="レベルと LL" close={() => edit(false)}>
+        <Dialog title="プレイヤー情報" close={() => edit(false)}>
           <Profile />
           <div className="dialog-foot">
             <button
@@ -366,17 +418,17 @@ export function TaskTab() {
               className="primary"
               onClick={() => edit(false)}
             >
-              閉じて反映
+              閉じる
             </button>
           </div>
         </Dialog>
       )}
-      <Group title="このレイドで進める" tasks={lists.chosen} limit={99} />
+      <Group title="レイドに追加したタスク" tasks={lists.chosen} limit={99} />
       {waiting.length > 0 && (
         <p className="note waiting">
           <span>
-            未受注のタスクが {waiting.length}{' '}
-            件あります。出発前にトレーダーから受けてください。
+            未受注のタスクが{waiting.length}
+            件あります。レイド前にトレーダーから受注してください。
           </span>
           <button
             type="button"
@@ -387,7 +439,7 @@ export function TaskTab() {
                     waiting.map((t) => [t.id, { status: 'active' as const }]),
                   ),
                 ),
-                waiting.length + ' 件を受注中にしました。',
+                waiting.length + '件を受注中にしました。',
                 revertProgress(
                   book,
                   waiting.map((t) => t.id),
@@ -395,49 +447,49 @@ export function TaskTab() {
               )
             }
           >
-            受注した
+            受注中にする
           </button>
         </p>
       )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
-          左の枠を押すと、このレイドに入れます。同じ文字が地図にも出ます。
+          左のボックスを選択すると、タスクをレイドに追加できます。ボックスに付いた文字は、地図のアイコンにも表示されます。
           {lists.active.length > 1 && (
             <button
               type="button"
               className="link"
               onClick={() => choose(lists.active, true)}
             >
-              受注中の {lists.active.length} 件をまとめて入れる
+              受注中の{lists.active.length}件をまとめて追加する
             </button>
           )}
         </p>
       )}
       <Group title="受注中" tasks={lists.active} />
-      <Group title="仲間が進めるタスク" tasks={lists.friends} />
+      <Group title="仲間が追加したタスク" tasks={lists.friends} />
       <Group
         title={stateText[judged ? 'ready' : 'open']}
         tasks={lists.ready}
         limit={judged ? 12 : 40}
       />
       <Group
-        title="どのマップでも進む"
+        title="マップの指定がないタスク"
         tasks={lists.anywhere}
-        hint="場所の指定がない受注中のタスクです。"
+        hint="受注中のタスクのうち、どのマップでも進められるものです。"
         closed
       />
       <Group
         title="未解放"
         tasks={lists.locked}
-        hint="入力したレベルや LL では、まだ受けられないタスクです。計画には入れられます。"
+        hint="入力したプレイヤー情報では、まだ受注条件を満たしていないタスクです。レイドには追加できます。"
         closed
       />
       <Group title="完了" tasks={lists.done} closed />
       {nothing && (
         <div className="empty">
-          <p>このマップで進められるタスクはありません。</p>
+          <p>このマップで進めるタスクはありません。</p>
           <button type="button" onClick={() => go('tasks')}>
-            すべてのタスクを探す
+            すべてのタスクを見る
           </button>
         </div>
       )}

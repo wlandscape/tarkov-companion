@@ -10,19 +10,19 @@ const adjustment = z.object({
   degrees: z.number(),
 });
 export const layerNames = {
-  task: '選んだタスク',
+  task: '追加したタスク',
   active: '受注中のタスク',
   rest: 'ほかのタスク',
   route: 'ルート',
-  me: '自分の位置',
-  exit: 'PMC の脱出地点',
-  scav: 'Scav の脱出地点',
+  me: '現在地',
+  exit: 'PMCの脱出地点',
+  scav: 'Scavの脱出地点',
   transit: '別マップへの移動',
-  lock: '鍵のかかった扉',
-  boss: 'ボスの出現候補',
-  hazard: '地雷と狙撃の範囲',
+  lock: '施錠された扉',
+  boss: 'ボスの出現地点',
+  hazard: '地雷・狙撃の範囲',
   pin: 'ピン',
-  friend: '仲間の位置とタスク',
+  friend: '仲間の位置・タスク',
   place: '地名',
 } as const;
 export type LayerName = keyof typeof layerNames;

@@ -18,11 +18,11 @@ export const roles = {
   weapon: '武器',
   mod: '武器パーツ',
   gear: '装備',
-  avoid: '着けない装備',
-  tool: '使う物',
-  find: 'レイドで見つける物',
-  hand: 'トレーダーに渡す物',
-  build: '組み立てる武器',
+  avoid: '着用できない装備',
+  tool: '使うアイテム',
+  find: 'レイド内で入手するアイテム',
+  hand: 'トレーダーに納品するアイテム',
+  build: '改造する武器',
 } as const;
 export type Role = keyof typeof roles;
 
@@ -79,6 +79,8 @@ export interface Task {
   standing: { trader: string; value: number }[];
   wiki?: string;
   wikiEn?: string;
+  /** Part of the English wiki page with pictures of the places to go to. */
+  pictures?: string;
 }
 export interface Trader {
   id: string;
@@ -112,14 +114,15 @@ export interface MapInfo extends GameMap {
   bosses: Boss[];
 }
 export interface Catalog {
-  version: 1;
+  /** Raised when names or links that `normalize` writes change. */
+  version: 2;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 1,
+  version: 2,
   updated: 0,
   maps: [],
   tasks: [],

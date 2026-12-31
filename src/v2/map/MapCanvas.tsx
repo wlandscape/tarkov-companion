@@ -14,7 +14,7 @@ import type { MapInfo } from '../types';
 import { glyph, type Glyph } from './glyphs';
 import type { Frame } from './drawings';
 import { frameOf, type Projection } from './projection';
-import { layLabels } from './labels';
+import { layLabels, layNames } from './labels';
 import { drawTerrain } from './terrain';
 
 export interface Mark extends Point {
@@ -82,7 +82,8 @@ interface Props {
   placing: boolean;
   brightness: number;
   contrast: number;
-  click: (p: Point) => void;
+  /** The floor is known when the press was on a mark. */
+  click: (p: Point & { floor?: string }) => void;
   /** Room to keep free beside the map for the open list of layers. */
   side: number;
   /** Goes back to the own position, if there is one on this map. */
@@ -129,7 +130,7 @@ function face(mark: Mark) {
   return el;
 }
 const label = (mark: Mark) =>
-  mark.title + (mark.level ? '(' + mark.level + ')' : '');
+  mark.title + (mark.level ? '（' + mark.level + '）' : '');
 const signature = ({ pick, move, ...rest }: Mark) =>
   JSON.stringify([rest, !!pick, !!move]);
 
@@ -159,6 +160,7 @@ export function MapCanvas({
     leaflet = useRef<L.Map | null>(null),
     drawn = useRef(new Map<string, { sign: string; marker: L.Marker }>()),
     latest = useRef(new Map<string, Mark>()),
+    pending = useRef<Point[] | null>(null),
     base = useRef(0),
     fitted = useRef(false);
   const [cursor, point] = useState(''),
@@ -225,6 +227,30 @@ export function MapCanvas({
     return true;
   };
   const fitFirst = useEffectEvent(() => fit(false));
+  const go = useEffectEvent((points: Point[]) => {
+    const m = leaflet.current!;
+    const spots = points.filter((p) => projection.covers(p));
+    // Another screen is still open: go there once the map appears.
+    pending.current = m.getSize().x ? null : points;
+    if (!spots.length || pending.current) return;
+    fitted.current = false;
+    const near = Math.min(2.5, base.current + 1.25),
+      animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
+        .matches;
+    const [first, ...more] = spots.map((p) => at(projection.forward(p)));
+    if (more.length)
+      m.fitBounds(L.latLngBounds([first!, ...more]), {
+        ...margins(),
+        maxZoom: Math.max(m.getZoom(), near),
+        animate,
+        duration: 0.2,
+      });
+    else
+      m.setView(first!, Math.max(m.getZoom(), near), {
+        animate,
+        duration: 0.2,
+      });
+  });
   const zoomBy = (step: number) => {
     fitted.current = false;
     leaflet.current?.setZoom(leaflet.current.getZoom() + step);
@@ -236,7 +262,7 @@ export function MapCanvas({
   const press = useEffectEvent((id: string) => {
     const mark = latest.current.get(id);
     if (!placing) mark?.pick?.();
-    else if (mark) click({ x: mark.x, y: mark.y });
+    else if (mark) click({ x: mark.x, y: mark.y, floor: mark.level });
   });
   const track = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
@@ -283,12 +309,15 @@ export function MapCanvas({
       // A map that was mounted while hidden is framed when it first appears.
       // Until it is moved by hand, it also follows the size of its space.
       if (!done || fitted.current) done = fitFirst();
+      if (pending.current) go(pending.current);
     });
     resize.observe(box.current!);
     const markers = drawn.current;
     return () => {
       resize.disconnect();
       markers.clear();
+      // Leaflet would finish a running zoom on the map that is gone.
+      Object.assign(m, { _animatingZoom: false });
       m.remove();
       leaflet.current = null;
     };
@@ -456,6 +485,41 @@ export function MapCanvas({
     }
   }, [marks, projection, map]);
 
+  // Names go to the free side of their mark, or wait until the pointer is on it.
+  useEffect(() => {
+    const m = leaflet.current!;
+    const arrange = () => {
+      const all = marks.flatMap((mark) => {
+        const { x, y } = m.latLngToContainerPoint(at(projection.forward(mark)));
+        const el = drawn.current
+          .get(mark.id)
+          ?.marker.getElement()
+          ?.querySelector<HTMLElement>('.mark-name');
+        return [
+          {
+            el,
+            x,
+            y,
+            half: ((mark.look === 'rest' ? 6 : 13) * size) / 100,
+            width: el?.offsetWidth ?? 0,
+            rank: mark.selected
+              ? 9
+              : (order[mark.look as keyof typeof order] ?? 0) / 100,
+          },
+        ];
+      });
+      const named = all.filter((a) => a.el).sort((a, b) => b.rank - a.rank);
+      layNames(named, all).forEach((side, i) => {
+        named[i]!.el!.dataset.side = side ?? 'none';
+      });
+    };
+    arrange();
+    m.on('zoomend', arrange);
+    return () => {
+      m.off('zoomend', arrange);
+    };
+  }, [marks, projection, map, size]);
+
   useEffect(() => {
     for (const { marker } of drawn.current.values()) {
       const el = marker.getElement();
@@ -467,28 +531,6 @@ export function MapCanvas({
     if (fitted.current) fitFirst();
   }, [side]);
 
-  const go = useEffectEvent((points: Point[]) => {
-    const m = leaflet.current!;
-    const spots = points.filter((p) => projection.covers(p));
-    if (!spots.length || !m.getSize().x) return;
-    fitted.current = false;
-    const near = Math.min(2.5, base.current + 1.25),
-      animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
-        .matches;
-    const [first, ...more] = spots.map((p) => at(projection.forward(p)));
-    if (more.length)
-      m.fitBounds(L.latLngBounds([first!, ...more]), {
-        ...margins(),
-        maxZoom: Math.max(m.getZoom(), near),
-        animate,
-        duration: 0.2,
-      });
-    else
-      m.setView(first!, Math.max(m.getZoom(), near), {
-        animate,
-        duration: 0.2,
-      });
-  });
   useEffect(() => {
     if (focus) go(focus.points);
   }, [focus, projection, map]);
@@ -499,7 +541,7 @@ export function MapCanvas({
         ref={box}
         className={'canvas' + (aiming ? ' aiming' : '')}
         role="application"
-        aria-label={map.name + ' の地図'}
+        aria-label={map.name + 'の地図'}
         style={
           {
             '--size': size / 100,
@@ -536,8 +578,8 @@ export function MapCanvas({
         {locate && (
           <button
             type="button"
-            aria-label="自分の位置へ戻る"
-            title="自分の位置へ戻る"
+            aria-label="現在地へ戻る"
+            title="現在地へ戻る"
             onClick={locate}
           >
             <Crosshair />
@@ -562,7 +604,7 @@ export function MapCanvas({
                 target="_blank"
                 rel="noreferrer"
               >
-                地図 Shebuka ほか
+                地図：Shebukaほか
               </a>
               <a
                 href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja"
@@ -574,7 +616,7 @@ export function MapCanvas({
             </>
           )}
           <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">
-            座標 Tarkov.dev
+            座標：Tarkov.dev
           </a>
         </span>
       </div>

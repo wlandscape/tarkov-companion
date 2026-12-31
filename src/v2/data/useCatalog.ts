@@ -9,7 +9,7 @@ import { normalize, resources } from './normalize';
 // Kept apart from the cache of the current site, which has another shape.
 const cacheKey = (mode: Mode) => 'app2/1/' + mode;
 const saved = z.looseObject({
-  version: z.literal(1),
+  version: z.literal([1, 2]),
   updated: z.number(),
   maps: z.array(z.looseObject({ id: z.string() })).min(1),
   tasks: z.array(z.looseObject({ id: z.string() })).min(1),
@@ -45,7 +45,8 @@ export interface CatalogState {
   refresh: () => Promise<boolean>;
 }
 
-/** Downloads once when the device has no data. Later updates are manual. */
+/** Downloads when the device has no data, or data from an older version of
+ *  this site, which stays in use until then. Other updates are manual. */
 export function useCatalog(mode: Mode): CatalogState {
   const [catalog, set] = useState<Catalog>(emptyCatalog),
     [phase, move] = useState<CatalogState['phase']>('open'),
@@ -65,12 +66,14 @@ export function useCatalog(mode: Mode): CatalogState {
       try {
         await cache(cacheKey(mode), next);
       } catch {
-        fail('この端末に保存できないため、次に開くときも取得します。');
+        fail(
+          'ゲームデータをブラウザに保存できませんでした。次回も取得し直します。',
+        );
       }
       return true;
     } catch {
       fail(
-        'ゲームデータを取得できませんでした。通信を確認して、もう一度お試しください。',
+        'ゲームデータを取得できませんでした。通信状況を確認してから、もう一度お試しください。',
       );
       return false;
     } finally {
@@ -86,8 +89,10 @@ export function useCatalog(mode: Mode): CatalogState {
       .then((found) => {
         if (!active) return;
         if (saved.safeParse(found).success) {
-          set(withFloors(found as Catalog));
-          move('idle');
+          const old = found as Catalog;
+          set(withFloors(old));
+          if (old.version < emptyCatalog.version) void refresh();
+          else move('idle');
         } else void refresh();
       });
     return () => {

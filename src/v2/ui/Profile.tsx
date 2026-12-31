@@ -17,14 +17,14 @@ export function Profile() {
   const main = catalog.traders.filter(
     (t) =>
       wikiTraders.includes(t.name) &&
-      !['Fence', 'Lightkeeper'].includes(t.name),
+      !['Fence', 'Lightkeeper', 'Ref'].includes(t.name),
   );
   const fence = catalog.traders.find((t) => t.name === 'Fence');
   return (
     <div className="stack profile">
       <div className="fields">
         <label>
-          レベル
+          プレイヤーレベル
           <input
             key={player.level}
             type="number"
@@ -60,7 +60,7 @@ export function Profile() {
               <TraderTag id={t.id} />
             </span>
             <Segmented
-              label={t.name + ' の LL'}
+              label={t.name + 'のLL'}
               value={String(player.ll[t.id] ?? 1)}
               options={(['1', '2', '3', '4'] as const).map(
                 (n) => [n as string, 'LL' + n] as const,
@@ -72,7 +72,7 @@ export function Profile() {
       </div>
       {fence && (
         <label className="inline">
-          Fence の評判(Scav カルマ)
+          Fenceの信頼度（Scavカルマ）
           <input
             key={own.rep[fence.id] ?? 0}
             type="number"
@@ -94,13 +94,13 @@ export function Profile() {
           checked={judging(prefs)}
           onChange={(e) => setPrefs({ judge: e.target.checked, known: true })}
         />
-        着手できるかを、この内容で判定する
+        受注可能なタスクと未解放のタスクを分けて表示する
       </label>
       <p className="note">
-        判定しないときは、受注中と完了のほかを「未着手」として同じように並べます。
+        オフにすると、受注中と完了以外のタスクはすべて「未受注」と表示されます。
       </p>
       <p className="note">
-        この端末だけに保存し、仲間には見せません。受注中や完了にしたタスクから分かる分は自動で引き上げます。
+        LLはトレーダーのロイヤリティレベルです。受注中または完了にしたタスクから分かるレベルとLLは、自動で反映されます。入力した内容はこのブラウザだけに保存され、仲間には共有されません。
       </p>
     </div>
   );

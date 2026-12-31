@@ -25,7 +25,7 @@
 
 - [Tarkov GPS](https://tarkovgps.com/) の階層選択、仲間との共有、ピン配置と、[Tarkov Task Map](https://tarkovtaskmap.github.io/) の左右パネル、脱出地点、タスク絞り込み、バックアップを確認。デザインやコードの転用は行っていない。[Claude Artifact](https://claude.ai/artifact/NfySpkecrmiuFYM93H8A9Q) は取得できず、内容未確認。
 - [Tarkov.dev](https://tarkov.dev/api/) は EFT 関連ツールへの API 利用を無料で案内している。旧 GraphQL は終了の応答。現行の [JSON API 一覧](https://json.tarkov.dev/endpoints) に従い regular と pve の tasks / maps を取得。調査時の通常 PvP は 506 件、PvE は 523 件のタスク。日本語の訳は tasks_ja、items_ja、traders_ja、maps_ja の辞書を使用できる。データの複製配布許可は別途確認が必要。調査用応答は .local-tools/research 内にあり、Git 追跡対象外。
-- [コミュニティ地図](https://github.com/the-hideout/tarkov-dev-svg-maps) は 2026-12-31 に条件を確認し、新しい版だけで採用した。現在の版には実地図の画像を同梱していない。[確認した内容](#新しい版で配る地図画像) を参照。
+- [コミュニティ地図](https://github.com/the-hideout/tarkov-dev-svg-maps) は 2026-12-31 に条件を確認し、新バージョンだけで採用した。現行バージョンには実地図の画像を同梱していない。[確認した内容](#新バージョンで配布する地図画像) を参照。
 
 ## 実装に取り込んだ範囲
 
@@ -50,7 +50,7 @@
 
 上の判断は利用者提供の 10 枚が対象で、次の画像とは別のもの。
 
-## 新しい版で配る地図画像
+## 新バージョンで配布する地図画像
 
 [tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps) の SVG 10 枚を、内容を変えずに `src/v2/map/drawings` に置いた。条件は 2026-12-31 に同リポジトリの LICENSE と README で確認した。
 
@@ -63,4 +63,24 @@
 
 座標の対応値は tarkov-dev の `src/data/maps.json` (MIT、Copyright (c) 2019 Oskar Risberg) を参照した。作者の許諾であり、Battlestate Games の承認を示すものではない。
 
-階の高さも同じ `maps.json` の値を `src/v2/map/levels.ts` に写した。MIT の表示は `src/v2/map/tarkov-dev-LICENSE.txt` に置き、配信する `v2/THIRD_PARTY_LICENSES.md` にも加える。値は 2026-12-31 に、Tarkov.dev の部屋番号付きの扉 (Shoreline の保養所、Customs の寮) と照合した。Shoreline は丘が上の階と判定されるため保養所だけに限り、Interchange の階の名前は地図画像に合わせた。
+階の高さも同じ `maps.json` の値を `src/v2/map/levels.ts` で使用している。MIT の表示は `src/v2/map/tarkov-dev-LICENSE.txt` に保存し、配信する `v2/THIRD_PARTY_LICENSES.md` にも加える。値は 2026-12-31 に、Tarkov.dev の部屋番号付きの扉 (Shoreline の保養所、Customs の寮) と照合した。Shoreline は丘が上の階と判定されるため保養所だけに限り、Interchange の階の名前は地図画像に合わせた。
+
+## タスクの場所の画像
+
+設置や偵察の場所を画像で確認できるようにするため、Wiki の画像をサイト内に表示できるかを 2026-12-31 に調べた。画像はサイト内に表示せず、画像がある箇所へのリンクだけを付ける。
+
+| 確認した点     | 結果                                                                                                                                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 画像の有無     | 通常 PvP の 506 件のうち、場所が関わるタスクは 232 件。[英語版 Wiki](https://escapefromtarkov.fandom.com/) には、このうち 224 件に計 1,345 枚の画像がある                                                                                                                    |
+| 対応付け       | 公開 API でタスクごとに取得できる。目標ごとの対応付けは、画像の説明文を読んで人が行う必要がある                                                                                                                                                                              |
+| 画像の利用条件 | 1,120 ファイルのうち 1,084 件は利用条件の表示がない。35 件はゲームの権利者の画像、またはフェアユースと表示されている。利用を許可する表示は 1 件だけ                                                                                                                          |
+| Wiki の規約    | [Fandom の説明](https://community.fandom.com/wiki/Help:Licensing) では、文章のライセンスは画像と動画には自動で適用されない                                                                                                                                                   |
+| 直接表示       | 画像の配信サーバーは、ほかのサイトからの表示を拒否する。参照元を隠すと表示できるが、制限の回避にあたるため行わない                                                                                                                                                           |
+| wikiwiki.jp    | 自動での取得を拒否しているため、画像の有無と規約は確認できていない                                                                                                                                                                                                           |
+| ゲームの規約   | [登録規約](https://forum.escapefromtarkov.com/terms/) に、許可のない画像の配布を禁じる記載がある。2017 年には [公開制限の解除](https://www.escapefromtarkov.com/news/id/55) が告知された。検索結果での確認であり、現在の利用許諾契約の該当箇所は未確認                       |
+| 引用           | [文化庁の著作権テキスト](https://www.bunka.go.jp/seisaku/chosakuken/textbook/pdf/94089201_01.pdf) は、引用の必然性、自分の文章が主であること、必要最小限の分量、出所の明示を挙げている。多数のタスクに画像を並べる使い方は、画像が主になり、この条件を満たさないおそれがある |
+
+サイト内に表示する場合は、次のどちらかの方法がある。どちらも公開前に、ゲームの現在の規約と、公開サイトの持ち主の了承を確認する。
+
+- 利用者や仲間が自分で撮影した画像を使う。
+- 画像の投稿者とゲームの権利者から許可を得る。

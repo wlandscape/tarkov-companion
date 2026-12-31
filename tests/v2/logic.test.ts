@@ -21,10 +21,11 @@ import {
   setProgress,
   taskIndex,
 } from '../../src/v2/logic/progress';
+import { wikiPage } from '../../src/v2/data/places';
 import { suggestStops } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
-import { layLabels } from '../../src/v2/map/labels';
+import { layLabels, layNames } from '../../src/v2/map/labels';
 import { turned } from '../../src/v2/map/projection';
 import {
   catalog,
@@ -81,7 +82,7 @@ it('explains why a task is locked and which ones are close', () => {
   expect(state(blank(), 'first').state).toBe('ready');
   const second = state(withDone('first'), 'second');
   expect(second).toMatchObject({ state: 'locked', soon: true });
-  expect(second.reasons[0]!.text).toBe('レベル 3 にする');
+  expect(second.reasons[0]!.text).toBe('プレイヤーレベル3に到達する');
   expect(
     state(withDone('first'), 'second', { ...newPlayer, level: 3 }).state,
   ).toBe('ready');
@@ -161,6 +162,7 @@ it('ranks maps and collects what to carry for the chosen tasks', () => {
     '金のネックレス ×3',
     'ボルト ×5',
   ]);
+  expect(rows[0]!.title).toBe('寮の鍵 A（2種のいずれか）');
   const half = setCount(task('first'), task('first').goals[0]!, 2)(book);
   expect(pack([task('first')], customs, half).map((r) => r.label)).toContain(
     '金のネックレス',
@@ -293,4 +295,29 @@ it('moves or hides names that would cover a mark', () => {
     [{ x: 100, y: 100 }],
   );
   expect(shift).not.toBe(0);
+});
+it('puts names on the free side of a mark, the important ones first', () => {
+  const mark = (x: number, y = 0) => ({ x, y, half: 12, width: 80 });
+  const marks = [mark(0), mark(60), mark(30), mark(300)];
+  // Between two marks there is room on one side only, or on none.
+  expect(layNames([marks[1]!, marks[0]!, marks[2]!, marks[3]!], marks)).toEqual(
+    ['right', 'left', null, 'right'],
+  );
+});
+
+it('names the wiki page of a task the way the wiki does', () => {
+  const page = 'https://wikiwiki.jp/eft/';
+  expect(wikiPage('Skier', 'Hindsight 20/20')).toBe(
+    page + 'Skier/Hindsight%2020/20',
+  );
+  expect(wikiPage('Skier', 'What’s on the Flash Drive?')).toBe(
+    page + "Skier/What's%20on%20the%20Flash%20Drive%3F",
+  );
+  expect(wikiPage('Ref', 'Balancing - Part 1 [PVE ZONE]')).toBe(
+    page + 'Ref/Balancing%20-%20Part%201',
+  );
+  expect(wikiPage('BTR 運転手', 'Discombobulate')).toBe(
+    page + 'BTR%20Driver/Discombobulate',
+  );
+  expect(wikiPage('Someone else', 'Task')).toBeUndefined();
 });

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useMemo,
   useState,
@@ -27,8 +28,10 @@ import {
   taskIndex,
   type Patch,
 } from './logic/progress';
-import { assess } from './logic/unlock';
+import { assess, type State } from './logic/unlock';
 import type { MapInfo, Task } from './types';
+import { go, screenNow } from './ui/route';
+import { useSearch } from './ui/useSearch';
 
 export interface Notice {
   id: number;
@@ -40,6 +43,25 @@ export interface Tool {
   kind: 'pan' | 'pin' | 'me' | 'route' | 'spot' | 'align';
   /** Task that receives a spot added by hand. */
   task?: string;
+}
+/** What the raid's task list and the map are narrowed to. */
+export interface Filter {
+  words: string;
+  trader: string;
+  state: State | '';
+  kappa: boolean;
+}
+export const noFilter: Filter = {
+  words: '',
+  trader: '',
+  state: '',
+  kappa: false,
+};
+/** Places to bring into view, and whether to open the card of the first. */
+export interface Focus {
+  points: (Point & { floor?: string })[];
+  at: number;
+  card?: LayerName;
 }
 export interface Session {
   runtime: Runtime;
@@ -126,15 +148,16 @@ function useModel(session: Session) {
         ? '「' + task.name + '」を完了にしました。'
         : status === 'active'
           ? '「' + task.name + '」を受注中にしました。'
-          : '「' + task.name + '」を未着手に戻しました。';
-    if (earlier.length) text += '前提の ' + earlier.length + ' 件も完了です。';
+          : '「' + task.name + '」を未受注に戻しました。';
+    if (earlier.length)
+      text += '前提タスク' + earlier.length + '件も完了にしました。';
     if (status === 'done') {
       const next = assess(catalog, patch(book), prefs.player, judged).verdicts;
       const opened = [...next].filter(
         ([id, v]) =>
           v.state === 'ready' && verdicts.get(id)?.state === 'locked',
       ).length;
-      if (opened) text += '新しく ' + opened + ' 件に着手できます。';
+      if (opened) text += '新たに' + opened + '件が受注可能になりました。';
     }
     change(patch, text, revertProgress(before, [task.id, ...earlier]));
   }
@@ -162,27 +185,52 @@ function useModel(session: Session) {
     return new Map(here.map((t, i) => [t.id, letter(i)]));
   }, [chosen, map, book]);
 
+  const [filter, setFilter] = useState(noFilter);
+  const narrow = useCallback(
+    (part: Partial<Filter>) => setFilter((now) => ({ ...now, ...part })),
+    [],
+  );
+  const words = useDeferredValue(filter.words).trim();
+  const search = useSearch(catalog, traders);
+  const { trader, state: only, kappa: needed } = filter;
+  /** Tasks that fit the filter, or null while nothing is filtered. */
+  const found = useMemo(() => {
+    if (!words && !trader && !only && !needed) return null;
+    const matches = search(words);
+    return catalog.tasks.filter(
+      (t) =>
+        (!trader || t.trader === trader) &&
+        (!only || verdicts.get(t.id)?.state === only) &&
+        (!needed || kappa.has(t.id)) &&
+        matches(t),
+    );
+  }, [catalog, verdicts, kappa, search, words, trader, only, needed]);
+
   const [hot, warm] = useState(''),
-    [focus, aim] = useState<{ points: Point[]; at: number } | null>(null),
-    [picked, pick] = useState('');
+    [focus, aim] = useState<Focus | null>(null),
+    [picked, pick] = useState(''),
+    [asked, setAsked] = useState<{ task: string; at: number } | null>(null);
+  /** Opens a task in the list because its mark was pressed on the map. */
+  const ask = useCallback((task: string) => {
+    setAsked(task ? { task, at: Date.now() } : null);
+    if (task) pick(task);
+  }, []);
   const [pane, turn] = useState<'plan' | 'map'>('plan'),
     [tool, setTool] = useState<Tool>({ kind: 'pan' }),
     [routeId, openRoute] = useState('');
   /** Moves the map to some places without leaving the plan on a phone. */
-  const look = useCallback((points: Point[]) => {
+  const look = useCallback((points: Focus['points']) => {
     if (points.length) aim({ points, at: Date.now() });
   }, []);
-  /** Brings a place into view, together with its floor and its layer. */
+  /** Brings a place into view from any screen, with its layer and its card. */
   const show = useCallback(
-    (point: Point & { floor?: string }, layer?: LayerName) => {
+    (point: Focus['points'][number], layer?: LayerName) => {
       turn('map');
-      setPrefs((now) => ({
-        hidden: now.hidden.filter((l) => l !== layer),
-        floor: now.floor && point.floor ? point.floor : now.floor,
-      }));
-      look([point]);
+      setPrefs((now) => ({ hidden: now.hidden.filter((l) => l !== layer) }));
+      aim({ points: [point], at: Date.now(), card: layer });
+      if (screenNow() !== 'raid') go('raid');
     },
-    [setPrefs, look],
+    [setPrefs],
   );
   const openMap = useCallback(
     (id: string) => {
@@ -217,6 +265,11 @@ function useModel(session: Session) {
     choose,
     chosen,
     letters,
+    filter,
+    narrow,
+    found,
+    asked,
+    ask,
     hot,
     warm,
     focus,

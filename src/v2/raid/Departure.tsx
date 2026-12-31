@@ -4,7 +4,7 @@ import { useApp } from '../context';
 import { allGoalsDone, revertProgress, setProgress } from '../logic/progress';
 import { goalsOn, outside } from '../logic/plan';
 import { assess } from '../logic/unlock';
-import { Dialog, Letter, TraderTag } from '../ui/parts';
+import { Dialog, Letter, PictureLink, TraderTag, WikiLink } from '../ui/parts';
 import { clock, useNow } from '../ui/useNow';
 import { GoalLine } from './GoalLine';
 import { usePack } from './PackTab';
@@ -46,7 +46,7 @@ export function Departure() {
               }));
             }}
           >
-            <option value="">決めていない</option>
+            <option value="">未定</option>
             {choices.map((title) => (
               <option key={title}>{title}</option>
             ))}
@@ -60,7 +60,7 @@ export function Departure() {
           </select>
         </label>
         <label>
-          時間(分)
+          時間（分）
           <input
             key={map.id + minutes}
             type="number"
@@ -84,7 +84,7 @@ export function Departure() {
       </div>
       {(exit?.cost || exit?.power) && (
         <p className="note">
-          {exit.cost && '必要: ' + exit.cost + '。'}
+          {exit.cost && '必要：' + exit.cost + '。'}
           {exit.power && 'スイッチの操作が必要です。'}
         </p>
       )}
@@ -105,7 +105,7 @@ export function Departure() {
         レイド開始
         {letters.size > 0 && (
           <span>
-            {letters.size} 件{missing > 0 && '、未準備の物 ' + missing}
+            {letters.size}件{missing > 0 && '・未準備' + missing + '点'}
           </span>
         )}
       </button>
@@ -169,15 +169,15 @@ export function Running() {
         </div>
         {raidMap && raidMap !== map && (
           <button type="button" onClick={() => openMap(raidMap.id)}>
-            {raidMap.name} に戻る
+            {raidMap.name}に戻る
           </button>
         )}
         <dl className="facts">
           <div>
             <dt>脱出</dt>
             <dd>
-              {exit?.title ?? '決めていない'}
-              {exit?.cost && <small>必要: {exit.cost}</small>}
+              {exit?.title ?? '未定'}
+              {exit?.cost && <small>必要：{exit.cost}</small>}
               {exit?.power && <small>スイッチの操作が必要</small>}
             </dd>
           </div>
@@ -186,7 +186,7 @@ export function Running() {
       <div className="scroll">
         {!tasks.length && (
           <p className="note lead">
-            このマップで進めるタスクは選んでいません。
+            このマップで進めるタスクは追加されていません。
           </p>
         )}
         {tasks.map((t) => {
@@ -200,22 +200,24 @@ export function Running() {
                 <Letter task={t} />
                 <span className="grow">{t.name}</span>
                 <TraderTag id={t.trader} />
+                <WikiLink task={t} />
               </h3>
               <ul className="goals">
                 {goals.map((g) => (
                   <GoalLine key={g.id} task={t} goal={g} needs />
                 ))}
               </ul>
+              <PictureLink task={t} />
             </section>
           );
         })}
         {finds.length > 0 && (
           <section className="group">
-            <h3>見つける物</h3>
+            <h3>レイド内で入手するアイテム</h3>
             <ul>
               {finds.map((r) => (
                 <li className="item" key={r.key}>
-                  {r.label}
+                  {r.title}
                 </li>
               ))}
             </ul>
@@ -228,7 +230,7 @@ export function Running() {
           className="primary start"
           onClick={() => end(true)}
         >
-          レイドを終えて記録する
+          レイドを終了して記録する
         </button>
       </div>
       {ending && <Finish close={() => end(false)} />}
@@ -277,9 +279,9 @@ function Finish({ close }: { close: () => void }) {
       patch,
       'レイドを記録しました。' +
         (opened.length
-          ? '新しく着手できるタスク: ' +
+          ? '新たに受注可能になったタスク：' +
             names +
-            (opened.length > 3 ? ' ほか ' + (opened.length - 3) + ' 件' : '')
+            (opened.length > 3 ? 'ほか' + (opened.length - 3) + '件' : '')
           : ''),
       (b) => ({
         ...revertProgress(before, done)(b),
@@ -300,7 +302,7 @@ function Finish({ close }: { close: () => void }) {
     <Dialog title="レイドの記録" close={close}>
       {tasks.length ? (
         <>
-          <p className="note">できた目標に印を付けて記録します。</p>
+          <p className="note">達成した目標にチェックを入れてください。</p>
           {tasks.map((t) => {
             const goals = goalsOn(t, book.raidMap, book).concat(
               t.goals.filter(
@@ -327,7 +329,7 @@ function Finish({ close }: { close: () => void }) {
                 </ul>
                 {rest.length > 0 && (
                   <p className="note">
-                    帰還後: {rest.map((g) => g.text).join('、')}
+                    レイド後：{rest.map((g) => g.text).join('、')}
                   </p>
                 )}
                 <label className="inline">
@@ -338,24 +340,24 @@ function Finish({ close }: { close: () => void }) {
                       turn({ ...turned, [t.id]: e.target.checked })
                     }
                   />
-                  トレーダーに報告してタスクを完了にする
+                  トレーダーへの報告を済ませ、タスクを完了にする
                 </label>
               </section>
             );
           })}
         </>
       ) : (
-        <p>選んだタスクはありません。時間の計測を止めて準備に戻ります。</p>
+        <p>追加したタスクはありません。タイマーを止めて準備画面に戻ります。</p>
       )}
       {temporary > 0 && (
-        <p className="note">一時的なピン {temporary} 個も消えます。</p>
+        <p className="note">一時的なピン{temporary}個も削除されます。</p>
       )}
       <div className="dialog-foot">
         <button type="button" onClick={close}>
           レイドを続ける
         </button>
         <button type="button" className="primary" onClick={record}>
-          記録して終える
+          記録して終了する
         </button>
       </div>
     </Dialog>

@@ -10,28 +10,27 @@ import { useApp } from '../context';
 import { stillShared } from '../data/store';
 import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
-import { DataAge } from '../ui/DataAge';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 
 const kindNames: Record<Kind, string> = {
   all: 'すべて',
-  progress: 'タスクの進み具合',
+  progress: 'タスクの進捗',
   pins: 'ピン',
   routes: 'ルート',
 };
 const count = (b: Book) => {
   const p = Object.values(b.progress);
   return (
-    '完了 ' +
+    '完了' +
     p.filter((x) => x.status === 'done').length +
-    ' 件、受注中 ' +
+    '件、受注中' +
     p.filter((x) => x.status === 'active').length +
-    ' 件、ピン ' +
+    '件、ピン' +
     b.pins.length +
-    ' 個、ルート ' +
+    '個、ルート' +
     b.routes.length +
-    ' 本'
+    '本'
   );
 };
 
@@ -50,9 +49,9 @@ export function Settings({ part }: { part: string }) {
     <section className="page" ref={page}>
       <h1>設定</h1>
       <section id="set-profile">
-        <h2>自分の状態({mode === 'pve' ? 'PvE' : 'PvP'})</h2>
+        <h2>プレイヤー情報（{mode === 'pve' ? 'PvE' : 'PvP'}）</h2>
         <p className="note">
-          着手できるタスクの判定に使います。入力するまでは判定しません。
+          受注可能なタスクを見分けるために使います。入力した内容はこのブラウザだけに保存され、ほかの人の画面には影響しません。入力しなくても、すべてのタスクを利用できます。
         </p>
         <Profile />
       </section>
@@ -61,11 +60,11 @@ export function Settings({ part }: { part: string }) {
         <p>
           {catalog.updated
             ? new Date(catalog.updated).toLocaleString('ja-JP') +
-              ' に取得。タスク ' +
+              'に取得しました。タスク' +
               catalog.tasks.length +
-              ' 件、マップ ' +
+              '件、マップ' +
               catalog.maps.length +
-              ' 枚。'
+              '種類。'
             : 'まだ取得していません。'}
         </p>
         <button
@@ -82,22 +81,22 @@ export function Settings({ part }: { part: string }) {
         </button>
         {data.error && <p role="alert">{data.error}</p>}
         <p className="note">
-          アップデートやワイプの後に更新してください。約 2 MB です。
+          ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。
         </p>
       </section>
       <MapImages />
       <Records />
       <section>
-        <h2>現在の版</h2>
+        <h2>現行バージョン</h2>
         <p>
-          これは試作の新しい版です。現在の版の画面と記録は変えていません。
+          このページは試作中の新バージョンです。現行バージョンの画面と記録には影響しません。
           {account
-            ? 'ルームの記録は両方の版で共通です。'
-            : '試験中はログインがなく、記録はこの端末だけに保存します。仲間と共有するときは現在の版を使ってください。'}
+            ? 'ルームの記録は、両方のバージョンで共通です。'
+            : '試験中はログイン機能がなく、記録はこのブラウザだけに保存されます。仲間と共有する場合は現行バージョンを使ってください。'}
         </p>
         <div className="row">
           <a className="button" href="../">
-            現在の版を開く
+            現行バージョンを開く
           </a>
           {!app.remote && <CopyCurrent />}
         </div>
@@ -116,14 +115,16 @@ export function Settings({ part }: { part: string }) {
                 scope: 'local',
               });
               if (error)
-                app.notify('ログアウトできません。再読み込みしてください。');
+                app.notify(
+                  'ログアウトできませんでした。ページを再読み込みしてください。',
+                );
             }}
           >
             ログアウト
           </button>
           {account.admin && (
             <details className="members">
-              <summary>利用者の承認(管理者)</summary>
+              <summary>利用者の承認（管理者）</summary>
               <Members connection={connection} />
             </details>
           )}
@@ -132,18 +133,15 @@ export function Settings({ part }: { part: string }) {
       <section>
         <h2>データの出典</h2>
         <p>
-          マップの座標とタスクは Tarkov.dev
-          の公開データを使っています。解放条件は wikiwiki.jp
-          の記載と照らし合わせています。
+          マップの座標とタスクは、Tarkov.devの公開データを使用しています。受注条件はwikiwiki.jpの記載と照合しています。
         </p>
-        <DataAge wide />
         <p>
-          地図画像は Shebuka ほかの tarkov-dev-svg-maps を CC BY-NC-SA 4.0
-          に従って使っています。営利目的では使えません。階を切り替えるために一部を隠し、色を調整して表示しています。
+          地図画像は、Shebukaほかが制作したtarkov-dev-svg-mapsをCC BY-NC-SA
+          4.0に従って使用しています。営利目的では使用できません。階を切り替えるために一部を非表示にし、色を調整しています。
         </p>
         <p className="note">
-          非公式の道具です。Battlestate Games
-          とは関係がなく、ゲーム内の画像、通信、メモリーは使いません。現在地は手動で置いた時だけ記録します。
+          非公式のツールであり、Battlestate
+          Gamesとは関係ありません。ゲームの画面、通信、メモリは読み取りません。現在地は、手動で指定したときだけ記録します。
         </p>
         <p className="sources">
           <a href="https://wikiwiki.jp/eft/" target="_blank" rel="noreferrer">
@@ -200,12 +198,12 @@ function CopyCurrent() {
   return (
     <>
       <button type="button" onClick={() => ask(true)}>
-        現在の版の記録を写し直す
+        現行バージョンの記録を取り込み直す
       </button>
       {asking && (
-        <Dialog title="記録を写し直しますか" close={() => ask(false)}>
+        <Dialog title="記録を取り込み直しますか？" close={() => ask(false)}>
           <p>
-            この版にある次の記録は、現在の版の内容に置き換わります。
+            新バージョンにある次の記録を、現行バージョンの内容に置き換えます。
             <br />
             {count(book)}
           </p>
@@ -219,13 +217,13 @@ function CopyCurrent() {
               onClick={() => {
                 if (store.copyCurrent())
                   notify(
-                    '現在の版の記録を写しました。',
+                    '現行バージョンの記録を取り込みました。',
                     replaceAll(store.get().book, book),
                   );
                 ask(false);
               }}
             >
-              写す
+              取り込む
             </button>
           </div>
         </Dialog>
@@ -260,8 +258,7 @@ function Records() {
       <p>{count(book)}</p>
       {!remote && (
         <p className="note">
-          進捗、ピン、ルート、持ち物、レベルと
-          LL、読み込んだ画像は、このブラウザーの中だけに残ります。同じブラウザーを使う人には見えます。閲覧データを消すと一緒に消えるので、残したい記録は書き出してください。
+          進捗、ピン、ルート、持ち物、プレイヤー情報、読み込んだ画像は、このブラウザだけに保存されます。同じブラウザを使う人には表示されます。閲覧データを削除すると一緒に消えるため、残したい記録は書き出してください。
         </p>
       )}
       <div className="row">
@@ -272,7 +269,7 @@ function Records() {
         ))}
       </div>
       <label>
-        書き出したファイルから復元
+        書き出したファイルから復元する
         <input
           type="file"
           accept="application/json,.json"
@@ -292,7 +289,7 @@ function Records() {
               });
             } catch {
               fail(
-                '読み込めません。このアプリで、同じゲームモードから書き出したファイルを選んでください。',
+                'ファイルを読み込めません。このサイトの同じゲームモードで書き出したファイルを選択してください。',
               );
             }
           }}
@@ -300,11 +297,11 @@ function Records() {
       </label>
       {error && <p role="alert">{error}</p>}
       {next && (
-        <Dialog title="記録を復元しますか" close={() => offer(null)}>
+        <Dialog title="記録を復元しますか？" close={() => offer(null)}>
           <p>「{kindNames[next.kind]}」をファイルの内容に置き換えます。</p>
           <dl className="facts">
             <div>
-              <dt>いま</dt>
+              <dt>現在</dt>
               <dd>{count(next.seen)}</dd>
             </div>
             <div>
@@ -343,17 +340,20 @@ function Records() {
           </div>
         </Dialog>
       )}
+      <p className="note">
+        ワイプ後に最初から記録し直すときは、現在の記録をすべて削除してください。
+      </p>
       <div>
         <button type="button" className="danger" onClick={() => clear(book)}>
-          ワイプ後に記録を空にする
+          記録をすべて削除する
         </button>
       </div>
       {clearing && (
-        <Dialog title="記録を空にしますか" close={() => clear(null)}>
+        <Dialog title="記録をすべて削除しますか？" close={() => clear(null)}>
           <p>
-            {remote ? '「' + remote.room.name + '」' : 'この端末'}の
+            {remote ? '「' + remote.room.name + '」' : 'このブラウザ'}の
             {mode === 'pve' ? 'PvE' : 'PvP'}
-            の記録がすべて消えます。先に書き出しておくと、あとで復元できます。
+            の記録をすべて削除します。先に書き出しておくと、あとから復元できます。
             <br />
             {count(clearing)}
           </p>
@@ -367,13 +367,13 @@ function Records() {
               onClick={() => {
                 change(
                   replaceAll(clearing, blank()),
-                  '記録を空にしました。',
+                  '記録をすべて削除しました。',
                   replaceAll(blank(), clearing),
                 );
                 clear(null);
               }}
             >
-              空にする
+              削除する
             </button>
           </div>
         </Dialog>
@@ -395,12 +395,11 @@ function MapImages() {
     <section id="set-maps">
       <h2>地図画像</h2>
       <p>
-        ほとんどのマップは最初から地図画像が入っています。The Lab、The
-        Labyrinth、Icebreaker
-        は使える画像がないので、点で描いた地図になります。利用を認められた画像を持っている場合は、この端末だけに保存して背景にできます。外部へは送りません。
+        ほとんどのマップには地図画像を用意しています。The Lab、The
+        Labyrinth、Icebreakerには使用できる画像がないため、点で表示します。使用許諾のある画像をお持ちの場合は、読み込んで背景に設定できます。画像はこのブラウザだけに保存され、外部には送信されません。
       </p>
       <label>
-        対応済みの地図画像をまとめて読み込む
+        対応している地図画像をまとめて読み込む
         <input
           type="file"
           multiple
@@ -417,25 +416,25 @@ function MapImages() {
         <p role="status">
           {message.replace(
             '対象外の画像は左側の「この階の画像を設定」で個別に調整できます。',
-            '対象外の画像は下の「ほかの画像を使う」で設定できます。',
+            '対応していない画像は、下の「ほかの画像を使う」から設定できます。',
           )}
         </p>
       )}
       {names.length > 0 && (
         <>
           <p className="note">
-            読み込み済み: {names.join('、')}。現在の版と共用です。
+            読み込み済み：{names.join('、')}。現行バージョンと共用です。
           </p>
           <button type="button" disabled={busy} onClick={() => clear(true)}>
-            読み込んだ画像を消す
+            読み込んだ画像を削除する
           </button>
         </>
       )}
       {clearing && (
-        <Dialog title="地図画像を消しますか" close={() => clear(false)}>
+        <Dialog title="地図画像を削除しますか？" close={() => clear(false)}>
           <p>
             {names.length}{' '}
-            枚の画像がこの端末から消えます。現在の版でも使えなくなります。元のファイルは残ります。
+            枚の画像をこのブラウザから削除します。現行バージョンでも使えなくなります。元のファイルは残ります。
           </p>
           <div className="dialog-foot">
             <button type="button" onClick={() => clear(false)}>
@@ -449,7 +448,7 @@ function MapImages() {
                 clear(false);
               }}
             >
-              消す
+              削除する
             </button>
           </div>
         </Dialog>
@@ -479,10 +478,10 @@ function MapImages() {
                 mapId: target.id,
                 floor,
               }));
-              notify(target.name + ' の ' + floor + ' に画像を設定しました。');
+              notify(target.name + 'の' + floor + 'に画像を設定しました。');
             } catch {
               fail(
-                '画像を変換できません。25 MB までの PNG、JPEG、WebP を選んでください。',
+                '画像を変換できません。25MB以下のPNG、JPEG、WebPを選択してください。',
               );
             }
           }}
@@ -519,10 +518,10 @@ function MapImages() {
           <div className="fields">
             {(
               [
-                ['x', '画像中心の X', 0],
-                ['z', '画像中心の Z', 0],
-                ['scale', '1 px の長さ(m)', 1],
-                ['angle', '時計回りの角度', 0],
+                ['x', '画像中心のX座標', 0],
+                ['z', '画像中心のZ座標', 0],
+                ['scale', '1pxあたりの長さ（m）', 1],
+                ['angle', '時計回りの角度（°）', 0],
               ] as const
             ).map(([name, text, value]) => (
               <label key={name}>
@@ -556,15 +555,13 @@ function MapImages() {
                   setPrefs((now) => ({
                     customMaps: now.customMaps.filter((x) => x !== target.id),
                   }));
-                  notify(
-                    target.name + ' の ' + floor + ' の画像を外しました。',
-                  );
+                  notify(target.name + 'の' + floor + 'の画像を解除しました。');
                 } catch {
-                  fail('画像を外せませんでした。');
+                  fail('画像を解除できませんでした。');
                 }
               }}
             >
-              この階の画像を外す
+              この階の画像を解除する
             </button>
           </div>
         </form>

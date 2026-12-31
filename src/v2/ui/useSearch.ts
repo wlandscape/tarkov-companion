@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import { useApp } from '../context';
-import type { Task } from '../types';
+import type { Catalog, Task, Trader } from '../types';
 
 const fold = (s: string) =>
   s
@@ -10,8 +9,7 @@ const fold = (s: string) =>
     .replace(/[\s\-・]+/g, '');
 
 /** Looks for words in the name, trader, goals and needed things of a task. */
-export function useSearch() {
-  const { catalog, traders } = useApp();
+export function useSearch(catalog: Catalog, traders: Map<string, Trader>) {
   return useMemo(() => {
     const texts = new Map(
       catalog.tasks.map((t) => [

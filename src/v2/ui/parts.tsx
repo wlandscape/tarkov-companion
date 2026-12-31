@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -131,6 +131,42 @@ export function TaskMarks({ task }: { task: Task }) {
   );
 }
 
+/** Opens the task's wiki page: the Japanese wiki, or the English one if the
+ *  Japanese wiki has no page of its own for the task. */
+export function WikiLink({ task }: { task: Task }) {
+  const url = task.wiki ?? task.wikiEn;
+  if (!url) return null;
+  const site = task.wiki ? 'wikiwiki.jp' : '英語版Wiki';
+  return (
+    <a
+      className="wiki"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title={site + 'で「' + task.name + '」を開く'}
+      aria-label={task.name + 'を' + site + 'で開く'}
+    >
+      {task.wiki ? 'Wiki' : '英語版Wiki'}
+      <ExternalLink />
+    </a>
+  );
+}
+
+/** Opens the wiki's pictures of the places. They are linked, not shown here:
+ *  most carry no licence, and the wiki blocks use on other sites. */
+export const PictureLink = ({ task }: { task: Task }) =>
+  task.pictures && (
+    <a
+      className="pictures"
+      href={task.pictures}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <ImageIcon />
+      場所の画像を見る（英語版Wiki）
+    </a>
+  );
+
 export const StateTag = ({ state }: { state: State }) => (
   <span className={'state state-' + state}>{stateText[state]}</span>
 );
@@ -168,7 +204,7 @@ export function Kinds({ goals }: { goals: Goal[] }) {
         </span>
       ))}
       {needs.size > 0 && (
-        <span className="needs">{[...needs].join('と')}が必要</span>
+        <span className="needs">{[...needs].join('・')}が必要</span>
       )}
     </span>
   );
@@ -184,7 +220,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
       <input
         type="checkbox"
         className="tick"
-        aria-label={'達成: ' + goal.text}
+        aria-label={'達成：' + goal.text}
         checked={value === 1}
         onChange={(e) => set(e.target.checked ? 1 : 0)}
       />
@@ -199,7 +235,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
           min={0}
           max={goal.count}
           defaultValue={value}
-          aria-label={'進んだ数: ' + goal.text}
+          aria-label={'達成数：' + goal.text}
           onBlur={(e) => {
             const n = Number(e.target.value);
             if (n !== value) set(n);
@@ -212,7 +248,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
     <span className="counter" role="group" aria-label={goal.text}>
       <button
         type="button"
-        aria-label="1 減らす"
+        aria-label="1つ減らす"
         disabled={!value}
         onClick={() => set(value - 1)}
       >
@@ -223,7 +259,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
       </output>
       <button
         type="button"
-        aria-label="1 増やす"
+        aria-label="1つ増やす"
         disabled={value >= goal.count}
         onClick={() => set(value + 1)}
       >
@@ -287,7 +323,7 @@ function Toast({
     >
       <span>{text}</span>
       {undo && (
-        <button type="button" aria-label={'元に戻す: ' + text} onClick={undo}>
+        <button type="button" aria-label={'元に戻す：' + text} onClick={undo}>
           元に戻す
         </button>
       )}

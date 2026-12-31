@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context';
 import { goalDone } from '../logic/progress';
-import { packLabel } from '../logic/plan';
+import { packTitle } from '../logic/plan';
 import { Counter } from '../ui/parts';
 import { kinds, roles, type Goal, type Task } from '../types';
 
@@ -11,15 +11,18 @@ export function GoalLine({
   goal,
   needs = false,
   locate = true,
+  everywhere = false,
 }: {
   task: Task;
   goal: Goal;
   needs?: boolean;
   /** Offers to show the place on the map. */
   locate?: boolean;
+  /** Includes places on other maps. */
+  everywhere?: boolean;
 }) {
-  const { book, map, show, warm } = useApp();
-  const spots = goal.spots.filter((s) => s.mapId === map?.id);
+  const { book, catalog, map, show, warm, pick, openMap } = useApp();
+  const spots = goal.spots.filter((s) => everywhere || s.mapId === map?.id);
   // Each press moves on to the next place of the same goal.
   const [turn, next] = useState(0);
   const spot = spots[turn % spots.length];
@@ -40,9 +43,9 @@ export function GoalLine({
               <b>{roles[n.role]}</b>
               {n.names.length > 6 ? (
                 <details>
-                  <summary>{packLabel(n, n.count)}</summary>
+                  <summary>{packTitle(n, n.count)}</summary>
                   {n.names.join('、')}
-                  {n.more > 0 && ' ほか ' + n.more + ' 種'}
+                  {n.more > 0 && 'ほか' + n.more + '種'}
                 </details>
               ) : (
                 n.names.join(n.role === 'avoid' ? '、' : ' または ') +
@@ -55,15 +58,23 @@ export function GoalLine({
             type="button"
             className="link"
             onClick={() => {
+              if (spot.mapId !== map?.id) openMap(spot.mapId);
               warm(task.id);
+              pick(task.id);
               show(spot, 'task');
               next(turn + 1);
             }}
           >
-            {spot.candidate ? '候補地点を地図で見る' : '地図で見る'}
+            {everywhere &&
+              catalog.maps.find((m) => m.id === spot.mapId)?.name + 'の'}
+            {spot.candidate
+              ? '候補地点を地図で見る'
+              : everywhere
+                ? '地点を見る'
+                : '地図で見る'}
             {spots.length > 1 &&
               ' ' + ((turn % spots.length) + 1) + '/' + spots.length}
-            {spot.floor && spot.floor !== '1F' && '(' + spot.floor + ')'}
+            {spot.floor && spot.floor !== '1F' && '（' + spot.floor + '）'}
           </button>
         )}
       </div>

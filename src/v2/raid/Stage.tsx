@@ -9,7 +9,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { neutral } from '../../features/map/preferences';
 import { project } from '../../features/map/world';
 import type { Point } from '../../types/domain';
@@ -20,7 +20,7 @@ import { looks } from '../map/glyphs';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { stop } from '../logic/route';
-import { Dialog, Icon } from '../ui/parts';
+import { Dialog, Icon, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
 import { putRoute } from './RouteTab';
 import { useStage, type Info } from './useStage';
@@ -41,20 +41,44 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   );
   const [card, open] = useState(''),
     [layers, toggle] = useState(wide && prefs.layers),
-    [spot, supplement] = useState<Point | null>(null);
+    [spot, supplement] = useState<(Point & { floor: string }) | null>(null),
+    [shown, note] = useState(0);
+  const { focus, ask } = app;
   const press = useCallback(
-    (id: string) => open((now) => (now === id ? '' : id)),
-    [],
+    (id: string, task = '') => {
+      const on = id !== card;
+      open(on ? id : '');
+      ask(on ? task : '');
+    },
+    [card, ask],
   );
   const stage = useStage(card, press);
   const { map, floor, info, sheet } = stage;
+  // A place can be on a floor that is not shown, so the floor follows it.
+  const visible = !focus?.points.every((p) => !stage.onFloor(p.floor));
+  const follow = useEffectEvent(() => {
+    if (!visible) setPrefs({ floor: focus?.points[0]?.floor ?? '' });
+  });
+  useEffect(() => {
+    if (focus) follow();
+  }, [focus]);
+  if (focus?.card && visible && focus.at !== shown) {
+    note(focus.at);
+    const { x, y } = focus.points[0]!,
+      kind = { scav: 'exit', route: 'none', me: 'none' }[focus.card as string];
+    const mark = stage.marks.find(
+      (m) =>
+        m.x === x && m.y === y && m.id.startsWith((kind ?? focus.card) + '/'),
+    );
+    if (mark) open(mark.id);
+  }
   if (!map) return null;
   const aligning = tool.kind === 'align' && sheet;
   const showLayers = (on: boolean) => {
     toggle(on);
     if (wide) setPrefs({ layers: on });
   };
-  const lost = app.focus?.points.every((p) => !stage.projection.covers(p));
+  const lost = focus?.points.every((p) => !stage.projection.covers(p));
   const mine = state.fix?.mapId === map.id ? state.fix : null;
 
   function addStop(point: Parameters<typeof stop>[0], name: string) {
@@ -78,8 +102,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       app.openRoute(route.id);
     return route.points.length + 1;
   }
-  function click(p: Point) {
-    const place = { ...p, mapId: map!.id, floor: floor || '1F' };
+  function click(p: Point & { floor?: string }) {
+    const place = { ...p, mapId: map!.id, floor: floor || p.floor || '1F' };
     if (tool.kind === 'pan') open('');
     if (tool.kind === 'pin') {
       setTool({ kind: 'pan' });
@@ -103,7 +127,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         now = routes.find((r) => r.id === app.routeId) ?? routes[0];
       addStop(place, '経由地 ' + ((now?.points.length ?? 0) + 1));
     }
-    if (tool.kind === 'spot') supplement(p);
+    if (tool.kind === 'spot') supplement(place);
   }
 
   return (
@@ -122,8 +146,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         marks={stage.marks}
         lines={stage.lines}
         areas={stage.areas}
-        hot={app.hot}
-        focus={app.focus}
+        hot={app.hot || (info?.task?.id ?? '')}
+        focus={focus}
         size={prefs.size}
         aiming={tool.kind !== 'pan'}
         placing={['pin', 'me', 'spot'].includes(tool.kind)}
@@ -133,16 +157,16 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         side={layers ? 232 : 0}
         locate={mine ? () => app.show(mine, 'me') : undefined}
       />
-      {sheet && app.focus && !aligning && lost && (
+      {sheet && focus && !aligning && lost && (
         <div className="outside" role="status">
-          選んだ地点は、この画像の外にあります。
+          選択した地点は、この地図画像の範囲外です。
           <button
             type="button"
             onClick={() =>
               setPrefs((now) => ({ customMaps: [...now.customMaps, map.id] }))
             }
           >
-            画像を変えて見る
+            標準の地図で表示する
           </button>
         </div>
       )}
@@ -154,7 +178,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           onClick={() => setPrefs({ folded: !prefs.folded })}
         >
           {prefs.folded ? <PanelLeftOpen /> : <PanelLeftClose />}
-          {prefs.folded ? '計画を開く' : '計画をたたむ'}
+          {prefs.folded ? '計画を表示する' : '計画を隠す'}
         </button>
         <div className="toolset">
           <select
@@ -163,15 +187,15 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
             onChange={(e) => setPrefs({ floor: e.target.value })}
           >
             {!(sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1) && (
-              <option value="">全部の階</option>
+              <option value="">すべての階</option>
             )}
             {stage.floors.map((f) => {
               const n = stage.perFloor.get(f);
               return (
                 <option key={f} value={f}>
                   {f}
-                  {n ? ' タスク ' + n : ''}
-                  {stage.unseen(f) ? ' 画像なし' : ''}
+                  {n ? '（タスク' + n + '件）' : ''}
+                  {stage.unseen(f) ? '（画像なし）' : ''}
                 </option>
               );
             })}
@@ -211,7 +235,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
               editPin={editPin}
               addStop={() => {
                 const n = addStop(info.spot, info.spot.title);
-                app.notify('ルートの ' + n + ' 番目に入れました。');
+                app.notify('ルートの' + n + '番目に追加しました。');
               }}
             />
           )}
@@ -237,7 +261,6 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       {spot && tool.task && (
         <SpotForm
           point={spot}
-          floor={floor || '1F'}
           task={tool.task}
           close={() => {
             supplement(null);
@@ -263,7 +286,7 @@ function Card({
   const { spot, task, exit, pin } = info;
   const chosen = task && progressOf(book, task.id).chosen;
   return (
-    <section className="card" aria-label="選んだ地点">
+    <section className="card" aria-label="選択した地点">
       <div className="card-head">
         <h3>{spot.title}</h3>
         <button
@@ -281,16 +304,17 @@ function Card({
       {(spot.floor || spot.altitude !== undefined) && (
         <p className="note">
           {[
-            spot.floor && '階: ' + spot.floor,
+            spot.floor && '階：' + spot.floor,
             spot.altitude !== undefined &&
-              '高さ: ' + spot.altitude.toFixed(1) + ' m',
+              '高さ：' + spot.altitude.toFixed(1) + ' m',
           ]
             .filter(Boolean)
-            .join('、')}
+            .join('　')}
         </p>
       )}
+      {task && <PictureLink task={task} />}
       <div className="row">
-        {exit && exit.faction !== 'scav' && (
+        {exit && (
           <button
             type="button"
             className="primary"
@@ -304,7 +328,7 @@ function Card({
               close();
             }}
           >
-            ここから脱出する
+            この脱出地点を使う
           </button>
         )}
         {task && !chosen && (
@@ -313,22 +337,23 @@ function Card({
             className="primary"
             onClick={() => choose([task], true)}
           >
-            このレイドに入れる
+            レイドに追加する
           </button>
         )}
         {pin && (
           <button type="button" onClick={() => editPin(pin)}>
-            ピンを編集
+            ピンを編集する
           </button>
         )}
         <button type="button" onClick={addStop}>
-          ルートに足す
+          ルートに追加する
         </button>
         {task && (
           <button type="button" onClick={() => go('tasks/' + task.id)}>
-            タスクの詳細
+            タスクの詳細を見る
           </button>
         )}
+        {task && <WikiLink task={task} />}
       </div>
     </section>
   );
@@ -343,18 +368,20 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
   const text = {
     pan: '',
     align: '',
-    pin: 'ピンを置く場所を押します。',
-    me: '自分がいる場所を押します。',
-    route: '通る場所を順に押します。',
+    pin: 'ピンを置く場所を選択してください。',
+    me: '現在地を選択してください。',
+    route: '経由する場所を順番に選択してください。',
     spot:
-      '「' + (index.get(tool.task ?? '')?.name ?? '') + '」の地点を押します。',
+      '「' +
+      (index.get(tool.task ?? '')?.name ?? '') +
+      '」の地点を選択してください。',
   }[tool.kind];
   return (
     <div className="hint">
       <div className="row">
         <span className="grow">{text}</span>
         <button type="button" onClick={() => setTool({ kind: 'pan' })}>
-          {tool.kind === 'route' ? '終える' : 'やめる'}
+          {tool.kind === 'route' ? '終了する' : 'やめる'}
         </button>
       </div>
       {tool.kind === 'me' && (
@@ -365,7 +392,7 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
               aria-expanded={typing}
               onClick={() => type(!typing)}
             >
-              座標で入力
+              座標を入力する
             </button>
             {fix && (
               <button
@@ -373,7 +400,7 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
                 disabled={sending}
                 onClick={() => void store.position(null, false)}
               >
-                位置を消す
+                現在地を削除する
               </button>
             )}
           </div>
@@ -392,13 +419,12 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
                   )
                 }
               />
-              置いた位置を仲間に 90 秒間見せる
+              現在地を仲間と90秒間共有する
             </label>
           )}
           {state.unconfirmed && (
             <p role="alert">
-              共有の停止を確認できません。最大 90
-              秒間、仲間に位置が見える可能性があります。
+              共有の停止を確認できません。最大90秒間、仲間に位置が表示される可能性があります。
             </p>
           )}
           {typing && (
@@ -444,14 +470,14 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
                 <input name="height" type="number" step="any" />
               </label>
               <label>
-                方角(0〜360)
+                方角（0〜360）
                 <input name="heading" type="number" min={0} max={360} />
               </label>
               <button className="primary" disabled={sending}>
                 置く
               </button>
               {wrong && (
-                <p role="alert">地図の範囲にある座標を入れてください。</p>
+                <p role="alert">地図の範囲内の座標を入力してください。</p>
               )}
             </form>
           )}
@@ -505,7 +531,7 @@ function Display({
   return (
     <section className="popover layers" aria-label="地図の表示">
       <div className="card-head">
-        <h3>地図に出す物</h3>
+        <h3>地図の表示項目</h3>
         <button
           type="button"
           className="quiet square"
@@ -540,7 +566,7 @@ function Display({
         ))}
         <li>
           <label className="layer apart">
-            <span className="grow">印の名前を常に表示</span>
+            <span className="grow">アイコン名を常に表示</span>
             <input
               type="checkbox"
               role="switch"
@@ -551,9 +577,9 @@ function Display({
         </li>
       </ul>
       <details>
-        <summary>印の大きさと背景</summary>
+        <summary>アイコンと地図画像の調整</summary>
         <label>
-          印の大きさ {prefs.size}%
+          アイコンの大きさ {prefs.size}%
           <input
             type="range"
             min={70}
@@ -578,7 +604,7 @@ function Display({
                 }));
               }}
             />
-            端末の地図画像を使う
+            読み込んだ地図画像を使う
           </label>
         )}
         {picture ? (
@@ -597,13 +623,13 @@ function Display({
             ))}
             {sheet && (
               <button type="button" onClick={() => setTool({ kind: 'align' })}>
-                画像の位置を合わせる
+                画像の位置を調整する
               </button>
             )}
           </>
         ) : (
           <p className="note">
-            このマップは使える画像がないので、公開されているコンテナ、扉、出現地点の座標を点で描いています。
+            このマップには使用できる地図画像がないため、公開データにあるコンテナ、扉、出現地点を点で表示しています。
           </p>
         )}
         <button
@@ -611,7 +637,7 @@ function Display({
           className="link"
           onClick={() => go('settings/maps')}
         >
-          自分の地図画像を設定する
+          地図画像を設定する
         </button>
       </details>
     </section>
@@ -631,9 +657,9 @@ function Align({ floor }: { floor: string }) {
     }));
   return (
     <section className="popover" aria-label="画像の位置合わせ">
-      <h3>画像の位置合わせ({floor})</h3>
+      <h3>画像の位置合わせ（{floor}）</h3>
       <p className="note">
-        脱出地点の印を、画像の同じ場所までドラッグします。細かい差はつまみで直します。保存済みの座標は変わりません。
+        脱出地点のアイコンを、画像上の同じ場所までドラッグしてください。細かいずれはスライダーで調整できます。保存済みの座標は変わりません。
       </p>
       {(
         [
@@ -658,14 +684,14 @@ function Align({ floor }: { floor: string }) {
       ))}
       <div className="row">
         <button type="button" onClick={() => set(neutral)}>
-          最初に戻す
+          初期値に戻す
         </button>
         <button
           type="button"
           className="primary"
           onClick={() => setTool({ kind: 'pan' })}
         >
-          終える
+          調整を終了する
         </button>
       </div>
     </section>
@@ -675,18 +701,16 @@ function Align({ floor }: { floor: string }) {
 /** Spots the data does not know are added by hand, always with a source. */
 function SpotForm({
   point,
-  floor,
   task,
   close,
 }: {
-  point: Point;
-  floor: string;
+  point: Point & { floor: string };
   task: string;
   close: () => void;
 }) {
   const { change, map, index } = useApp();
   return (
-    <Dialog title="タスクの地点を補う" close={close}>
+    <Dialog title="タスクの地点を追加" close={close}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -705,7 +729,6 @@ function SpotForm({
                         {
                           ...point,
                           mapId: map!.id,
-                          floor,
                           taskId: task,
                           source: String(f.get('source')).trim(),
                           certainty:
@@ -714,7 +737,7 @@ function SpotForm({
                         },
                       ],
                     },
-              '「' + index.get(task)?.name + '」の地点を足しました。',
+              '「' + index.get(task)?.name + '」の地点を追加しました。',
               (b) => ({ ...b, manual: b.manual.filter((m) => m.at !== at) }),
             )
           )
@@ -729,11 +752,11 @@ function SpotForm({
             required
             maxLength={100}
             pattern=".*\S.*"
-            placeholder="例: 自分の記録、wikiwiki"
+            placeholder="例：自分で確認、wikiwiki"
           />
         </label>
         <fieldset>
-          <legend>確かさ</legend>
+          <legend>確認状況</legend>
           <label className="inline">
             <input
               type="radio"
@@ -741,15 +764,15 @@ function SpotForm({
               value="確認済"
               defaultChecked
             />
-            確認した
+            確認済み
           </label>
           <label className="inline">
             <input type="radio" name="certainty" value="候補" />
-            候補
+            候補（未確認）
           </label>
         </fieldset>
         <div className="dialog-foot">
-          <button className="primary">足す</button>
+          <button className="primary">追加する</button>
         </div>
       </form>
     </Dialog>

@@ -16,9 +16,9 @@ const sections: { title: string; roles: Role[]; hint?: string }[] = [
   {
     title: '武器と装備',
     roles: ['weapon', 'mod', 'gear', 'avoid'],
-    hint: '装備の組み合わせはタスクの説明でも確かめてください。',
+    hint: '装備の組み合わせは、タスクの説明もあわせて確認してください。',
   },
-  { title: '設置・使用する物', roles: ['tool'] },
+  { title: '設置・使用するアイテム', roles: ['tool'] },
 ];
 
 export function usePack() {
@@ -51,11 +51,11 @@ export function PackTab() {
         <summary>
           {need.names[0]}
           <span className="any">
-            ほか {need.names.length + need.more - 1} 種のどれか
+            ほか{need.names.length + need.more - 1}種のいずれか
           </span>
         </summary>
         {need.names.slice(1).join('、')}
-        {need.more > 0 && ' ほか ' + need.more + ' 種'}
+        {need.more > 0 && 'ほか' + need.more + '種'}
       </details>
     ) : (
       need.names.join(role === 'avoid' || role === 'gear' ? '、' : ' または ')
@@ -67,12 +67,12 @@ export function PackTab() {
     <div className="pack">
       {!chosen.length && (
         <p className="note lead">
-          タスクを選ぶと、必要な鍵や設置する物をここにまとめます。
+          タスクをレイドに追加すると、必要な鍵や設置用アイテムがここに表示されます。
         </p>
       )}
       {chosen.length > 0 && !rows.length && (
         <p className="note lead">
-          選んだタスクに、持って行く物の指定はありません。
+          追加したタスクに、持ち込みが必要なアイテムはありません。
         </p>
       )}
       {sections.map((s) => {
@@ -89,7 +89,7 @@ export function PackTab() {
                     <input
                       type="checkbox"
                       className="tick"
-                      aria-label={r.label + ' を用意した'}
+                      aria-label={r.title + 'を準備済みにする'}
                       checked={packed.has(r.label)}
                       onChange={(e) =>
                         change(setPacked(r.label, e.target.checked))
@@ -116,14 +116,14 @@ export function PackTab() {
         );
       })}
       <section className="group">
-        <h3>自分で足した物</h3>
+        <h3>自分で追加したアイテム</h3>
         <ul>
           {own.map((c) => (
             <li className="item" key={c.name}>
               <input
                 type="checkbox"
                 className="tick"
-                aria-label={c.name + ' を用意した'}
+                aria-label={c.name + 'を準備済みにする'}
                 checked={c.done}
                 onChange={(e) => {
                   const done = e.target.checked;
@@ -139,7 +139,7 @@ export function PackTab() {
               <button
                 type="button"
                 className="quiet square"
-                aria-label={c.name + ' を消す'}
+                aria-label={c.name + 'を削除する'}
                 onClick={() => {
                   const before = book.checklist;
                   change(
@@ -147,7 +147,7 @@ export function PackTab() {
                       ...b,
                       checklist: b.checklist.filter((v) => v.name !== c.name),
                     }),
-                    '「' + c.name + '」を消しました。',
+                    '「' + c.name + '」を削除しました。',
                     (b) => ({ ...b, checklist: before }),
                   );
                 }}
@@ -183,18 +183,18 @@ export function PackTab() {
           }}
         >
           <input
-            aria-label="足す物の名前"
-            placeholder="例: 鎮痛剤 2 個"
+            aria-label="追加するアイテムの名前"
+            placeholder="例：鎮痛剤 2個"
             maxLength={100}
             value={text}
             onChange={(e) => type(e.target.value)}
           />
-          <button disabled={!text.trim()}>足す</button>
+          <button disabled={!text.trim()}>追加する</button>
         </form>
       </section>
       {found.length > 0 && (
         <section className="group">
-          <h3>レイドで見つける物</h3>
+          <h3>レイド内で入手するアイテム</h3>
           <ul>
             {found.map((r) => (
               <li className="item" key={r.key}>
@@ -214,7 +214,7 @@ export function PackTab() {
       )}
       {after.length > 0 && (
         <section className="group">
-          <h3>帰還後にトレーダーへ渡す物</h3>
+          <h3>レイド後にトレーダーへ納品するアイテム</h3>
           <ul>
             {after.map((r) => (
               <li className="item" key={r.key}>

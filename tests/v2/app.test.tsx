@@ -17,6 +17,7 @@ import { blank, bookSchema } from '../../src/types/raid';
 import { App } from '../../src/v2/App';
 import { localKey } from '../../src/v2/data/store';
 import { setProgress } from '../../src/v2/logic/progress';
+import type { Catalog } from '../../src/v2/types';
 import { prapor, raw } from './fixture';
 
 const stored = vi.hoisted(() => new Map<string, unknown>());
@@ -101,7 +102,7 @@ async function open() {
     );
   });
 }
-const ready = () => screen.findByLabelText('first name をこのレイドに入れる');
+const ready = () => screen.findByLabelText('first nameをレイドに追加する');
 
 it('plans, runs and records a raid without touching the current records', async () => {
   const old = JSON.stringify(blank());
@@ -110,7 +111,7 @@ it('plans, runs and records a raid without touching the current records', async 
   fireEvent.click(await ready());
   // Choosing is a plan; the trader still has to hand out the task.
   expect(saved().progress.first?.status).toBe('open');
-  press('受注した');
+  press('受注中にする');
   expect(screen.queryByText(/未受注のタスク/)).toBeNull();
   expect(saved().progress.first).toMatchObject({
     status: 'active',
@@ -119,26 +120,28 @@ it('plans, runs and records a raid without touching the current records', async 
   // The same letter stands in the list and on the map.
   expect(document.querySelector('.mark-task')?.textContent).toBe('A');
   fireEvent.click(screen.getByRole('tab', { name: /^持ち物/ }));
-  fireEvent.click(screen.getByLabelText('金のネックレス ×3 を用意した'));
+  fireEvent.click(screen.getByLabelText('金のネックレス ×3を準備済みにする'));
   expect(saved().checklist).toEqual([
     { name: '金のネックレス ×3', done: true },
   ]);
   press(/^レイド開始/);
   expect(saved().start).toBeTypeOf('number');
   for (let i = 0; i < 3; i++)
-    fireEvent.click(screen.getAllByRole('button', { name: '1 増やす' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '1つ増やす' })[0]!);
   expect(saved().progress.first?.counts).toEqual({ hide: 3 });
-  press('レイドを終えて記録する');
+  press('レイドを終了して記録する');
   const dialog = document.querySelector('dialog')!;
   fireEvent.click(
-    within(dialog).getByLabelText('トレーダーに報告してタスクを完了にする'),
+    within(dialog).getByLabelText(
+      'トレーダーへの報告を済ませ、タスクを完了にする',
+    ),
   );
   fireEvent.click(
-    within(dialog).getByRole('button', { name: '記録して終える' }),
+    within(dialog).getByRole('button', { name: '記録して終了する' }),
   );
   expect(saved()).toMatchObject({ start: null, checklist: [] });
   expect(saved().progress.first?.status).toBe('done');
-  press(/^元に戻す: レイド/);
+  press(/^元に戻す：レイド/);
   expect(saved().progress.first?.status).toBe('active');
   expect(localStorage[bookKey('regular')]).toBe(old);
 });
@@ -147,18 +150,18 @@ it('shows the bundled drawing with its author and license', async () => {
   await waitFor(() => expect(document.querySelector('.drawing')).toBeTruthy());
   expect(
     screen
-      .getByRole('link', { name: '地図 Shebuka ほか' })
+      .getByRole('link', { name: '地図：Shebukaほか' })
       .getAttribute('href'),
   ).toBe('https://github.com/the-hideout/tarkov-dev-svg-maps');
   expect(screen.getByRole('link', { name: 'CC BY-NC-SA 4.0' })).toBeTruthy();
   const floor = screen.getByLabelText('階') as HTMLSelectElement;
   expect([...floor.options].map((o) => o.text)).toEqual([
-    '全部の階',
+    'すべての階',
     'B1',
     '1F',
     '2F',
     '3F',
-    '4F 画像なし',
+    '4F（画像なし）',
     'B2',
     '5F',
     '屋上',
@@ -207,7 +210,7 @@ it('shows Kappa as a separate view with its own checks', async () => {
   await ready();
   await visit('#/tasks/kappa');
   expect(
-    screen.getByRole('heading', { name: 'Kappa コンテナまで' }),
+    screen.getByRole('heading', { name: 'Kappaコンテナの入手条件' }),
   ).toBeTruthy();
   fireEvent.click(screen.getByLabelText(/おもちゃ/));
   expect(Object.values(saved().progress).some((p) => p.counts.toy === 1)).toBe(
@@ -225,6 +228,30 @@ it('offers another try when the game data cannot be loaded', async () => {
     fireEvent.click(retry);
   });
   expect(await ready()).toBeTruthy();
+});
+it('renews data saved by an older version and keeps it when offline', async () => {
+  await open();
+  await ready();
+  cleanup();
+  const key = [...stored.keys()][0]!;
+  const data = stored.get(key) as Catalog;
+  const old = {
+    ...data,
+    version: 1,
+    tasks: data.tasks.map((t) => ({ ...t, wiki: undefined })),
+  };
+  stored.set(key, old);
+  online = false;
+  await open();
+  await ready();
+  expect(stored.get(key)).toBe(old);
+  cleanup();
+  online = true;
+  await open();
+  await ready();
+  await waitFor(() =>
+    expect((stored.get(key) as Catalog).tasks[0]!.wiki).toBeTruthy(),
+  );
 });
 it('opens without login in production and asks only for public data', async () => {
   vi.stubEnv('PROD', true);
@@ -252,34 +279,36 @@ it('finds any task of the map beside the map, also a finished one', async () => 
   );
   await open();
   const field = await screen.findByLabelText('このマップのタスクを検索');
-  expect(screen.queryByLabelText('first name をこのレイドに入れる')).toBeNull();
+  expect(screen.queryByLabelText('first nameをレイドに追加する')).toBeNull();
   fireEvent.change(field, { target: { value: 'FIRST' } });
   const row = (await ready()).closest('li')!;
   expect(row.textContent).toContain('完了');
   expect(row.textContent).toContain('Prapor');
   fireEvent.change(field, { target: { value: 'no such task' } });
-  await screen.findByText('このマップで 0 件');
+  await screen.findByText('このマップに0件');
 });
 it('lets nobody guess a level, so a new visitor sees every task', async () => {
   await open();
   const groups = () =>
     [...document.querySelectorAll('.group h3')].map((h) => h.textContent);
   await ready();
-  expect(groups()).toEqual(['未着手3']);
+  expect(groups()).toEqual(['未受注3']);
   expect(screen.queryByText('未解放')).toBeNull();
   await visit('#/settings');
   fireEvent.click(
-    within(screen.getByRole('group', { name: 'Prapor の LL' })).getByRole(
+    within(screen.getByRole('group', { name: 'PraporのLL' })).getByRole(
       'button',
       { name: 'LL2' },
     ),
   );
   await visit('#/raid');
-  expect(groups()).toEqual(['着手できる1', '未解放2']);
+  expect(groups()).toEqual(['受注可能1', '未解放2']);
   await visit('#/settings');
-  fireEvent.click(screen.getByLabelText('着手できるかを、この内容で判定する'));
+  fireEvent.click(
+    screen.getByLabelText('受注可能なタスクと未解放のタスクを分けて表示する'),
+  );
   await visit('#/raid');
-  expect(groups()).toEqual(['未着手3']);
+  expect(groups()).toEqual(['未受注3']);
 });
 it('narrows the tasks of the map by trader, state and Kappa', async () => {
   await open();
@@ -287,10 +316,10 @@ it('narrows the tasks of the map by trader, state and Kappa', async () => {
   const pick = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   pick('状態で絞り込む', 'done');
-  await screen.findByText('このマップで 0 件');
+  await screen.findByText('このマップに0件');
   pick('状態で絞り込む', '');
   pick('トレーダーで絞り込む', prapor);
-  await screen.findByText('このマップで 2 件');
+  await screen.findByText('このマップに2件');
   press(/^ほかのマップなどの/);
   expect(
     screen
@@ -322,9 +351,9 @@ it('switches each kind of mark, their names and the exits in the list', async ()
   press('表示');
   fireEvent.click(screen.getByLabelText('ほかのタスク'));
   expect(marks('rest')).toBe(0);
-  fireEvent.click(screen.getByLabelText('印の名前を常に表示'));
+  fireEvent.click(screen.getByLabelText('アイコン名を常に表示'));
   expect(document.querySelector('.mark-name')!.textContent).toBe('Crossroads');
-  fireEvent.click(screen.getByLabelText('PMC の脱出地点'));
+  fireEvent.click(screen.getByLabelText('PMCの脱出地点'));
   expect(marks('exit')).toBe(0);
   // Asking for an exit in the list brings its layer back.
   fireEvent.click(screen.getByRole('tab', { name: 'ルートと地点' }));
@@ -333,25 +362,79 @@ it('switches each kind of mark, their names and the exits in the list', async ()
   fireEvent.click(screen.getByRole('button', { name: /^Old Road/ }));
   expect(marks('exit')).toBe(2);
 });
-it('fetches the game data again from the settings', async () => {
+it('fetches the game data again from the header and the settings', async () => {
   await open();
   await ready();
   await visit('#/settings');
-  const before = requests.length;
-  press(/^ゲームデータを更新\(前回/);
-  await screen.findByText('ゲームデータを更新しました。');
-  expect(requests.length).toBeGreaterThan(before);
+  for (const name of ['ゲームデータを更新する', '最新のデータに更新する']) {
+    const before = requests.length;
+    press(name);
+    await waitFor(() => expect(requests.length).toBeGreaterThan(before));
+    await screen.findByText('ゲームデータを更新しました。');
+    press('通知を閉じる');
+  }
+});
+it('opens a task in the list when its mark on the map is pressed', async () => {
+  await open();
+  await ready();
+  const mark = () =>
+    document.querySelector<HTMLElement>('.mark-box[aria-label$="first name"]');
+  await waitFor(() => expect(mark()).toBeTruthy());
+  fireEvent.click(mark()!);
+  const row = [...document.querySelectorAll('.task-name')].find((e) =>
+    e.textContent.startsWith('first name'),
+  );
+  expect(row?.getAttribute('aria-expanded')).toBe('true');
+  // The state can be changed right there.
+  const states = within(
+    screen.getByRole('group', { name: 'first nameの状態' }),
+  );
+  fireEvent.click(states.getByRole('button', { name: '受注中' }));
+  expect(saved().progress.first?.status).toBe('active');
+  fireEvent.click(
+    within(screen.getByRole('region', { name: '選択した地点' })).getByRole(
+      'button',
+      { name: '閉じる' },
+    ),
+  );
+  expect(screen.queryByRole('region', { name: '選択した地点' })).toBeNull();
+});
+it('narrows the map together with the list and keeps the filter', async () => {
+  await open();
+  await ready();
+  const dots = () => document.querySelectorAll('.mark-rest').length;
+  await waitFor(() => expect(dots()).toBeGreaterThan(0));
+  const before = dots();
+  fireEvent.change(screen.getByLabelText('このマップのタスクを検索'), {
+    target: { value: 'ネックレス' },
+  });
+  await screen.findByText('このマップに1件');
+  expect(dots()).toBeLessThan(before);
+  fireEvent.click(screen.getByRole('tab', { name: '持ち物' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'タスク' }));
+  expect(screen.getByText('このマップに1件')).toBeTruthy();
+  press('絞り込みを解除する');
+  expect(dots()).toBe(before);
+});
+it('goes from the page of a task to its place on the map', async () => {
+  await open();
+  await ready();
+  await visit('#/tasks/first');
+  press(/^Customsの地点を見る/);
+  await waitFor(() => expect(window.location.hash).toBe('#/raid'));
+  const card = await screen.findByRole('region', { name: '選択した地点' });
+  expect(within(card).getByRole('heading').textContent).toBe('first name');
 });
 it('folds the plan away, remembers it, and always shows the raid time', async () => {
   await open();
   await ready();
   const time = () => document.querySelector('.timer')!.textContent;
   expect(time()).toMatch(/^レイドの時間\d+:00$/);
-  press('計画をたたむ');
+  press('計画を隠す');
   cleanup();
   await open();
-  await screen.findByRole('button', { name: '計画を開く' });
-  press('計画を開く');
+  await screen.findByRole('button', { name: '計画を表示する' });
+  press('計画を表示する');
   press(/^レイド開始/);
   expect(time()).toMatch(/^レイドの残り時間\d+:\d\d$/);
 });
@@ -359,7 +442,7 @@ it('keeps the settings that were saved before folding existed', async () => {
   const key = localKey('prefs', 'regular');
   await open();
   await ready();
-  press('計画をたたむ');
+  press('計画を隠す');
   cleanup();
   // Only the fields of the first published version.
   const { folded, layers, labels, size, ...old } = JSON.parse(
@@ -370,9 +453,9 @@ it('keeps the settings that were saved before folding existed', async () => {
   localStorage[key] = JSON.stringify(old);
   await open();
   await visit('#/settings');
-  expect((screen.getByLabelText('レベル') as HTMLInputElement).value).toBe(
-    '42',
-  );
+  expect(
+    (screen.getByLabelText('プレイヤーレベル') as HTMLInputElement).value,
+  ).toBe('42');
   expect(JSON.parse(localStorage[key]!).player.level).toBe(42);
 });
 const pin = {
@@ -400,9 +483,12 @@ it.each([true, false])(
     await visit('#/settings');
     const text = backup({ ...blank(), pins: [pin] }, 'regular', 'pins');
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('書き出したファイルから復元'), {
-        target: { files: [{ size: text.length, text: async () => text }] },
-      });
+      fireEvent.change(
+        screen.getByLabelText('書き出したファイルから復元する'),
+        {
+          target: { files: [{ size: text.length, text: async () => text }] },
+        },
+      );
     });
     const dialog = document.querySelector('dialog')!;
     // Another tab finishes a task while the question is open.
@@ -417,7 +503,7 @@ it.each([true, false])(
     expect(saved().pins.map((p) => p.name)).toEqual(['復元したピン']);
     expect(saved().progress.first?.status).toBe('done');
     // Undo gives back the pins only.
-    press(/^元に戻す: 記録を復元/);
+    press(/^元に戻す：記録を復元/);
     expect(saved().pins).toEqual([]);
     expect(saved().progress.first?.status).toBe('done');
   },
@@ -427,17 +513,17 @@ it('does not clear what another tab saved while the question was open', async ()
   await open();
   await ready();
   await visit('#/settings');
-  press('ワイプ後に記録を空にする');
+  press('記録をすべて削除する');
   localStorage[key] = JSON.stringify(
     setProgress({ first: { status: 'done' } })(saved()),
   );
-  press('空にする');
+  press('削除する');
   expect(saved().progress.first?.status).toBe('done');
-  expect(screen.getByRole('alert').textContent).toContain('置き換えていません');
-  press('ワイプ後に記録を空にする');
-  press('空にする');
+  expect(screen.getByRole('alert').textContent).toContain('処理を中止しました');
+  press('記録をすべて削除する');
+  press('削除する');
   expect(saved()).toEqual(blank());
-  press(/^元に戻す: 記録を空に/);
+  press(/^元に戻す：記録をすべて削除/);
   expect(saved().progress.first?.status).toBe('done');
 });
 it('never shows or changes the records of an account on the same device', async () => {
@@ -455,18 +541,40 @@ it('never shows or changes the records of an account on the same device', async 
   expect(saved()).toEqual(blank());
   await visit('#/settings');
   expect(
-    screen.queryByRole('button', { name: '現在の版の記録を写し直す' }),
+    screen.queryByRole('button', {
+      name: '現行バージョンの記録を取り込み直す',
+    }),
   ).toBeNull();
-  press('ワイプ後に記録を空にする');
-  press('空にする');
+  press('記録をすべて削除する');
+  press('削除する');
   for (const [key, value] of Object.entries(theirs))
     expect(localStorage[key]).toBe(value);
+});
+it('links every task to its wiki page wherever tasks are listed', async () => {
+  const page = 'https://wikiwiki.jp/eft/Prapor/first%20name';
+  const links = () =>
+    screen
+      .getAllByRole('link', { name: 'first nameをwikiwiki.jpで開く' })
+      .map((a) => (a as HTMLAnchorElement).href);
+  await open();
+  await ready();
+  expect(links()).toEqual([page]);
+  // Pictures of the place are only linked, for tasks that have any.
+  expect(document.querySelector('.pictures')).toBeNull();
+  fireEvent.click(document.querySelector('.task-name')!);
+  expect(
+    screen.getByRole<HTMLAnchorElement>('link', { name: /^場所の画像を見る/ })
+      .href,
+  ).toBe('https://escapefromtarkov.fandom.com/wiki/first#Guide');
+  await visit('#/tasks');
+  expect(links()).toEqual(expect.arrayContaining([page]));
+  expect(new Set(links())).toEqual(new Set([page]));
 });
 it('offers to copy records only where the current site has some', async () => {
   await open();
   await ready();
   await visit('#/settings');
-  const name = '現在の版の記録を写し直す';
+  const name = '現行バージョンの記録を取り込み直す';
   expect(screen.queryByRole('button', { name })).toBeNull();
   cleanup();
   localStorage[bookKey('regular')] = JSON.stringify(

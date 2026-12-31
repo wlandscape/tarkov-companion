@@ -12,7 +12,7 @@ import type {
   Spot,
   Task,
 } from '../types';
-import { mobs, places, turns, variants, wikiTraders } from './places';
+import { mobs, places, turns, variants, wikiPage } from './places';
 
 const str = z.string();
 const strings = z.array(str).nullish();
@@ -187,6 +187,17 @@ const kindOf: Record<string, Kind> = {
   extract: 'leave',
   buildWeapon: 'build',
 };
+// Goals tied to a place. On 2026-12-31 the English wiki had pictures under
+// "Guide" for every task with such a goal on a known map, except one.
+const placed = [
+  'plantItem',
+  'plantQuestItem',
+  'mark',
+  'visit',
+  'findQuestItem',
+  'useItem',
+];
+const noPictures = 'Sensory Analysis - Part 1';
 const inRaid = (kind: Kind) => !['give', 'build', 'other'].includes(kind);
 
 // Exits with a floor confirmed against the floor panels of the calibrated maps.
@@ -348,7 +359,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
               ? p
               : a,
           );
-          return at(nearest, name + ' の出現候補').map((p) => ({
+          return at(nearest, name + 'の出現地点').map((p) => ({
             ...p,
             candidate: true,
           }));
@@ -423,9 +434,10 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       );
     if (o.type === 'shoot' && (o.timeFromHour || o.timeUntilHour))
       notes.push(hour(o.timeFromHour ?? 0) + '〜' + hour(o.timeUntilHour ?? 0));
-    if (o.foundInRaid) notes.push('レイド内で入手');
-    if (o.dogTagLevel) notes.push('Lv ' + o.dogTagLevel + ' 以上');
-    if (o.minDurability) notes.push('耐久 ' + o.minDurability + ' 以上');
+    if (o.foundInRaid) notes.push('レイド内入手品のみ');
+    if (o.dogTagLevel)
+      notes.push('ドッグタグのレベル' + o.dogTagLevel + '以上');
+    if (o.minDurability) notes.push('耐久値' + o.minDurability + '以上');
     if (
       o.exitStatus?.includes('ExpBonusSurvived') &&
       !o.exitStatus.includes('ExpBonusRunner')
@@ -510,8 +522,11 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       if (names.length && goal)
         goal.needs.push({ role: 'key', names, more: 0, count: 1 });
     }
-    const page = owner === 'BTR 運転手' ? 'BTR Driver' : owner,
-      ordinary = !name.includes('[') && wikiTraders.includes(page);
+    const wikiEn = t.wikiLink?.startsWith(
+      'https://escapefromtarkov.fandom.com/wiki/',
+    )
+      ? t.wikiLink
+      : undefined;
     return {
       id: t.id,
       name,
@@ -554,22 +569,19 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         trader: s.trader,
         value: s.standing,
       })),
-      wiki: ordinary
-        ? 'https://wikiwiki.jp/eft/' +
-          encodeURIComponent(page) +
-          '/' +
-          encodeURIComponent(name)
-        : undefined,
-      wikiEn: t.wikiLink?.startsWith(
-        'https://escapefromtarkov.fandom.com/wiki/',
-      )
-        ? t.wikiLink
-        : undefined,
+      wiki: wikiPage(owner, name),
+      wikiEn,
+      pictures:
+        wikiEn &&
+        name !== noPictures &&
+        t.objectives.some((o) => placed.includes(o.type) && o.maps?.length)
+          ? wikiEn + '#Guide'
+          : undefined,
     };
   });
 
   return {
-    version: 1,
+    version: 2,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

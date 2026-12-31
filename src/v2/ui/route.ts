@@ -20,6 +20,7 @@ export function useRoute() {
     return { screen: screen || 'raid', part: part ?? '' };
   }, [hash]);
 }
+export const screenNow = () => /^#\/?(\w+)/.exec(read())?.[1] ?? 'raid';
 export function go(path: string, replace = false) {
   const next = '#/' + path;
   if (next === window.location.hash) return;

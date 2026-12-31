@@ -21,14 +21,14 @@ export function Friends() {
         <InRoom />
       ) : (
         <p>
-          ルームに入ると、選んだタスク、進み具合、見せると決めたピンとルートを仲間と見られます。
+          ルームに参加すると、追加したタスクと進捗、共有したピンとルートを仲間と確認できます。
         </p>
       )}
       {connected ? (
         <RoomAccess />
       ) : (
         <p className="note">
-          この環境には共有サーバーの設定がないため、記録は端末だけに保存されます。
+          この環境には共有サーバーの設定がないため、記録はこのブラウザだけに保存されます。
         </p>
       )}
     </section>
@@ -58,17 +58,17 @@ function InRoom() {
               try {
                 await navigator.clipboard.writeText(remote!.room.invite);
                 notify(
-                  '招待コードを写しました。参加する人だけに伝えてください。',
+                  '招待コードをコピーしました。参加する人だけに伝えてください。',
                 );
               } catch {
                 notify(
-                  '写せませんでした。下の招待コードを選んで写してください。',
+                  'コピーできませんでした。下の招待コードを選択してコピーしてください。',
                 );
               }
             }}
           >
             <Copy />
-            招待コードを写す
+            招待コードをコピーする
           </button>
           <input
             readOnly
@@ -86,14 +86,14 @@ function InRoom() {
               change((b) => ({ ...b, planShared }));
             }}
           />
-          自分の計画(マップ、脱出地点、持ち物、補った地点)を仲間に見せる
+          自分の計画（マップ、脱出地点、持ち物、追加した地点）を仲間と共有する
         </label>
         <p className="note">
-          タスクの進み具合は、同じルームの仲間にいつも見えます。ピンとルートは、見せると決めた物だけです。
+          タスクの進捗は、同じルームの仲間に常に表示されます。ピンとルートは、共有を選んだものだけが表示されます。
         </p>
       </section>
       <section>
-        <h2>一緒に進められるマップ</h2>
+        <h2>一緒に進めやすいマップ</h2>
         {shared.length ? (
           <ul className="links">
             {shared.map((m) => (
@@ -107,7 +107,7 @@ function InRoom() {
                 >
                   <strong className="grow">{m.map.name}</strong>
                   <span>
-                    自分 {m.active + m.ready} 件、仲間 {m.friends} 人
+                    自分{m.active + m.ready}件・仲間{m.friends}人
                   </span>
                 </button>
               </li>
@@ -115,14 +115,16 @@ function InRoom() {
           </ul>
         ) : (
           <p className="note">
-            仲間がタスクを受注中にするか、レイドに入れると、重なるマップを表示します。
+            仲間がタスクを受注中にするか、レイドに追加すると、共通するマップが表示されます。
           </p>
         )}
       </section>
       <section>
         <h2>メンバー</h2>
         {!state.friends.length && (
-          <p className="note">まだ自分だけです。招待コードを伝えてください。</p>
+          <p className="note">
+            ほかのメンバーはいません。招待コードを伝えて招待してください。
+          </p>
         )}
         {state.friends.map((m) => (
           <Friend key={m.userId} member={m} />
@@ -173,13 +175,13 @@ function Friend({ member }: { member: Member }) {
             go('raid');
           }}
         >
-          {name(fix.mapId)} の位置を見る
+          {name(fix.mapId)}での位置を見る
         </button>
       )}
       {book.planShared && book.raidMap && (
         <p>
           {name(book.raidMap)}
-          {book.start && ' でレイド中'}、脱出: {book.exit || '決めていない'}
+          {book.start && 'でレイド中'}・脱出：{book.exit || '未定'}
         </p>
       )}
       {chosen.length > 0 && (
@@ -190,7 +192,7 @@ function Friend({ member }: { member: Member }) {
       )}
       {active.length > 0 && (
         <details>
-          <summary>受注中のタスク {active.length} 件</summary>
+          <summary>受注中のタスク{active.length}件</summary>
           {list(active)}
         </details>
       )}
@@ -204,7 +206,7 @@ function Friend({ member }: { member: Member }) {
             {book.checklist.map((c) => (
               <li key={c.name}>
                 {c.name}
-                {c.done && ' (用意済み)'}
+                {c.done && '（準備済み）'}
               </li>
             ))}
           </ul>
@@ -233,7 +235,7 @@ function RoomAccess() {
         if (!active) return;
         const found = roomList.safeParse(data);
         if (error || !found.success)
-          fail('ルームの一覧を取得できません。接続を確認してください。');
+          fail('ルームの一覧を取得できません。通信状況を確認してください。');
         else list(found.data);
       });
     return () => {
@@ -245,7 +247,7 @@ function RoomAccess() {
   async function enter(room: Room | null) {
     if (state.pending) {
       fail(
-        '保存していない変更があります。保存が終わってから切り替えてください。',
+        '保存していない変更があります。保存が完了してから切り替えてください。',
       );
       return;
     }
@@ -265,7 +267,7 @@ function RoomAccess() {
       fail(
         e instanceof Error && e.message.includes('approval required')
           ? 'このアカウントの利用には管理者の承認が必要です。'
-          : '操作できませんでした。招待コードと接続を確認してください。',
+          : '操作を完了できませんでした。招待コードと通信状況を確認してください。',
       );
     } finally {
       wait(false);
@@ -291,7 +293,7 @@ function RoomAccess() {
         });
         if (kind === 'profile') {
           await store.refresh();
-          app.notify('表示名と色を変えました。');
+          app.notify('表示名と色を変更しました。');
           return;
         }
         const { data } = await client
@@ -350,10 +352,12 @@ function RoomAccess() {
           </ul>
           {remote && (
             <button type="button" onClick={() => void enter(null)}>
-              端末の記録に戻る
+              ブラウザの記録に戻る
             </button>
           )}
-          <p className="note">端末とルームの記録は別々です。</p>
+          <p className="note">
+            ブラウザの記録とルームの記録は別々に保存されます。
+          </p>
         </section>
       )}
       <div className="forms">
@@ -369,27 +373,27 @@ function RoomAccess() {
           </button>
         </form>
         <form onSubmit={submit('create')}>
-          <h2>ルームを作る</h2>
+          <h2>ルームを作成</h2>
           {who}
           <label>
             ルーム名
             <input name="room" required maxLength={50} pattern=".*\S.*" />
           </label>
-          <button disabled={busy}>作る</button>
+          <button disabled={busy}>作成する</button>
         </form>
         {remote && (
           <form onSubmit={submit('profile')}>
             <h2>このルームでの表示</h2>
             {who}
-            <button disabled={busy}>変える</button>
+            <button disabled={busy}>変更する</button>
           </form>
         )}
       </div>
       {remote && (
         <section>
-          <h2>ルームから抜ける</h2>
+          <h2>ルームからの退出</h2>
           <p className="note">
-            このルームに保存した自分の記録が、PvP と PvE の両方とも消えます。
+            このルームに保存した自分の記録は、PvPとPvEの両方とも削除されます。
           </p>
           <button
             type="button"
@@ -397,13 +401,13 @@ function RoomAccess() {
             disabled={busy}
             onClick={() => leave(true)}
           >
-            抜けて記録を消す
+            退出して記録を削除する
           </button>
           {leaving && (
-            <Dialog title="ルームから抜けますか" close={() => leave(false)}>
+            <Dialog title="ルームから退出しますか？" close={() => leave(false)}>
               <p>
                 「{remote.room.name}
-                」にある自分の進捗、ピン、ルートが消えます。元には戻せません。
+                」にある自分の進捗、ピン、ルートを削除します。削除した記録は元に戻せません。
               </p>
               <div className="dialog-foot">
                 <button type="button" onClick={() => leave(false)}>
@@ -423,7 +427,7 @@ function RoomAccess() {
                     })
                   }
                 >
-                  抜けて消す
+                  退出して削除する
                 </button>
               </div>
             </Dialog>

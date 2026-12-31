@@ -127,7 +127,7 @@ function Shell() {
               if (!state.pending && !(await app.store.leave()))
                 app.notify(stillShared);
               else if (app.store.get().pending)
-                app.notify('保存が終わってから切り替えてください。');
+                app.notify('保存が完了してから切り替えてください。');
               else setMode(next);
             }}
           />
@@ -145,7 +145,7 @@ function Shell() {
                 もう一度保存する
               </button>
               <button type="button" onClick={app.store.discard}>
-                変更を捨てる
+                変更を破棄する
               </button>
             </>
           )}
@@ -159,8 +159,9 @@ function Shell() {
       {back && (
         <div className="problem calm">
           <span className="grow">
-            いまは端末の記録を表示しています。前回はルーム「{back.name}
-            」を使いました。
+            このブラウザの記録を表示しています。前回使っていたルームは「
+            {back.name}
+            」です。
           </span>
           <a className="button" href="#/friends">
             ルームを開く
@@ -192,7 +193,7 @@ function FullScreen() {
   }, []);
   // iPhones allow this for videos only.
   if (!document.fullscreenEnabled) return null;
-  const name = on ? '全画面を終える' : '全画面にする';
+  const name = on ? '全画面表示を終了する' : '全画面で表示する';
   return (
     <button
       type="button"
@@ -204,7 +205,7 @@ function FullScreen() {
           on
             ? document.exitFullscreen()
             : document.documentElement.requestFullscreen()
-        ).catch(() => notify('全画面にできませんでした。'))
+        ).catch(() => notify('全画面で表示できませんでした。'))
       }
     >
       {on ? <Minimize /> : <Maximize />}
@@ -215,13 +216,13 @@ function FullScreen() {
 function SaveState() {
   const { state, remote } = useApp();
   const text = !remote
-    ? '端末に保存'
+    ? 'ブラウザに保存'
     : state.offline
       ? '接続待ち'
       : state.saving
         ? '保存中'
         : state.pending
-          ? '未保存 ' + state.pending + ' 件'
+          ? '未保存 ' + state.pending + '件'
           : '保存済み';
   return (
     <span className={'save' + (state.offline ? ' bad' : '')} role="status">
@@ -238,8 +239,8 @@ function Copied() {
   return (
     <div className="problem calm">
       <span className="grow">
-        現在の版の記録から、タスク {state.copied}{' '}
-        件の状態を写しました。現在の版の記録は変えていません。
+        現行バージョンの記録から、タスク{state.copied}
+        件の状態を取り込みました。現行バージョンの記録は変更していません。
       </span>
       <button type="button" onClick={() => show(false)}>
         閉じる

@@ -25,10 +25,14 @@ export interface Info {
 }
 
 /** Everything drawn on the map, derived from the plan and the settings. */
-export function useStage(card: string, open: (id: string) => void) {
+export function useStage(
+  card: string,
+  open: (id: string, task?: string) => void,
+) {
   const app = useApp();
   const { map, book, prefs, state, catalog, letters, picked, pictures } = app;
   const { routeId, remote, traders, change, setPrefs } = app;
+  const { verdicts, found } = app;
   const aligning = app.tool.kind === 'align';
   const now = useNow(5000);
   const exit = useExit();
@@ -86,15 +90,17 @@ export function useStage(card: string, open: (id: string) => void) {
     return levels.filter((f) => known.has(f));
   }, [map, own, separate, book, state.friends]);
   // While no task is planned or held here, the map shows what there is to do.
+  // It also shows what the list was narrowed to.
   const rest =
     prefs.rest ??
-    !catalog.tasks.some(
-      (t) =>
-        letters.has(t.id) ||
-        (map &&
-          progressOf(book, t.id).status === 'active' &&
-          belongsTo(t, map.id, book)),
-    );
+    (!!found ||
+      !catalog.tasks.some(
+        (t) =>
+          letters.has(t.id) ||
+          (map &&
+            progressOf(book, t.id).status === 'active' &&
+            belongsTo(t, map.id, book)),
+      ));
 
   const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
@@ -125,7 +131,7 @@ export function useStage(card: string, open: (id: string) => void) {
             // One name is enough for the places of one task.
             !(mark.group && marks.some((m) => m.group === mark.group))),
         selected: card === mark.id || mark.selected,
-        pick: () => open(mark.id),
+        pick: () => open(mark.id, info.task?.id),
       });
       infos.set(mark.id, info);
       if (card === mark.id && info.spot.outline)
@@ -143,14 +149,21 @@ export function useStage(card: string, open: (id: string) => void) {
           ? 'task'
           : status === 'active'
             ? 'active'
-            : status === 'open'
+            : (
+                  found
+                    ? found.includes(task)
+                    : status === 'open' &&
+                      verdicts.get(task.id)?.state !== 'locked'
+                )
               ? 'rest'
               : null;
       if (!kind) continue;
       if (picked !== task.id && !(kind === 'rest' ? rest : shown(kind)))
         continue;
       const color = traderColor(traders.get(task.trader)?.name);
-      spotsOn(task, map.id, book).forEach((spot, i) => {
+      // Looking up a finished task shows where it was.
+      const all = status === 'done' && !text;
+      spotsOn(task, map.id, book, all).forEach((spot, i) => {
         if (kind !== 'rest' && spot.floor)
           perFloor.set(spot.floor, (perFloor.get(spot.floor) ?? 0) + 1);
         if (!here(spot)) return;
@@ -171,9 +184,9 @@ export function useStage(card: string, open: (id: string) => void) {
             task,
             goal: spot.goal,
             lines: [
-              spot.goal?.text ?? '手動で補った地点。出典: ' + spot.title,
+              spot.goal?.text ?? '手動で追加した地点。出典：' + spot.title,
               ...(spot.candidate
-                ? ['候補の 1 つです。ここにない場合もあります。']
+                ? ['候補地点の1つです。ほかの候補地点の場合もあります。']
                 : []),
             ],
           },
@@ -218,12 +231,12 @@ export function useStage(card: string, open: (id: string) => void) {
           exit: e,
           lines: [
             scav
-              ? 'Scav 用の脱出地点'
+              ? 'Scavの脱出地点'
               : e.faction === 'shared'
-                ? 'PMC と Scav が一緒に使う脱出地点'
-                : 'PMC の脱出地点',
-            ...(e.cost ? ['必要: ' + e.cost] : []),
-            ...(e.power ? ['スイッチの操作が必要'] : []),
+                ? 'PMCとScavが協力して使う脱出地点'
+                : 'PMCの脱出地点',
+            ...(e.cost ? ['必要：' + e.cost] : []),
+            ...(e.power ? ['スイッチの操作が必要です'] : []),
           ],
         },
       );
@@ -260,8 +273,14 @@ export function useStage(card: string, open: (id: string) => void) {
       looks.transit[1],
       '別マップへの移動地点',
     );
-    spots('lock', 'lock', map.locks, looks.lock[1], 'この鍵で開く扉');
-    spots('hazard', 'hazard', map.hazards, looks.hazard[1], '入ると危険な場所');
+    spots('lock', 'lock', map.locks, looks.lock[1], 'この鍵で開く扉です');
+    spots(
+      'hazard',
+      'hazard',
+      map.hazards,
+      looks.hazard[1],
+      '地雷原または狙撃範囲です',
+    );
     if (shown('hazard'))
       for (const h of map.hazards)
         if (h.outline && here(h))
@@ -273,7 +292,7 @@ export function useStage(card: string, open: (id: string) => void) {
           'boss',
           b.spots,
           looks.boss[1],
-          'マップへの出現率 ' + Math.round(b.chance * 100) + '%',
+          'マップへの出現率：' + Math.round(b.chance * 100) + '%',
         ),
       );
 
@@ -305,7 +324,7 @@ export function useStage(card: string, open: (id: string) => void) {
                             x.id === p.id ? { ...x, ...to } : x,
                           ),
                         }),
-                        '「' + p.name + '」を動かしました。',
+                        '「' + p.name + '」を移動しました。',
                         (b) => ({
                           ...b,
                           pins: b.pins.map((x) =>
@@ -321,7 +340,7 @@ export function useStage(card: string, open: (id: string) => void) {
                 pin: own ? p : undefined,
                 lines: [
                   ...(p.note ? [p.note] : []),
-                  ...(own ? [] : [m.name + ' のピン']),
+                  ...(own ? [] : [m.name + 'のピン']),
                 ],
               },
             );
@@ -340,16 +359,16 @@ export function useStage(card: string, open: (id: string) => void) {
             text: m.name.slice(0, 1),
             x: m.fix.x,
             y: m.fix.y,
-            title: own ? '自分の位置' : m.name,
+            title: own ? '現在地' : m.name,
             named: !own,
             color: markerColors[m.color].hex,
             dim: !fresh(m.fix, now),
             heading: m.fix.heading,
           },
           {
-            spot: { ...m.fix, title: own ? '自分の位置' : m.name + ' の位置' },
+            spot: { ...m.fix, title: own ? '現在地' : m.name + 'の位置' },
             lines: [
-              new Date(m.fix.at).toLocaleTimeString('ja-JP') + ' に手動で指定',
+              new Date(m.fix.at).toLocaleTimeString('ja-JP') + 'に手動で指定',
             ],
           },
         );
@@ -380,7 +399,7 @@ export function useStage(card: string, open: (id: string) => void) {
               },
               {
                 spot: { ...p, title: i + 1 + ' ' + p.name },
-                lines: [own ? r.name : m.name + ' の「' + r.name + '」'],
+                lines: [own ? r.name : m.name + 'の「' + r.name + '」'],
               },
             );
         });
@@ -409,7 +428,7 @@ export function useStage(card: string, open: (id: string) => void) {
                 spot: { ...spot, title: task.name },
                 task,
                 goal: spot.goal,
-                lines: [m.name + ' のタスク', spot.goal?.text ?? ''],
+                lines: [m.name + 'のタスク', spot.goal?.text ?? ''],
               },
             );
           });
@@ -433,6 +452,8 @@ export function useStage(card: string, open: (id: string) => void) {
     open,
     catalog,
     letters,
+    verdicts,
+    found,
     picked,
     exit,
     state,
@@ -443,6 +464,9 @@ export function useStage(card: string, open: (id: string) => void) {
     map,
     floor,
     floors,
+    /** False for a place on a floor that is not shown now. */
+    onFloor: (f?: string) =>
+      !floor || !f || f === floor || !!(separate && !separate.includes(f)),
     /** Floors that neither a picture nor a mark of this map uses. */
     spare: separate ? [] : levels.filter((f) => !floors.includes(f)),
     /** Places of chosen and held tasks on each floor. */
