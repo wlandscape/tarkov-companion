@@ -1,0 +1,258 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { project } from '../../src/features/map/world';
+import { blank, emptyProgress, type Book } from '../../src/types/raid';
+import { normalize } from '../../src/v2/data/normalize';
+import { kappaTasks, kappaView } from '../../src/v2/logic/kappa';
+import {
+  letter,
+  pack,
+  packNames,
+  rankMaps,
+  setPacked,
+  splitChecklist,
+  spotsOn,
+} from '../../src/v2/logic/plan';
+import {
+  openPrerequisites,
+  revertProgress,
+  setCount,
+  setProgress,
+  taskIndex,
+} from '../../src/v2/logic/progress';
+import { suggestStops } from '../../src/v2/logic/route';
+import { assess, newPlayer } from '../../src/v2/logic/unlock';
+import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
+import { layLabels } from '../../src/v2/map/labels';
+import { turned } from '../../src/v2/map/projection';
+import {
+  catalog,
+  customs,
+  factory,
+  fence,
+  ids,
+  jaeger,
+  prapor,
+  raw,
+} from './fixture';
+
+const data = catalog();
+const task = (id: string) => data.tasks.find((t) => t.id === id)!;
+const withDone = (...done: string[]): Book => ({
+  ...blank(),
+  progress: Object.fromEntries(
+    done.map((id) => [id, { ...emptyProgress, status: 'done' as const }]),
+  ),
+});
+const state = (book: Book, id: string, player = newPlayer) =>
+  assess(data, book, player).verdicts.get(id)!;
+
+it('turns the public data into goals, places and needed items', () => {
+  const [hide, bring] = task('first').goals;
+  expect(hide).toMatchObject({
+    kind: 'place',
+    text: '寮に隠す',
+    count: 3,
+    maps: [customs],
+  });
+  expect(hide!.spots[0]).toMatchObject({
+    ...project({ x: 180, y: 0, z: 170 }),
+  });
+  expect(hide!.needs).toEqual([
+    { role: 'key', names: ['寮の鍵 A', '寮の鍵 B'], more: 0, count: 1 },
+    { role: 'tool', names: ['金のネックレス'], more: 0, count: 3 },
+  ]);
+  // Handing over happens outside the raid, so it belongs to no map.
+  expect(bring!.maps).toEqual([]);
+  expect(task('first').trader).toBe(prapor);
+  expect(data.maps[0]!.places.map((p) => p.name)).toEqual(['社員寮']);
+});
+it('keeps the other tasks when one number is unreadable', () => {
+  expect(task('odd').goals[0]!.notes).toEqual([]);
+  expect(data.tasks).toHaveLength(9);
+});
+it('rejects answers without maps or tasks', () => {
+  expect(() => normalize({ ...raw(), maps: { maps: {} } })).toThrow();
+  expect(() => normalize({ ...raw(), tasks: { tasks: null } })).toThrow();
+});
+
+it('explains why a task is locked and which ones are close', () => {
+  expect(state(blank(), 'first').state).toBe('ready');
+  const second = state(withDone('first'), 'second');
+  expect(second).toMatchObject({ state: 'locked', soon: true });
+  expect(second.reasons[0]!.text).toBe('レベル 3 にする');
+  expect(
+    state(withDone('first'), 'second', { ...newPlayer, level: 3 }).state,
+  ).toBe('ready');
+  expect(state(blank(), 'high').soon).toBeUndefined();
+  expect(state(blank(), 'third').reasons[0]).toMatchObject({ task: 'second' });
+});
+it('raises the level from held tasks instead of asking again', () => {
+  const held = setProgress({ high: { status: 'active' } })(withDone('first'));
+  expect(assess(data, held, newPlayer).player.level).toBe(20);
+  expect(state(held, 'second').state).toBe('ready');
+});
+it('hides tasks of the other faction only when the faction is known', () => {
+  expect(state(blank(), 'bear').state).toBe('ready');
+  expect(state(blank(), 'bear', { ...newPlayer, faction: 'USEC' }).state).toBe(
+    'locked',
+  );
+});
+it('opens Jaeger after Introduction or once one of his tasks is held', () => {
+  expect(state(blank(), 'hunt').reasons[0]).toMatchObject({
+    task: ids.introduction,
+  });
+  expect(state(withDone(ids.introduction), 'hunt').state).toBe('ready');
+  expect(task('hunt').trader).toBe(jaeger);
+});
+
+it('ranks maps and collects what to carry for the chosen tasks', () => {
+  const book = setProgress({ first: { status: 'active', chosen: true } })(
+    blank(),
+  );
+  const ranked = rankMaps(
+    data,
+    assess(data, book, newPlayer).verdicts,
+    book,
+    [],
+  );
+  expect(ranked[0]).toMatchObject({ active: 1, map: { id: customs } });
+  const rows = pack([task('first')], customs, book);
+  expect(rows.map((r) => r.label)).toEqual([
+    '寮の鍵 A(2 種のどれか)',
+    '金のネックレス ×3',
+    'ボルト ×5',
+  ]);
+  const half = setCount(task('first'), task('first').goals[0]!, 2)(book);
+  expect(pack([task('first')], customs, half).map((r) => r.label)).toContain(
+    '金のネックレス',
+  );
+  expect(pack([task('first')], factory, book).map((r) => r.role)).toEqual([
+    'hand',
+  ]);
+});
+it('keeps ticks and hand-written entries apart in the shared list', () => {
+  const rows = pack([task('first')], customs, blank());
+  let book = setPacked('金のネックレス ×3', true)(blank());
+  book = {
+    ...book,
+    checklist: [...book.checklist, { name: '鎮痛剤', done: false }],
+  };
+  const split = splitChecklist(book, rows, packNames(data), []);
+  expect([...split.packed]).toEqual(['金のネックレス ×3']);
+  expect(JSON.stringify(split)).toContain('鎮痛剤');
+  expect(setPacked('金のネックレス ×3', false)(book).checklist).toEqual([
+    { name: '鎮痛剤', done: false },
+  ]);
+});
+it('lists open spots only and marks alternatives as candidates', () => {
+  expect(
+    spotsOn(task('second'), customs, blank()).map((s) => s.candidate),
+  ).toEqual([true, true]);
+  const done = setCount(task('second'), task('second').goals[0]!, 1)(blank());
+  expect(spotsOn(task('second'), customs, done)).toEqual([]);
+  expect([letter(0), letter(25), letter(26)]).toEqual(['A', 'Z', 'AA']);
+});
+it('orders stops, takes one of several candidates and ends at the exit', () => {
+  const exit = data.maps[0]!.exits.find((e) => e.title === 'Crossroads')!;
+  const stops = suggestStops(
+    ['first', 'second'].map((id) => ({ task: task(id), book: blank() })),
+    customs,
+    null,
+    exit,
+  );
+  expect(stops.map((s) => s.name)).toEqual([
+    'first name: 寮に隠す',
+    'second name: either text',
+    '脱出 Crossroads',
+  ]);
+  expect(stops[1]).toMatchObject({ x: project({ x: 100, y: 0, z: 0 }).x });
+  expect(suggestStops([], customs, null, exit)).toEqual([]);
+});
+
+it('finds earlier tasks and restores them after an undo', () => {
+  const index = taskIndex(data);
+  const earlier = openPrerequisites(index, blank(), 'third');
+  expect(earlier.sort()).toEqual(['first', 'second']);
+  const before = setProgress({ first: { counts: { hide: 1 } } })(blank());
+  const after = setProgress({
+    first: { status: 'done' },
+    second: { status: 'done' },
+  })(before);
+  expect(revertProgress(before, earlier)(after)).toEqual(before);
+});
+it('counts what is left for the Kappa container', () => {
+  const view = kappaView(data, blank(), newPlayer)!;
+  expect(view.items.map((i) => i.name)).toEqual(['おもちゃ', 'カップ']);
+  expect(view.traders[0]).toMatchObject({
+    name: 'Prapor',
+    need: 4,
+    player: 36,
+  });
+  expect(view).toMatchObject({ left: 5, karma: { need: 3, fence } });
+  const book = setCount(
+    view.collector,
+    view.items[0]!.goal,
+    1,
+  )(withDone('third'));
+  expect(
+    kappaView(data, book, {
+      ...newPlayer,
+      ll: { [prapor]: 4 },
+      rep: { [fence]: 3 },
+    })!.left,
+  ).toBe(1);
+  expect([...kappaTasks(data)].sort()).toEqual(
+    [ids.collector, 'first', 'second', 'third'].sort(),
+  );
+});
+
+it('turns the grid back and forth without moving a point', () => {
+  const view = turned(195.209),
+    p = { x: 2100, y: 1900 };
+  const back = view.inverse(view.forward(p))!;
+  expect(back.x).toBeCloseTo(p.x);
+  expect(back.y).toBeCloseTo(p.y);
+});
+it('places every bundled drawing with its own proportions', () => {
+  for (const [key, drawing] of Object.entries(drawings)) {
+    const svg = readFileSync(
+      'src/v2/map/drawings/' + drawing.file + '.svg',
+      'utf8',
+    );
+    const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
+    const frame = frameIn(drawing, turned(key.includes('factory') ? 90 : 180));
+    const drawn = Number(box[1]) / Number(box[2]),
+      placed = (frame.right - frame.left) / (frame.bottom - frame.top);
+    expect(Math.abs(drawn / placed - 1), key).toBeLessThan(0.04);
+    const groups = [
+      drawing.ground,
+      drawing.rooms,
+      ...Object.values(drawing.floors ?? {}),
+    ];
+    for (const id of groups)
+      if (id) expect(svg, key + ' ' + id).toContain('<g id="' + id + '"');
+    expect(svg, key).not.toMatch(/<script|<foreignObject|\son\w+=/i);
+  }
+});
+it('shows one floor and leaves the source untouched', () => {
+  const drawing = drawings.customs!,
+    svg = '<svg><g id="Ground_Level"/></svg>';
+  expect(withFloor(svg, drawing, '')).toContain('g#First_Floor{');
+  const upper = withFloor(svg, drawing, '3F');
+  expect(upper).toContain('g#Third_Floor{display:inline!important;opacity:1');
+  expect(upper).toContain(
+    'g#Ground_Level{display:inline!important;opacity:0.3',
+  );
+  expect(upper).not.toContain('First_Floor');
+  expect(upper.startsWith(svg.slice(0, -6))).toBe(true);
+  expect(() => withFloor('<html>', drawing, '')).toThrow();
+});
+it('moves or hides names that would cover a mark', () => {
+  expect(layLabels([{ x: 100, y: 100, width: 60 }], [])).toEqual([0]);
+  const [shift] = layLabels(
+    [{ x: 100, y: 100, width: 60 }],
+    [{ x: 100, y: 100 }],
+  );
+  expect(shift).not.toBe(0);
+});

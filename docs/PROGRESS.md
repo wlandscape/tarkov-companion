@@ -22,3 +22,13 @@
 - 本家の Allow auto-merge を有効化し、GitHub API で有効なことを確認。既存の main 保護と配信条件を維持する。自動マージは PR ごとに選択する。
 - [AI 向け判断基準](../AGENTS.md)、[予約と解除](../CONTRIBUTING.md#auto-merge)、PR テンプレートを更新。次回もテスト結果、マージ、配信の各段階を区別して確認する。
 - Windows、Node.js 26.15.1 で `npm run verify` 成功。76 件全件成功。予約後の結果は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象 PR と main の実行を確認する。
+
+## 新しい版 (2026-12-31)
+
+現在の版と並ぶ [新しい版](v2/README.md) を実装し、[PR #3](https://github.com/wlandscape/tarkov-companion/pull/3) で提案した。統合と公開は PR で確認する。依頼者の指定で、試験中はログインと仲間との共有を外している。
+
+- 実装: レイドの計画から記録までの画面、タスクの検索と解放条件、持ち物の自動一覧、ルートの案、設定、Kappa の補助表示、10 種類の地図画像。
+- 検証: Linux、Node.js 26.15.1 で `npm run verify` が成功。4 件は素材がないためスキップ。画面、失敗時、ログインなしの本番ビルド、現在の版のログイン画面は Chromium で確認した。2 人の同室と現在の版との同時利用は、ログインを外す前に模擬サーバーで確認した。一覧は [確認したこと](v2/README.md#確認したこと-2026-12-31)。
+- [PR #3 のレビュー](https://github.com/wlandscape/tarkov-companion/pull/3) で指摘された 4 件を修正した。一部復元で別タブの進捗が戻る問題、消去が競合後に再送される問題、部分復元の競合、モード切り替え後に位置が残る問題。回帰テストに加え、2 タブの操作と実際の SQL を動かす模擬ルームで確認した。
+- 未検証: 実機のスマートフォン、Chromium 以外のブラウザー、画面読み上げソフト。実機がないため。本物の Supabase は試験中は使わず、ログインを戻す前に確認する。
+- 次: 公開後に使い勝手を確かめ、ログインと共有を戻すか決める。The Lab、The Labyrinth、Icebreaker は、条件と座標の合う画像が見つかれば足す。

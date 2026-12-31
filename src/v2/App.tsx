@@ -1,0 +1,207 @@
+import { ClipboardList, Map as MapIcon, Settings2, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { Runtime } from '../app/runtime';
+import { AccessGate, type Account } from '../features/auth/Access';
+import type { Remote } from '../repositories/room';
+import type { Mode } from '../types/raid';
+import { Provider, useApp } from './context';
+import { stillShared } from './data/store';
+import { Remaining } from './raid/Departure';
+import { Friends } from './screens/Friends';
+import { Raid } from './screens/Raid';
+import { Settings } from './screens/Settings';
+import { Tasks } from './screens/Tasks';
+import { Segmented, Toasts } from './ui/parts';
+import { useRoute } from './ui/route';
+
+const screens = [
+  ['raid', 'レイド', MapIcon],
+  ['tasks', 'タスク', ClipboardList],
+  ['friends', '仲間', Users],
+  ['settings', '設定', Settings2],
+] as const;
+
+export function App({ runtime }: { runtime: Runtime }) {
+  if ('error' in runtime)
+    return (
+      <main className="access" role="alert">
+        {runtime.error}
+      </main>
+    );
+  if (runtime.mode === 'local') return <Session runtime={runtime} />;
+  return (
+    <AccessGate client={runtime.connection.client}>
+      {(account) => (
+        <Session key={account.userId} runtime={runtime} account={account} />
+      )}
+    </AccessGate>
+  );
+}
+
+function Session({
+  runtime,
+  account,
+}: {
+  runtime: Runtime;
+  account?: Account;
+}) {
+  const [mode, setMode] = useState<Mode>('regular'),
+    [remote, openRoom] = useState<Remote | null>(null);
+  return (
+    <Provider
+      key={mode + (remote?.room.id ?? 'local')}
+      session={{ runtime, account, mode, setMode, remote, openRoom }}
+    >
+      <Shell />
+    </Provider>
+  );
+}
+
+function Shell() {
+  const app = useApp();
+  const { screen, part } = useRoute();
+  const { state, mode, setMode, book, prefs, remote, account } = app;
+  // Rooms need an account, so without login there is no screen for friends.
+  const shown = screens.filter(([k]) => k !== 'friends' || account);
+  const current = shown.some(([k]) => k === screen) ? screen : 'raid';
+  const main = useRef<HTMLElement>(null),
+    first = useRef(true);
+  useEffect(() => {
+    document.title =
+      screens.find(([k]) => k === current)![1] + ' | Tarkov Companion';
+    // Move the reading position along with the screen, but not on first load.
+    if (first.current) first.current = false;
+    else main.current?.focus({ preventScroll: true });
+  }, [current]);
+  const back = !remote && account && prefs.room;
+  return (
+    <div className="shell">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          main.current?.focus();
+        }}
+      >
+        本文へ移動
+      </a>
+      <header className="top">
+        <span className="wordmark">Tarkov Companion</span>
+        <nav aria-label="画面">
+          {shown.map(([key, name, Icon]) => (
+            <a
+              key={key}
+              href={'#/' + key}
+              aria-current={current === key ? 'page' : undefined}
+            >
+              <Icon />
+              {name}
+            </a>
+          ))}
+        </nav>
+        <div className="status">
+          {book.start && current !== 'raid' && (
+            <a href="#/raid">
+              レイド中 <Remaining />
+            </a>
+          )}
+          <SaveState />
+          <Segmented
+            label="ゲームモード"
+            value={mode}
+            options={[
+              ['regular', 'PvP'],
+              ['pve', 'PvE'],
+            ]}
+            change={async (next) => {
+              if (!state.pending && !(await app.store.leave()))
+                app.notify(stillShared);
+              else if (app.store.get().pending)
+                app.notify('保存が終わってから切り替えてください。');
+              else setMode(next);
+            }}
+          />
+        </div>
+      </header>
+      {state.problem && (
+        <div className="problem" role="alert">
+          <span className="grow">{state.problem}</span>
+          {state.pending > 0 && (
+            <>
+              <button type="button" onClick={app.store.retry}>
+                もう一度保存する
+              </button>
+              <button type="button" onClick={app.store.discard}>
+                変更を捨てる
+              </button>
+            </>
+          )}
+          {state.pending === 0 && (
+            <button type="button" onClick={app.store.dismiss}>
+              閉じる
+            </button>
+          )}
+        </div>
+      )}
+      {back && (
+        <div className="problem calm">
+          <span className="grow">
+            いまは端末の記録を表示しています。前回はルーム「{back.name}
+            」を使いました。
+          </span>
+          <a className="button" href="#/friends">
+            ルームを開く
+          </a>
+          <button type="button" onClick={() => app.setPrefs({ room: null })}>
+            閉じる
+          </button>
+        </div>
+      )}
+      {state.copied > 0 && <Copied />}
+      <main id="main" ref={main} tabIndex={-1}>
+        <Raid hidden={current !== 'raid'} />
+        {current === 'tasks' && <Tasks part={part} />}
+        {current === 'friends' && <Friends />}
+        {current === 'settings' && <Settings part={part} />}
+      </main>
+      <Toasts />
+    </div>
+  );
+}
+
+function SaveState() {
+  const { state, remote } = useApp();
+  const text = !remote
+    ? '端末に保存'
+    : state.offline
+      ? '接続待ち'
+      : state.saving
+        ? '保存中'
+        : state.pending
+          ? '未保存 ' + state.pending + ' 件'
+          : '保存済み';
+  return (
+    <span className={'save' + (state.offline ? ' bad' : '')} role="status">
+      {remote && <b>{remote.room.name}</b>}
+      {text}
+    </span>
+  );
+}
+
+function Copied() {
+  const { state } = useApp();
+  const [shown, show] = useState(true);
+  if (!shown) return null;
+  return (
+    <div className="problem calm">
+      <span className="grow">
+        現在の版の記録から、タスク {state.copied}{' '}
+        件の状態を写しました。現在の版の記録は変えていません。
+      </span>
+      <button type="button" onClick={() => show(false)}>
+        閉じる
+      </button>
+    </div>
+  );
+}

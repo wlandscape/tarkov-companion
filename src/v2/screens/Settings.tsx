@@ -1,0 +1,570 @@
+import { ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Members } from '../../features/auth/Access';
+import { sheets } from '../../features/map/atlas';
+import { paintMap } from '../../features/map/world';
+import { backup, restore, type Kind } from '../../repositories/book';
+import { cache } from '../../repositories/cache';
+import { blank, floors, type Book } from '../../types/raid';
+import { useApp } from '../context';
+import { stillShared } from '../data/store';
+import { replaceAll } from '../logic/progress';
+import { pictureKey } from '../map/image';
+import { Dialog } from '../ui/parts';
+import { Profile } from '../ui/Profile';
+
+const kindNames: Record<Kind, string> = {
+  all: 'すべて',
+  progress: 'タスクの進み具合',
+  pins: 'ピン',
+  routes: 'ルート',
+};
+const count = (b: Book) => {
+  const p = Object.values(b.progress);
+  return (
+    '完了 ' +
+    p.filter((x) => x.status === 'done').length +
+    ' 件、受注中 ' +
+    p.filter((x) => x.status === 'active').length +
+    ' 件、ピン ' +
+    b.pins.length +
+    ' 個、ルート ' +
+    b.routes.length +
+    ' 本'
+  );
+};
+
+export function Settings({ part }: { part: string }) {
+  const app = useApp();
+  const { data, catalog, mode, runtime, account } = app;
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (part)
+      page.current
+        ?.querySelector('#set-' + CSS.escape(part))
+        ?.scrollIntoView?.({ block: 'start' });
+  }, [part]);
+  const connection = 'connection' in runtime ? runtime.connection : null;
+  return (
+    <section className="page" ref={page}>
+      <h1>設定</h1>
+      <section id="set-profile">
+        <h2>自分の状態({mode === 'pve' ? 'PvE' : 'PvP'})</h2>
+        <p className="note">着手できるタスクの判定に使います。</p>
+        <Profile />
+      </section>
+      <section id="set-data">
+        <h2>ゲームデータ</h2>
+        <p>
+          {catalog.updated
+            ? new Date(catalog.updated).toLocaleString('ja-JP') +
+              ' に取得。タスク ' +
+              catalog.tasks.length +
+              ' 件、マップ ' +
+              catalog.maps.length +
+              ' 枚。'
+            : 'まだ取得していません。'}
+        </p>
+        <button
+          type="button"
+          disabled={data.phase !== 'idle'}
+          onClick={async () => {
+            if (await data.refresh())
+              app.notify('ゲームデータを更新しました。');
+          }}
+        >
+          {data.phase === 'load'
+            ? '取得中 ' + data.done + '/' + data.total
+            : '最新のデータに更新する'}
+        </button>
+        {data.error && <p role="alert">{data.error}</p>}
+        <p className="note">
+          アップデートやワイプの後に更新してください。約 2 MB です。
+        </p>
+      </section>
+      <MapImages />
+      <Records />
+      <section>
+        <h2>現在の版</h2>
+        <p>
+          これは試作の新しい版です。現在の版の画面と記録は変えていません。
+          {account
+            ? 'ルームの記録は両方の版で共通です。'
+            : '試験中はログインがなく、記録はこの端末だけに保存します。仲間と共有するときは現在の版を使ってください。'}
+        </p>
+        <div className="row">
+          <a className="button" href="../">
+            現在の版を開く
+          </a>
+          {!app.remote && <CopyCurrent />}
+        </div>
+      </section>
+      {account && connection && (
+        <section>
+          <h2>アカウント</h2>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!(await app.store.leave())) {
+                app.notify(stillShared);
+                return;
+              }
+              const { error } = await connection.client.auth.signOut({
+                scope: 'local',
+              });
+              if (error)
+                app.notify('ログアウトできません。再読み込みしてください。');
+            }}
+          >
+            ログアウト
+          </button>
+          {account.admin && (
+            <details className="members">
+              <summary>利用者の承認(管理者)</summary>
+              <Members connection={connection} />
+            </details>
+          )}
+        </section>
+      )}
+      <section>
+        <h2>データの出典</h2>
+        <p>
+          マップの座標とタスクは Tarkov.dev
+          の公開データを使っています。解放条件は wikiwiki.jp
+          の記載と照らし合わせています。
+        </p>
+        <p>
+          地図画像は Shebuka ほかの tarkov-dev-svg-maps を CC BY-NC-SA 4.0
+          に従って使っています。営利目的では使えません。階を切り替えるために一部を隠し、色を調整して表示しています。
+        </p>
+        <p className="note">
+          非公式の道具です。Battlestate Games
+          とは関係がなく、ゲーム内の画像、通信、メモリーは使いません。現在地は手動で置いた時だけ記録します。
+        </p>
+        <p className="sources">
+          <a href="https://wikiwiki.jp/eft/" target="_blank" rel="noreferrer">
+            wikiwiki.jp/eft
+            <ExternalLink />
+          </a>
+          <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">
+            Tarkov.dev
+            <ExternalLink />
+          </a>
+          <a
+            href="https://github.com/the-hideout/tarkov-dev-svg-maps"
+            target="_blank"
+            rel="noreferrer"
+          >
+            tarkov-dev-svg-maps
+            <ExternalLink />
+          </a>
+          <a
+            href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja"
+            target="_blank"
+            rel="noreferrer"
+          >
+            CC BY-NC-SA 4.0
+            <ExternalLink />
+          </a>
+          {import.meta.env.PROD && (
+            <a
+              href="./THIRD_PARTY_LICENSES.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              ライセンス
+            </a>
+          )}
+        </p>
+      </section>
+    </section>
+  );
+}
+
+function CopyCurrent() {
+  const { store, book, notify } = useApp();
+  const [asking, ask] = useState(false);
+  const [available] = useState(() => {
+    try {
+      return store.currentBook() !== null;
+    } catch {
+      return false;
+    }
+  });
+  // Copying nothing would only empty the records of this version.
+  if (!available) return null;
+  return (
+    <>
+      <button type="button" onClick={() => ask(true)}>
+        現在の版の記録を写し直す
+      </button>
+      {asking && (
+        <Dialog title="記録を写し直しますか" close={() => ask(false)}>
+          <p>
+            この版にある次の記録は、現在の版の内容に置き換わります。
+            <br />
+            {count(book)}
+          </p>
+          <div className="dialog-foot">
+            <button type="button" onClick={() => ask(false)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                if (store.copyCurrent())
+                  notify(
+                    '現在の版の記録を写しました。',
+                    replaceAll(store.get().book, book),
+                  );
+                ask(false);
+              }}
+            >
+              写す
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function Records() {
+  const { book, mode, change, remote } = useApp();
+  const [next, offer] = useState<{
+      kind: Kind;
+      raw: string;
+      seen: Book;
+      book: Book;
+    } | null>(null),
+    [error, fail] = useState(''),
+    [clearing, clear] = useState<Book | null>(null);
+  const save = (kind: Kind) => {
+    const url = URL.createObjectURL(
+        new Blob([backup(book, mode, kind)], { type: 'application/json' }),
+      ),
+      link = document.createElement('a');
+    link.href = url;
+    link.download = 'companion-' + mode + '-' + kind + '.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  return (
+    <section id="set-records">
+      <h2>記録の書き出しと復元</h2>
+      <p>{count(book)}</p>
+      {!remote && (
+        <p className="note">
+          進捗、ピン、ルート、持ち物、レベルと
+          LL、読み込んだ画像は、このブラウザーの中だけに残ります。同じブラウザーを使う人には見えます。閲覧データを消すと一緒に消えるので、残したい記録は書き出してください。
+        </p>
+      )}
+      <div className="row">
+        {(Object.keys(kindNames) as Kind[]).map((k) => (
+          <button type="button" key={k} onClick={() => save(k)}>
+            {kindNames[k]}を書き出す
+          </button>
+        ))}
+      </div>
+      <label>
+        書き出したファイルから復元
+        <input
+          type="file"
+          accept="application/json,.json"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            fail('');
+            try {
+              if (file.size > 8e6) throw Error('size');
+              const raw = await file.text();
+              offer({
+                raw,
+                seen: book,
+                book: restore(raw, book, mode),
+                kind: (JSON.parse(raw) as { kind: Kind }).kind,
+              });
+            } catch {
+              fail(
+                '読み込めません。このアプリで、同じゲームモードから書き出したファイルを選んでください。',
+              );
+            }
+          }}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      {next && (
+        <Dialog title="記録を復元しますか" close={() => offer(null)}>
+          <p>「{kindNames[next.kind]}」をファイルの内容に置き換えます。</p>
+          <dl className="facts">
+            <div>
+              <dt>いま</dt>
+              <dd>{count(next.seen)}</dd>
+            </div>
+            <div>
+              <dt>復元後</dt>
+              <dd>{count(next.book)}</dd>
+            </div>
+          </dl>
+          <div className="dialog-foot">
+            <button type="button" onClick={() => offer(null)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const { kind, raw, seen } = next;
+                // One part goes on top of the newest records, so whatever
+                // was saved while this question was open stays.
+                if (kind === 'all')
+                  change(
+                    replaceAll(seen, next.book),
+                    '記録を復元しました。',
+                    replaceAll(next.book, seen),
+                  );
+                else
+                  change(
+                    (b) => restore(raw, b, mode),
+                    '記録を復元しました。',
+                    (b) => ({ ...b, [kind]: book[kind] }),
+                  );
+                offer(null);
+              }}
+            >
+              復元する
+            </button>
+          </div>
+        </Dialog>
+      )}
+      <div>
+        <button type="button" className="danger" onClick={() => clear(book)}>
+          ワイプ後に記録を空にする
+        </button>
+      </div>
+      {clearing && (
+        <Dialog title="記録を空にしますか" close={() => clear(null)}>
+          <p>
+            {remote ? '「' + remote.room.name + '」' : 'この端末'}の
+            {mode === 'pve' ? 'PvE' : 'PvP'}
+            の記録がすべて消えます。先に書き出しておくと、あとで復元できます。
+            <br />
+            {count(clearing)}
+          </p>
+          <div className="dialog-foot">
+            <button type="button" onClick={() => save('all')}>
+              先に書き出す
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                change(
+                  replaceAll(clearing, blank()),
+                  '記録を空にしました。',
+                  replaceAll(blank(), clearing),
+                );
+                clear(null);
+              }}
+            >
+              空にする
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+function MapImages() {
+  const { pictures, catalog, map, notify, setPrefs } = useApp();
+  const { images, busy, message, store } = pictures;
+  const [clearing, clear] = useState(false),
+    [mapId, pick] = useState(map?.id ?? ''),
+    [floor, level] = useState('1F'),
+    [error, fail] = useState('');
+  const target = catalog.maps.find((m) => m.id === mapId) ?? map;
+  const names = sheets.filter((s) => images[s.key]).map((s) => s.name);
+  return (
+    <section id="set-maps">
+      <h2>地図画像</h2>
+      <p>
+        ほとんどのマップは最初から地図画像が入っています。The Lab、The
+        Labyrinth、Icebreaker
+        は使える画像がないので、点で描いた地図になります。利用を認められた画像を持っている場合は、この端末だけに保存して背景にできます。外部へは送りません。
+      </p>
+      <label>
+        対応済みの地図画像をまとめて読み込む
+        <input
+          type="file"
+          multiple
+          accept="image/jpeg,image/webp"
+          disabled={busy}
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (files.length) void store(files);
+          }}
+        />
+      </label>
+      {message && (
+        <p role="status">
+          {message.replace(
+            '対象外の画像は左側の「この階の画像を設定」で個別に調整できます。',
+            '対象外の画像は下の「ほかの画像を使う」で設定できます。',
+          )}
+        </p>
+      )}
+      {names.length > 0 && (
+        <>
+          <p className="note">
+            読み込み済み: {names.join('、')}。現在の版と共用です。
+          </p>
+          <button type="button" disabled={busy} onClick={() => clear(true)}>
+            読み込んだ画像を消す
+          </button>
+        </>
+      )}
+      {clearing && (
+        <Dialog title="地図画像を消しますか" close={() => clear(false)}>
+          <p>
+            {names.length}{' '}
+            枚の画像がこの端末から消えます。現在の版でも使えなくなります。元のファイルは残ります。
+          </p>
+          <div className="dialog-foot">
+            <button type="button" onClick={() => clear(false)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                void store(null);
+                clear(false);
+              }}
+            >
+              消す
+            </button>
+          </div>
+        </Dialog>
+      )}
+      <details>
+        <summary>ほかの画像を使う</summary>
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!target) return;
+            const f = new FormData(e.currentTarget);
+            fail('');
+            try {
+              const blob = await paintMap(f.get('file') as File, {
+                x: Number(f.get('x')),
+                z: Number(f.get('z')),
+                scale: Number(f.get('scale')),
+                degrees: Number(f.get('angle')),
+              });
+              await cache(pictureKey(target, floor), blob);
+              setPrefs((now) => ({
+                customMaps: [
+                  ...now.customMaps.filter((id) => id !== target.id),
+                  target.id,
+                ],
+                mapId: target.id,
+                floor,
+              }));
+              notify(target.name + ' の ' + floor + ' に画像を設定しました。');
+            } catch {
+              fail(
+                '画像を変換できません。25 MB までの PNG、JPEG、WebP を選んでください。',
+              );
+            }
+          }}
+        >
+          <div className="fields">
+            <label>
+              マップ
+              <select value={mapId} onChange={(e) => pick(e.target.value)}>
+                {catalog.maps.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              階
+              <select value={floor} onChange={(e) => level(e.target.value)}>
+                {floors.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            画像
+            <input
+              name="file"
+              type="file"
+              required
+              accept="image/png,image/webp,image/jpeg"
+            />
+          </label>
+          <div className="fields">
+            {(
+              [
+                ['x', '画像中心の X', 0],
+                ['z', '画像中心の Z', 0],
+                ['scale', '1 px の長さ(m)', 1],
+                ['angle', '時計回りの角度', 0],
+              ] as const
+            ).map(([name, text, value]) => (
+              <label key={name}>
+                {text}
+                <input
+                  name={name}
+                  type="number"
+                  step="any"
+                  min={name === 'scale' ? 0.0001 : undefined}
+                  required
+                  defaultValue={value}
+                />
+              </label>
+            ))}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <div className="row">
+            <button>この階に設定する</button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!target) return;
+                const key = pictureKey(target, floor);
+                try {
+                  const old = await cache<Blob>(key);
+                  if (!old) {
+                    notify('この階に設定した画像はありません。');
+                    return;
+                  }
+                  await cache(key, null);
+                  setPrefs((now) => ({
+                    customMaps: now.customMaps.filter((x) => x !== target.id),
+                  }));
+                  notify(
+                    target.name + ' の ' + floor + ' の画像を外しました。',
+                  );
+                } catch {
+                  fail('画像を外せませんでした。');
+                }
+              }}
+            >
+              この階の画像を外す
+            </button>
+          </div>
+        </form>
+      </details>
+    </section>
+  );
+}

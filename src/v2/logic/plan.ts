@@ -1,0 +1,209 @@
+import type { Book, Member } from '../../types/raid';
+import type { Catalog, Goal, MapInfo, Need, Role, Spot, Task } from '../types';
+import { countOf, goalDone, progressOf } from './progress';
+import type { Verdict } from './unlock';
+
+export const outside = (goal: Goal) =>
+  ['give', 'build', 'other'].includes(goal.kind);
+
+/** Goals still to do on this map, including goals that work on any map. */
+export function goalsOn(task: Task, mapId: string, book: Book) {
+  return task.goals.filter(
+    (g) =>
+      !outside(g) &&
+      !goalDone(book, task, g) &&
+      (!g.maps.length || g.maps.includes(mapId)),
+  );
+}
+export const manualOn = (book: Book, task: Task, mapId: string) =>
+  book.manual.filter((m) => m.taskId === task.id && m.mapId === mapId);
+
+/** True when the map itself matters for the task. */
+export const belongsTo = (task: Task, mapId: string, book: Book) =>
+  goalsOn(task, mapId, book).some((g) => g.maps.length) ||
+  manualOn(book, task, mapId).length > 0;
+
+/** Like belongsTo, but finished goals count as well. */
+export const touches = (task: Task, mapId: string, book: Book) =>
+  task.goals.some((g) => !outside(g) && g.maps.includes(mapId)) ||
+  manualOn(book, task, mapId).length > 0;
+
+export const anywhere = (task: Task, book: Book) =>
+  task.goals.some(
+    (g) => !outside(g) && !g.maps.length && !goalDone(book, task, g),
+  );
+
+export interface MapChoice {
+  map: MapInfo;
+  active: number;
+  ready: number;
+  chosen: number;
+  friends: number;
+}
+export function rankMaps(
+  catalog: Catalog,
+  verdicts: Map<string, Verdict>,
+  book: Book,
+  friends: Member[],
+): MapChoice[] {
+  return catalog.maps
+    .map((map) => {
+      const here = catalog.tasks.filter((t) => belongsTo(t, map.id, book));
+      const count = (state: string) =>
+        here.filter((t) => verdicts.get(t.id)?.state === state).length;
+      return {
+        map,
+        active: count('active'),
+        ready: count('ready'),
+        chosen: here.filter((t) => progressOf(book, t.id).chosen).length,
+        friends: friends.filter((m) =>
+          catalog.tasks.some((t) => {
+            const p = progressOf(m.book, t.id);
+            return (
+              p.status !== 'done' &&
+              (p.chosen || p.status === 'active') &&
+              belongsTo(t, map.id, m.book)
+            );
+          }),
+        ).length,
+      };
+    })
+    .sort((a, b) => b.active - a.active || b.ready - a.ready);
+}
+
+export interface PackRow {
+  key: string;
+  role: Role;
+  need: Need;
+  count: number;
+  optional: boolean;
+  /** Name used in the shared checklist. */
+  label: string;
+  from: { task: Task; goal: Goal }[];
+}
+export const packLabel = (need: Need, count: number) => {
+  const kinds = need.names.length + need.more;
+  const suffix =
+    (kinds > 1 ? '(' + kinds + ' 種のどれか)' : '') +
+    (count > 1 ? ' ×' + count : '');
+  return need.names[0]!.slice(0, 100 - suffix.length) + suffix;
+};
+const summed: Role[] = ['tool', 'find', 'hand'];
+
+/** What the chosen tasks ask for on this map, merged across tasks. */
+export function pack(tasks: Task[], mapId: string, book: Book): PackRow[] {
+  const rows = new Map<string, PackRow>();
+  for (const task of tasks) {
+    const here = new Set(goalsOn(task, mapId, book));
+    // An item that is found first and handed over later is one entry.
+    const found = new Set<string>();
+    for (const goal of task.goals) {
+      if (goalDone(book, task, goal)) continue;
+      if (!outside(goal) && !here.has(goal)) continue;
+      const left = goal.count - countOf(book, task, goal);
+      for (const need of goal.needs) {
+        const id = need.role + '/' + need.names.join('/');
+        const names = need.names.join('/');
+        if (goal.kind === 'give' && found.has(names)) continue;
+        if (goal.kind === 'get') found.add(names);
+        const count = need.count > 1 ? Math.min(left, need.count) : need.count;
+        const row = rows.get(id);
+        if (!row)
+          rows.set(id, {
+            key: id,
+            role: need.role,
+            need,
+            count,
+            optional: goal.optional,
+            label: '',
+            from: [{ task, goal }],
+          });
+        else {
+          row.count = summed.includes(need.role)
+            ? row.count + count
+            : Math.max(row.count, count);
+          row.optional &&= goal.optional;
+          row.from.push({ task, goal });
+        }
+      }
+    }
+  }
+  return [...rows.values()].map((r) => ({
+    ...r,
+    label: packLabel(r.need, r.count),
+  }));
+}
+export const carried: Role[] = ['key', 'weapon', 'mod', 'gear', 'tool'];
+
+const plain = (name: string) => name.replace(/ ×[\d,]+$/, '');
+/** Every name the app itself can write into the checklist. */
+export const packNames = (catalog: Catalog) =>
+  new Set(
+    catalog.tasks.flatMap((t) =>
+      t.goals.flatMap((g) => g.needs.map((n) => packLabel(n, 1))),
+    ),
+  );
+/**
+ * Ticks and hand-written entries share one list. A ticked entry with a name
+ * the app writes itself is a leftover tick of another plan, unless the user
+ * typed that name.
+ */
+export function splitChecklist(
+  book: Book,
+  rows: PackRow[],
+  names: Set<string>,
+  typed: string[],
+) {
+  const labels = new Set(rows.map((r) => r.label)),
+    bases = new Set(rows.map((r) => plain(r.label)));
+  return {
+    packed: new Set(
+      book.checklist
+        .filter((c) => c.done && labels.has(c.name))
+        .map((c) => c.name),
+    ),
+    own: book.checklist.filter(
+      (c) =>
+        typed.includes(c.name) ||
+        (!bases.has(plain(c.name)) && !(c.done && names.has(plain(c.name)))),
+    ),
+  };
+}
+export const setPacked =
+  (label: string, done: boolean) =>
+  (book: Book): Book => ({
+    ...book,
+    checklist: [
+      ...book.checklist.filter((c) => plain(c.name) !== plain(label)),
+      ...(done ? [{ name: label, done }] : []),
+    ],
+  });
+
+export interface TaskSpot extends Spot {
+  task: Task;
+  goal?: Goal;
+}
+export function spotsOn(task: Task, mapId: string, book: Book): TaskSpot[] {
+  return [
+    ...goalsOn(task, mapId, book).flatMap((goal) =>
+      goal.spots
+        .filter((s) => s.mapId === mapId)
+        .map((s) => ({ ...s, task, goal })),
+    ),
+    ...manualOn(book, task, mapId).map((m) => ({
+      x: m.x,
+      y: m.y,
+      mapId: m.mapId,
+      floor: m.floor,
+      altitude: m.altitude,
+      title: m.source,
+      candidate: m.certainty === '候補',
+      task,
+    })),
+  ];
+}
+
+/** A, B, C … Z, AA. Letters name tasks so that numbers can mean route order. */
+export const letter = (n: number): string =>
+  (n >= 26 ? letter(Math.floor(n / 26) - 1) : '') +
+  String.fromCharCode(65 + (n % 26));
