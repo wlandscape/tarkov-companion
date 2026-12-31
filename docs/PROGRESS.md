@@ -10,3 +10,9 @@
 - Windows で `npm ci`、`npm run verify` 成功。手元の素材を含む 76 件が成功。`npm run check:access` と `npm run check:dist` で一般登録・匿名ログインの無効化、匿名取得の拒否、配信構成と公開設定を確認。
 - CI の実行結果は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象コミットごとに確認する。個人の画像と API 保存データがない clone では関連 4 件がスキップされる。
 - 次は実際の友人との別端末での再接続・退出・位置共有の確認、地図校正と使い勝手の改善。[検証記録](TEST_REPORT.md) の実機項目は CI 対象外。
+
+## PR の自動マージ
+
+- 本家の Allow auto-merge を有効化し、GitHub API で有効なことを確認。既存の main 保護と配信条件を維持する。自動マージは PR ごとに選択する。
+- [AI 向け判断基準](../AGENTS.md)、[予約と解除](../CONTRIBUTING.md#auto-merge)、PR テンプレートを更新。次回もテスト結果、マージ、配信の各段階を区別して確認する。
+- Windows、Node.js 26.15.1 で `npm run verify` 成功。76 件全件成功。予約後の結果は [Actions](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象 PR と main の実行を確認する。
