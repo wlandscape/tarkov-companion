@@ -37,3 +37,27 @@ git switch --no-track -c feature/map-controls upstream/main
 公開が承認された変更だけを `git push -u origin feature/map-controls` で送り、本家の `main` に Pull Request を出します。Fork からの初回実行は管理者の承認を待つ場合があります。管理者は外部の変更、特にワークフロー、スクリプト、依存の差分を確認してから実行を承認します。
 
 レビュアーは `verify` の成功、仕様との一致、非公開データの除外を確認します。本家へのマージで [自動公開](docs/DEPLOYMENT.md) が始まります。共有 DB の変更は別途合意し、既存の配信版との互換性も確認してください。
+
+<a id="auto-merge"></a>
+
+## 4. マージ方法を選ぶ
+
+本家の `main` では最新の main を取り込んだ状態で `verify` が成功する必要があります。レビュー承認は任意です。通常は手動でマージします。影響の小さい修正や小機能で、確認と公開の合意が済んでいれば、PR ごとに自動マージを予約できます。認証・DB・配信設定などの変更は [判断基準](AGENTS.md) に従い手動で確認します。この区分はチームの運用ルールです。
+
+1. 書き込み権限のある人が、テスト待ちの PR で **Enable auto-merge** を選択します。通常は Squash and merge を使います。
+2. コミット内容を確認して **Confirm auto-merge** を押します。必須条件が揃うとマージされ、main の検証と配信が始まります。既にマージ可能な PR には予約ボタンが表示されないため、通常のマージ操作を使います。
+3. 取り消す場合はマージ前に **Disable auto-merge** を選びます。条件を満たした時点で自動実行されるため、追加作業がある場合は予約を先に解除します。
+
+GitHub CLI の例です。`123` は対象の PR 番号に置き換えてください。条件が既に揃っていると即時にマージされる場合があります。
+
+```sh
+gh pr merge 123 --repo wlandscape/tarkov-companion --auto --squash
+```
+
+予約を取り消す場合に限り、次を実行します。
+
+```sh
+gh pr merge 123 --repo wlandscape/tarkov-companion --disable-auto
+```
+
+[GitHub の自動マージの説明](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)
