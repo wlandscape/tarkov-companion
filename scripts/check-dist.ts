@@ -27,8 +27,16 @@ const maps = [
   'Woods',
 ];
 
-/** The current version is at the top, and the new one in v2. */
-function check(folder: string, others: string[], drawings: string[]) {
+/**
+ * The current version is at the top, and the new one in v2. During the trial
+ * without login the new one must not know the shared server at all.
+ */
+function check(
+  folder: string,
+  others: string[],
+  drawings: string[],
+  shared: boolean,
+) {
   const names = readdirSync(folder).sort();
   if (
     names.join('/') !==
@@ -43,9 +51,15 @@ function check(folder: string, others: string[], drawings: string[]) {
   }
 
   const html = readFileSync(join(folder, 'index.html'), 'utf8');
+  const allowed = /connect-src (?:'|&#39;)self(?:'|&#39;) ([^;]*);/.exec(
+    html,
+  )?.[1];
+  const wanted = ['https://json.tarkov.dev'].concat(
+    shared ? [url, url.replace(/^https:/, 'wss:')] : [],
+  );
   if (
     !html.includes('Content-Security-Policy') ||
-    !html.includes(url + ' ' + url.replace(/^https:/, 'wss:'))
+    allowed !== wanted.join(' ')
   ) {
     throw new Error(folder + ' の CSP の接続先が一致しません。');
   }
@@ -65,16 +79,18 @@ function check(folder: string, others: string[], drawings: string[]) {
     }
     if (file.name.endsWith('.js')) {
       const code = readFileSync(join(folder, 'assets', file.name), 'utf8');
+      if (!shared && (code.includes(url) || code.includes(publishableKey)))
+        throw new Error(folder + ' に共有サーバーの設定が含まれています。');
       if (code.includes(url) && code.includes(publishableKey))
         configured = true;
     }
   }
   if (found.sort().join('/') !== drawings.join('/'))
     throw new Error(folder + ' の地図画像が一致しません。');
-  if (!configured)
+  if (shared && !configured)
     throw new Error(folder + ' の配信物に公開設定がありません。');
 }
 
-check('dist', ['v2'], []);
-check('dist/v2', [], maps);
+check('dist', ['v2'], [], true);
+check('dist/v2', [], maps, false);
 console.log('配信ファイル、CSP、公開設定を確認しました。');

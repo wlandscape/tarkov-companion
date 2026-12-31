@@ -21,12 +21,10 @@ const screens = [
 ] as const;
 
 export function App({ runtime }: { runtime: Runtime }) {
-  if ('error' in runtime || (runtime.mode === 'local' && import.meta.env.PROD))
+  if ('error' in runtime)
     return (
       <main className="access" role="alert">
-        {'error' in runtime
-          ? runtime.error
-          : '公開版には共有サーバーの接続設定が必要です。'}
+        {runtime.error}
       </main>
     );
   if (runtime.mode === 'local') return <Session runtime={runtime} />;
@@ -62,7 +60,9 @@ function Shell() {
   const app = useApp();
   const { screen, part } = useRoute();
   const { state, mode, setMode, book, prefs, remote, account } = app;
-  const current = screens.some(([k]) => k === screen) ? screen : 'raid';
+  // Rooms need an account, so without login there is no screen for friends.
+  const shown = screens.filter(([k]) => k !== 'friends' || account);
+  const current = shown.some(([k]) => k === screen) ? screen : 'raid';
   const main = useRef<HTMLElement>(null),
     first = useRef(true);
   useEffect(() => {
@@ -88,7 +88,7 @@ function Shell() {
       <header className="top">
         <span className="wordmark">Tarkov Companion</span>
         <nav aria-label="画面">
-          {screens.map(([key, name, Icon]) => (
+          {shown.map(([key, name, Icon]) => (
             <a
               key={key}
               href={'#/' + key}

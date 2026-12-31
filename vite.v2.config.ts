@@ -6,6 +6,23 @@ import current from './vite.config.ts';
 // current one. Run it after the current version has been built.
 export default defineConfig((env) =>
   mergeConfig(current(env), {
+    plugins: [
+      {
+        // Trial without login: the page may not reach the shared server.
+        name: 'v2-no-server',
+        transformIndexHtml: {
+          order: 'post' as const,
+          handler(html: string) {
+            const closed = html.replace(
+              /(https:\/\/json\.tarkov\.dev)[^;]*;/,
+              '$1;',
+            );
+            if (closed === html) throw new Error('CSP not found.');
+            return closed;
+          },
+        },
+      },
+    ],
     build: {
       emptyOutDir: false,
       assetsDir: 'v2/assets',

@@ -120,13 +120,18 @@ export class BookStore {
       });
     }
   }
+  /** What the current site keeps on this device, or null if it has nothing. */
+  currentBook() {
+    const { mode, owner, migrate, remote } = this.options;
+    if (remote) return null;
+    const book = readBook(mode, current, owner, migrate);
+    return JSON.stringify(book) === JSON.stringify(blank()) ? null : book;
+  }
   /** Replaces this app's local copy with the data of the current site. */
   copyCurrent() {
-    const { mode, owner, migrate, remote } = this.options;
-    if (remote) return false;
     try {
-      const book = readBook(mode, current, owner, migrate);
-      return this.change(() => book);
+      const book = this.currentBook();
+      return !!book && this.change(() => book);
     } catch {
       this.emit({ problem: '現在の版のデータを読み込めませんでした。' });
       return false;

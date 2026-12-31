@@ -73,6 +73,13 @@ it('takes over records in the oldest format of the current site', () => {
   expect(localStorage[LOCAL_WORKSPACE_KEY]).toBe(raw);
   expect(localStorage[bookKey('regular')]).toBeUndefined();
 });
+it('does not empty its records when there is nothing to copy', () => {
+  const store = new BookStore({ mode: 'regular', remote: null });
+  store.change(done('mine'));
+  expect(store.currentBook()).toBeNull();
+  expect(store.copyCurrent()).toBe(false);
+  expect(store.get().book.progress.mine?.status).toBe('done');
+});
 it('keeps modes and accounts apart', () => {
   new BookStore({ mode: 'regular', remote: null }).change(done('pvp'));
   expect(

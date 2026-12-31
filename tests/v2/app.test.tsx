@@ -222,9 +222,36 @@ it('offers another try when the game data cannot be loaded', async () => {
   });
   expect(await ready()).toBeTruthy();
 });
-it('does not start in production without the shared server', async () => {
+it('opens without login in production and asks only for public data', async () => {
   vi.stubEnv('PROD', true);
   await open();
-  expect(screen.getByRole('alert').textContent).toContain('接続設定');
+  expect(await ready()).toBeTruthy();
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  expect(
+    within(screen.getByRole('navigation', { name: '画面' }))
+      .getAllByRole('link')
+      .map((a) => a.textContent),
+  ).toEqual(['レイド', 'タスク', '設定']);
+  // A saved link to the friends screen leads to the raid.
+  await visit('#/friends');
+  expect(await ready()).toBeTruthy();
+  expect(
+    requests.filter(
+      (r) => !r.includes('.svg') && !r.startsWith('https://json.tarkov.dev/'),
+    ),
+  ).toEqual([]);
   vi.unstubAllEnvs();
+});
+it('offers to copy records only where the current site has some', async () => {
+  await open();
+  await ready();
+  await visit('#/settings');
+  const name = '現在の版の記録を写し直す';
+  expect(screen.queryByRole('button', { name })).toBeNull();
+  cleanup();
+  localStorage[bookKey('regular')] = JSON.stringify(
+    setProgress({ first: { status: 'done' } })(blank()),
+  );
+  await open();
+  expect(await screen.findByRole('button', { name })).toBeTruthy();
 });

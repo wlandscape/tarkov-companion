@@ -85,7 +85,10 @@ export function Settings({ part }: { part: string }) {
       <section>
         <h2>現在の版</h2>
         <p>
-          これは試作の新しい版です。現在の版の画面と端末の記録は変えていません。ルームの記録は両方の版で共通です。
+          これは試作の新しい版です。現在の版の画面と記録は変えていません。
+          {account
+            ? 'ルームの記録は両方の版で共通です。'
+            : '試験中はログインがなく、記録はこの端末だけに保存します。仲間と共有するときは現在の版を使ってください。'}
         </p>
         <div className="row">
           <a className="button" href="../">
@@ -175,6 +178,15 @@ export function Settings({ part }: { part: string }) {
 function CopyCurrent() {
   const { store, book, notify } = useApp();
   const [asking, ask] = useState(false);
+  const [available] = useState(() => {
+    try {
+      return store.currentBook() !== null;
+    } catch {
+      return false;
+    }
+  });
+  // Copying nothing would only empty the records of this version.
+  if (!available) return null;
   return (
     <>
       <button type="button" onClick={() => ask(true)}>
