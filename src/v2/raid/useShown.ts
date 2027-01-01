@@ -6,7 +6,7 @@ import {
   type Prefs,
 } from '../data/usePrefs';
 import { useExit } from './choice';
-import { useChoices, usePresent } from './things';
+import { useChoices, usePresent, useThings } from './things';
 
 /** What can be put into the raid one by one. The map shows the chosen ones of a
  *  kind and the others apart from each other. */
@@ -60,6 +60,8 @@ const kindOf: Partial<Record<LayerName, Kind>> = {
     ),
   ),
 };
+/** The classes of keys, which the player either has or not. */
+const classes: LayerName[] = ['keyRare', 'keyGood', 'keyLow'];
 /** All of a kind, only the chosen ones, or nothing. */
 export type Amount = 'all' | 'mine' | 'none';
 
@@ -72,6 +74,7 @@ export function useShown() {
   const { prefs, setPrefs, plan, notify } = useApp();
   const choices = useChoices(),
     present = usePresent(),
+    things = useThings(),
     exit = useExit();
   const count = (kind: Kind) =>
     kind === 'exit'
@@ -98,6 +101,17 @@ export function useShown() {
       : count(kind) && !muted(kind)
         ? 'mine'
         : 'none';
+  const doors = things.filter((t) => t.look === 'key' && t.spots.length);
+  const strange = (c: (typeof choices)[number]) =>
+    c.thing?.look === 'key' && !c.thing.own;
+  /** Of the keys, the map shows the ones that the player has, and no others.
+   *  This is no setting of its own, so it always agrees with the switches. */
+  const owned =
+    !visible('keyTask') &&
+    !visible('keyRest') &&
+    classes.every(visible) &&
+    !narrow('key') &&
+    (muted('key') || !choices.some(strange));
   const change =
     (kind: Kind, to: Amount) =>
     (now: Prefs): Partial<Prefs> => {
@@ -128,6 +142,39 @@ export function useShown() {
     amount,
     /** Whether the open map has anything of it. */
     has: (kind: Kind) => here(kind).length > 0 || count(kind) > 0,
+    /** Whether the open map has doors that need a key. */
+    locked: doors.length > 0,
+    owned,
+    /** How many of the keys that the player has open something here. */
+    owns: doors.filter((t) => t.own).length,
+    /** Whether keys are on the map that the player does not have. */
+    strangers:
+      !owned &&
+      doors.some(
+        (t) =>
+          !t.own &&
+          ((t.urgent && visible('keyTask')) ||
+            (visible('keyRest') && t.layers.some(visible)) ||
+            (t.chosen && !muted('key'))),
+      ),
+    setOwned: (on: boolean) =>
+      setPrefs((now) =>
+        on
+          ? {
+              hidden: without(
+                join(now.hidden, ['keyTask', 'keyRest']),
+                ...classes,
+              ),
+              // Chosen keys that are missing stay away, also in the raid.
+              muted: join(now.muted, ['key']),
+              only: { ...now.only, key: false },
+            }
+          : {
+              hidden: without(now.hidden, 'keyTask'),
+              muted: without(now.muted, 'key'),
+              only: only(now, 'key', usual('key')),
+            },
+      ),
     set: (kind: Kind, to: Amount) => setPrefs(change(kind, to)),
     /** Switches the chosen ones, whatever the others do. */
     mute: (kind: Kind, on: boolean) =>

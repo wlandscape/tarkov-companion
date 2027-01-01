@@ -13,6 +13,7 @@ import { usePrices } from '../data/live';
 import { FloorBar, useFollow } from './FloorBar';
 import { keyNeeds, keysOf, thingOn, type Thing } from './things';
 import { useFloor } from './useFloor';
+import { useShown } from './useShown';
 
 const kinds = [
   [
@@ -110,6 +111,7 @@ function useKeyring() {
 /** All keys: what they are, which ones the player has, and which to bring. */
 export function KeyTab() {
   const { map, catalog, view, setView, ownKeys, mode } = useApp();
+  const shown = useShown();
   const ring = useKeyring();
   const [query, type] = useState('');
   const words = useDeferredValue(query).trim();
@@ -246,7 +248,7 @@ export function KeyTab() {
               checked={own}
               onChange={(e) => narrow({ own: e.target.checked })}
             />
-            持っている鍵だけ
+            持っている鍵のみ
           </label>
         </div>
         <p className="note">
@@ -255,12 +257,22 @@ export function KeyTab() {
         {onMap && <FloorBar things={mapKeys.map((e) => e.thing)} />}
         <ChoiceTools looks={['key']} />
         {ownKeys.size > 0 && (
-          <div className="row">
-            <span className="grow">
-              持っている鍵：全マップで{ownKeys.size}本
-            </span>
-            <ClearButton from="keys" />
-          </div>
+          <>
+            <div className="row">
+              <span className="grow">
+                持っている鍵：全マップで{ownKeys.size}本
+              </span>
+              <ClearButton from="keys" />
+            </div>
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={shown.owned}
+                onChange={(e) => shown.setOwned(e.target.checked)}
+              />
+              持っている鍵のみを地図に表示する
+            </label>
+          </>
         )}
       </div>
       {narrowed && (

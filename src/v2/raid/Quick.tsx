@@ -21,7 +21,7 @@ const names: Partial<Record<LayerName, string>> = {
 
 /** Switches above the map, for when the list of layers is closed. Where
  *  something was chosen, every press goes on from the chosen ones to all of
- *  them, to none, and back. */
+ *  them, to none, and back. Before none, keys stop at the ones in possession. */
 export function Quick() {
   const shown = useShown(),
     present = usePresent();
@@ -39,14 +39,17 @@ export function Quick() {
           : here.some(shown.layer)
             ? 'all'
             : 'none';
-        const next: Amount =
+        const owned = kind === 'key' && now === 'all' && shown.owned;
+        const next: Amount | 'owned' =
           now === 'mine' && here.length
             ? 'all'
-            : now !== 'none'
-              ? 'none'
-              : chosen
-                ? 'mine'
-                : 'all';
+            : kind === 'key' && now === 'all' && shown.owns && shown.strangers
+              ? 'owned'
+              : now !== 'none'
+                ? 'none'
+                : chosen
+                  ? 'mine'
+                  : 'all';
         const ready = here.length > 0 || chosen > 0;
         return (
           <button
@@ -60,6 +63,7 @@ export function Quick() {
                 ? {
                     all: name + 'をすべて表示する',
                     mine: '選んだものだけを表示する',
+                    owned: '持っている鍵のみを表示する',
                     none: name + 'を隠す',
                   }[next]
                 : kind === 'key'
@@ -67,12 +71,19 @@ export function Quick() {
                   : 'このマップにはありません'
             }
             onClick={() => {
-              if (kind) shown.set(kind, next);
+              if (next === 'owned') shown.setOwned(true);
+              else if (kind) shown.set(kind, next);
               else shown.switchLayers(layers, next === 'all');
             }}
           >
             <Sign layer={sign} />
             {name}
+            {owned && shown.owns > 0 && (
+              <small>
+                <span className="hidden-text">持っている鍵のみを表示中：</span>
+                所持
+              </small>
+            )}
             {now === 'mine' && (
               <small>
                 <span className="hidden-text">選んだものだけを表示中：</span>

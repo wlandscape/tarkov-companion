@@ -913,6 +913,22 @@ function Display({
         <section key={title} aria-label={title}>
           <h4>{title}</h4>
           <ul>
+            {names.includes('keyRest') && shown.locked && (
+              <li>
+                <label className="layer">
+                  <Sign layer="keyRest" />
+                  <span className="grow">持っている鍵のみ</span>
+                  <small>{shown.owns || '未所持'}</small>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="持っている鍵のみ"
+                    checked={shown.owned}
+                    onChange={(e) => shown.setOwned(e.target.checked)}
+                  />
+                </label>
+              </li>
+            )}
             {(Object.keys(kinds) as Kind[])
               .filter((k) => names.includes(kinds[k].sign) && shown.count(k))
               .map((k) => (

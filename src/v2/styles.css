@@ -2348,14 +2348,6 @@ summary {
 .quick button:not([aria-pressed='true']) .layer-sign {
   opacity: 0.45;
 }
-/* One line beside the other tools on a small laptop. */
-@media (max-width: 1400px) {
-  .quick button {
-    gap: 4px;
-    padding: 4px 5px;
-    font-size: var(--small);
-  }
-}
 .toolset button {
   white-space: nowrap;
 }
@@ -2368,6 +2360,20 @@ summary {
   font-size: var(--small);
   line-height: 16px;
   text-align: center;
+}
+/* One line beside the other tools on a small laptop. */
+@media (max-width: 1400px) {
+  .quick {
+    gap: 0;
+  }
+  .quick button {
+    gap: 4px;
+    padding: 4px 5px;
+    font-size: var(--small);
+  }
+  .quick small {
+    padding: 0 1px;
+  }
 }
 .fold {
   height: fit-content;
