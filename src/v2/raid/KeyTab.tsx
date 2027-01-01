@@ -252,7 +252,7 @@ export function KeyTab() {
           </label>
         </div>
         <p className="note">
-          「持っている」を押すと、その鍵の種類が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
+          「持っている」を押すと、その鍵の扉が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
         </p>
         {onMap && <FloorBar things={mapKeys.map((e) => e.thing)} />}
         <ChoiceTools looks={['key']} />
@@ -264,14 +264,18 @@ export function KeyTab() {
               </span>
               <ClearButton from="keys" />
             </div>
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={shown.owned}
-                onChange={(e) => shown.setOwned(e.target.checked)}
-              />
-              持っている鍵のみを地図に表示する
-            </label>
+            {shown.owns > 0 && (
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  checked={shown.layer('keyOwn')}
+                  onChange={(e) =>
+                    shown.switchLayer('keyOwn', e.target.checked)
+                  }
+                />
+                持っている鍵を地図に表示する
+              </label>
+            )}
           </>
         )}
       </div>

@@ -71,7 +71,7 @@ export function Quick() {
                   : 'このマップにはありません'
             }
             onClick={() => {
-              if (next === 'owned') shown.setOwned(true);
+              if (next === 'owned') shown.onlyOwned();
               else if (kind) shown.set(kind, next);
               else shown.switchLayers(layers, next === 'all');
             }}

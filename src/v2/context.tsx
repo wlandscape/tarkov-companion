@@ -90,6 +90,21 @@ export const noFilter: Filter = {
   state: '',
   kappa: false,
 };
+const keyLayers: LayerName[] = [
+  'keyOwn',
+  'keyTask',
+  'keyRest',
+  'keyRare',
+  'keyGood',
+  'keyLow',
+];
+const choosableLayers: LayerName[] = [
+  ...keyLayers,
+  'loot',
+  'stash',
+  'sure',
+  'boss',
+];
 /**
  * Places to bring into view, and whether to open the card of the first.
  * Without places, the whole map.
@@ -97,6 +112,8 @@ export const noFilter: Filter = {
 export interface Focus {
   points: (Point & { floor?: string })[];
   at: number;
+  /** What kind of place it is, and whether its card opens. */
+  layer?: LayerName;
   card?: LayerName;
 }
 export interface Session {
@@ -232,8 +249,17 @@ function useModel(session: Session) {
     () => new Set([...prefs.seen, ...crewSeen.keys()]),
     [prefs.seen, crewSeen],
   );
+  const [focus, aim] = useState<Focus | null>(null);
+  /** What was looked up in a list stays on the map, until its kind is
+   *  switched off or it is taken back. */
+  const forget = useCallback(
+    (layers: readonly LayerName[]) =>
+      aim((now) => (now?.layer && layers.includes(now.layer) ? null : now)),
+    [],
+  );
   const putSpots = useCallback(
-    (ids: string[], on: boolean, at = mapId) =>
+    (ids: string[], on: boolean, at = mapId) => {
+      if (!on) forget(choosableLayers);
       setPrefs((now) => {
         const rest = (now.spots[at] ?? []).filter((id) => !ids.includes(id));
         return {
@@ -243,24 +269,27 @@ function useModel(session: Session) {
             muted: now.muted.filter((k) => !ids.some((id) => id.startsWith(k))),
           }),
         };
-      }),
-    [setPrefs, mapId],
+      });
+    },
+    [setPrefs, mapId, forget],
   );
-  /** Keys that the player has, by item id. They are on the map in any case. */
+  /** Keys that the player has, by item id. */
   const ownKeys = useMemo(() => new Set(prefs.keys), [prefs.keys]);
   const putKeys = useCallback(
-    (ids: string[], on: boolean) =>
+    (ids: string[], on: boolean) => {
+      if (!on) forget(keyLayers);
       setPrefs((now) => {
         const rest = now.keys.filter((id) => !ids.includes(id));
         if (!on) return { keys: rest };
         // A key that was just entered is meant to be seen.
-        const seen: string[] = ids.map(keyLayer);
+        const seen: string[] = ['keyOwn', ...ids.map(keyLayer)];
         return {
           keys: [...rest, ...ids],
           hidden: now.hidden.filter((l) => !seen.includes(l)),
         };
-      }),
-    [setPrefs],
+      });
+    },
+    [setPrefs, forget],
   );
   /** Teammates from the room, and from links that were opened. */
   const team = useMemo(() => {
@@ -579,7 +608,6 @@ function useModel(session: Session) {
   }, [catalog, verdicts, kappa, search, words, trader, only, needed]);
 
   const [hot, warm] = useState(''),
-    [focus, aim] = useState<Focus | null>(null),
     [picked, pick] = useState(''),
     [asked, setAsked] = useState<{ task: string; at: number } | null>(null);
   /** Opens a task in the list because its mark was pressed on the map. */
@@ -614,6 +642,7 @@ function useModel(session: Session) {
       aim({
         points,
         at: Date.now(),
+        layer,
         card: points.length === 1 ? layer : undefined,
       });
       if (screenNow() !== 'raid') go('raid');
@@ -779,6 +808,7 @@ function useModel(session: Session) {
     hot,
     warm,
     focus,
+    forget,
     look,
     survey,
     show,

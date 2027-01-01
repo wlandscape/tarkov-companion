@@ -167,6 +167,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         scav: 'exit',
         route: 'none',
         me: 'none',
+        keyOwn: 'key',
         keyTask: 'key',
         keyRare: 'key',
         keyGood: 'key',
@@ -913,22 +914,6 @@ function Display({
         <section key={title} aria-label={title}>
           <h4>{title}</h4>
           <ul>
-            {names.includes('keyRest') && shown.locked && (
-              <li>
-                <label className="layer">
-                  <Sign layer="keyRest" />
-                  <span className="grow">持っている鍵のみ</span>
-                  <small>{shown.owns || '未所持'}</small>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label="持っている鍵のみ"
-                    checked={shown.owned}
-                    onChange={(e) => shown.setOwned(e.target.checked)}
-                  />
-                </label>
-              </li>
-            )}
             {(Object.keys(kinds) as Kind[])
               .filter((k) => names.includes(kinds[k].sign) && shown.count(k))
               .map((k) => (
@@ -948,15 +933,17 @@ function Display({
                 </li>
               ))}
             {names.map((l) =>
-              present(l, true) ? (
+              present(l) ? (
                 <li key={l}>
                   <label className="layer">
                     <Sign layer={l} />
                     <span className="grow">{layerNames[l]}</span>
-                    {!present(l) && <small>未所持</small>}
+                    {l === 'keyOwn' && <small>{shown.owns}</small>}
+                    {l === 'keyTask' && <small>未所持{shown.lacks}</small>}
                     <input
                       type="checkbox"
                       role="switch"
+                      aria-label={layerNames[l]}
                       checked={l === 'rest' ? rest : shown.layer(l)}
                       onChange={(e) => {
                         const on = e.target.checked;
@@ -970,7 +957,14 @@ function Display({
                 <li key={l} className="layer absent">
                   <Sign layer={l} />
                   <span className="grow">{layerNames[l]}</span>
-                  <small>なし</small>
+                  {/* A switch that changes nothing would only confuse. */}
+                  <small>
+                    {!present(l, true)
+                      ? 'なし'
+                      : l === 'keyTask'
+                        ? '所持済み'
+                        : '未所持'}
+                  </small>
                 </li>
               ),
             )}

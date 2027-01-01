@@ -181,6 +181,12 @@ function lockedRooms(l: Loot, map: MapInfo, floor = '') {
   return rooms.size ? [locked + [...rooms].join('、')] : [];
 }
 
+/** Each key answers to one of three switches, so that every one of them has an
+ *  effect. Those for the classes narrow it down, but not for needed keys. */
+export const sideOf = (t: Thing): LayerName =>
+  t.own ? 'keyOwn' : t.urgent ? 'keyTask' : 'keyRest';
+export const keyOn = (t: Thing, on: (l: LayerName) => boolean) =>
+  on(sideOf(t)) && (!!t.urgent || t.layers.some(on));
 /** One entry for each key, with all the doors that it opens. */
 export function keysOf(
   locks: Lock[],
@@ -570,16 +576,21 @@ export function usePresent() {
     if (l === 'transit') return map!.transits.length > 0;
     if (l === 'gate') return !!gates[map!.key];
     if (l === 'stash') return !!map!.stashes?.length;
-    if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
-    const every = any || !prefs.hidden.includes('keyRest');
+    if (l.startsWith('key'))
+      return things.some((t) => {
+        if (t.look !== 'key' || !t.spots.length) return false;
+        if (l === 'keyOwn') return any || !!t.own;
+        if (l === 'keyTask') return !!t.urgent && (any || !t.own);
+        if (l === 'keyRest') return sideOf(t) === l;
+        return (
+          !t.urgent &&
+          t.layers.includes(l) &&
+          (any || t.own || !prefs.hidden.includes('keyRest'))
+        );
+      });
     return (
       !layerTiles[l] ||
-      things.some(
-        (t) =>
-          t.spots.length &&
-          t.layers.includes(l) &&
-          (t.look !== 'key' || l === 'keyTask' || t.own || every),
-      )
+      things.some((t) => t.spots.length && t.layers.includes(l))
     );
   };
 }

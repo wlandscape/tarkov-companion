@@ -29,8 +29,9 @@ it('starts with the layers that help to plan a raid', () => {
     '地下の出入口',
     '漁る場所',
     '隠しスタッシュ',
+    // The classes only show the keys that the player has.
+    '持っている鍵',
     'タスクに必要な鍵',
-    // Of these only the keys that the player has.
     'レアな鍵',
     'うまい鍵',
     '優先度が低い鍵',

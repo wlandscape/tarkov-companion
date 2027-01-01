@@ -53,11 +53,11 @@ import { exitOf, useExit, useShut, useStart } from './choice';
 import {
   choosable,
   comesAt,
+  keyOn,
   layerTiles,
   linesOn,
   stashId,
   useThings,
-  type Thing,
 } from './things';
 import { kinds, useShown } from './useShown';
 
@@ -613,20 +613,15 @@ export function useStage(
             dashed: h.kind === 'mortar',
             fill: { mortar: 0.04, border: 0.1 }[h.kind as string] ?? 0.22,
           });
-    /** A class of keys stands for the ones that the player has. */
-    const held = (t: Thing, layer: string) =>
-      t.look !== 'key' || layer === 'keyTask' || t.own || shown('keyRest');
     for (const t of things) {
-      // Keys for the tasks in the raid have a switch of their own.
-      const wanted = t.urgent && (t.look !== 'key' || shown('keyTask'));
+      const on = t.look === 'key' ? keyOn(t, shown) : t.layers.some(shown);
+      // The chosen ones do not keep out what is needed.
+      const wanted = t.urgent && (t.look !== 'key' || on);
       if (
         !wanted &&
         !(t.chosen && !off.has(t.look)) &&
         !asked(...t.spots) &&
-        (t.absent ||
-          t.chosen ||
-          narrow.has(t.look) ||
-          !t.layers.some((l) => shown(l) && held(t, l)))
+        (t.absent || t.chosen || narrow.has(t.look) || !on)
       )
         continue;
       t.spots.forEach((s, i) => {
