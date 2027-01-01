@@ -449,6 +449,13 @@ it('handles login failure, creates, joins, leaves and signs out via the room UI 
   await waitFor(() =>
     expect(rpc).toHaveBeenCalledWith('leave_room', { p_room: room.id }),
   );
+  // Leaving has to end first. Until then the button cannot be pressed.
+  await waitFor(() =>
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'ログアウト' })
+        .disabled,
+    ).toBe(false),
+  );
   await act(async () => {
     click('ログアウト');
   });
