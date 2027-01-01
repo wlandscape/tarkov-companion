@@ -60,6 +60,8 @@ export interface Goal {
   notes: string[];
   /** When it has to be done, such as "夜のみ". Missing for most goals. */
   time?: string;
+  /** Has to be done in one raid or without dying. */
+  once?: true;
   needs: Need[];
   spots: Spot[];
   /** The keys or maps differ from the data because the wiki is right. */

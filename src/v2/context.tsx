@@ -18,7 +18,13 @@ import type { Fix, Mode, Progress } from '../types/raid';
 import { keyLayer } from './data/keys';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
-import { judging, usePrefs, type LayerName, type View } from './data/usePrefs';
+import {
+  judging,
+  usePrefs,
+  type LayerName,
+  type Prefs,
+  type View,
+} from './data/usePrefs';
 import { codesOf, colorsOf } from './logic/codes';
 import { kappaTasks } from './logic/kappa';
 import { belongsTo, rankMaps, touches } from './logic/plan';
@@ -296,13 +302,26 @@ function useModel(session: Session) {
     [],
   );
   const change = useCallback(
-    (patch: Patch, text?: string, undo?: Patch) => {
+    (
+      patch: Patch,
+      text?: string,
+      undo?: Patch,
+      /** What else comes back with the records. */
+      back?: Partial<Prefs>,
+    ) => {
       const { raidMap, exit } = store.get().book;
       const ok = store.change(patch);
       // The records have room for one map only.
       if (ok && raidMap && raidMap !== store.get().book.raidMap)
         setPrefs((now) => ({ exits: { ...now.exits, [raidMap]: exit } }));
-      if (ok && text) notify(text, undo && (() => store.change(undo)));
+      if (ok && text)
+        notify(
+          text,
+          undo &&
+            (() => {
+              if (store.change(undo) && back) setPrefs(back);
+            }),
+        );
       return ok;
     },
     [store, notify, setPrefs],

@@ -177,6 +177,85 @@ it('plans, runs and records a raid without touching the current records', async 
   expect(saved().progress.first?.status).toBe('active');
   expect(localStorage[bookKey('regular')]).toBe(old);
 });
+it('cancels a raid as if it had never begun, and takes that back', async () => {
+  await open();
+  fireEvent.click(await ready());
+  const prefs = () =>
+    JSON.parse(localStorage[localKey('prefs', 'regular')]!) as {
+      before: unknown;
+    };
+  const more = () =>
+    fireEvent.click(screen.getAllByRole('button', { name: '1つ増やす' })[0]!);
+  // One was hidden in an earlier raid.
+  press(/^レイド開始/);
+  more();
+  press('レイドを終了して記録する');
+  press('記録して終了する');
+  expect(saved().progress.first).toMatchObject({ counts: { hide: 1 } });
+  expect(prefs().before).toBeNull();
+  press(/^レイド開始/);
+  more();
+  press('レイドを中止する');
+  expect(saved()).toMatchObject({
+    start: null,
+    progress: { first: { chosen: true, counts: { hide: 1 } } },
+  });
+  expect(prefs().before).toBeNull();
+  press(/^元に戻す：レイドを中止し/);
+  expect(saved().start).toBeTypeOf('number');
+  expect(saved().progress.first?.counts).toEqual({ hide: 2 });
+  // The start is known again, so it can be cancelled once more.
+  press('レイドを中止する');
+  expect(saved().progress.first?.counts).toEqual({ hide: 1 });
+});
+it('records a raid without a way out: found items and lost keys are gone', async () => {
+  await open();
+  await ready();
+  fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+  fireEvent.click(await ready());
+  fireEvent.click(screen.getByRole('tab', { name: /^鍵/ }));
+  press('寮の鍵 Aを持っている');
+  const prefs = () =>
+    JSON.parse(localStorage[localKey('prefs', 'regular')]!) as {
+      keys: string[];
+    };
+  press(/^レイド開始/);
+  fireEvent.click(screen.getByLabelText('達成：either text'));
+  // The key was used for a goal that is done by now.
+  for (let i = 0; i < 3; i++)
+    fireEvent.click(screen.getAllByRole('button', { name: '1つ増やす' })[0]!);
+  press('レイドを終了して記録する');
+  const dialog = within(document.querySelector('dialog')!);
+  const complete = () =>
+    dialog.getAllByLabelText<HTMLInputElement>(
+      'トレーダーへの報告を済ませ、タスクを完了にする',
+    );
+  expect(complete().filter((c) => c.checked)).toHaveLength(1);
+  expect(dialog.queryByText('元に戻す目標')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: '帰還できなかった' }));
+  expect(complete().filter((c) => c.checked)).toHaveLength(0);
+  const back = within(dialog.getByRole('region', { name: '元に戻す目標' }));
+  const risk = back.getByRole<HTMLInputElement>('checkbox');
+  expect(risk.checked).toBe(true);
+  // Whoever knows better keeps it.
+  fireEvent.click(risk);
+  expect(complete().filter((c) => c.checked)).toHaveLength(1);
+  fireEvent.click(risk);
+  fireEvent.click(dialog.getByLabelText('寮の鍵 A'));
+  fireEvent.click(dialog.getByRole('button', { name: '記録して終了する' }));
+  expect(saved()).toMatchObject({
+    start: null,
+    progress: {
+      first: { chosen: true, counts: { hide: 3 } },
+      second: { status: 'open', chosen: true, counts: { either: 0 } },
+    },
+  });
+  expect(prefs().keys).toEqual([]);
+  press(/^元に戻す：帰還できなかった/);
+  expect(saved().start).toBeTypeOf('number');
+  expect(saved().progress.second?.counts).toEqual({ either: 1 });
+  expect(prefs().keys).toEqual(['key-1']);
+});
 it('shows the bundled drawing with its author and license', async () => {
   await open();
   await waitFor(() => expect(document.querySelector('.drawing')).toBeTruthy());

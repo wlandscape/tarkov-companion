@@ -1,14 +1,28 @@
 import { ExternalLink, MapPin, Timer } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
-import { goalsAt, goalsOn, outside, packTitle, unpacked } from '../logic/plan';
+import {
+  goalsAt,
+  goalsOn,
+  outside,
+  pack,
+  packTitle,
+  unpacked,
+} from '../logic/plan';
 import {
   allGoalsDone,
   goalDone,
   revertProgress,
   setProgress,
 } from '../logic/progress';
+import {
+  countsOf,
+  putBack,
+  setbackId,
+  setbacks,
+  sinceStart,
+} from '../logic/outcome';
 import { assess } from '../logic/unlock';
 import { roles, type Goal, type Task } from '../types';
 import {
@@ -17,6 +31,7 @@ import {
   Dialog,
   People,
   PersonFilter,
+  Segmented,
   TraderTag,
   WikiLink,
   Hours,
@@ -30,7 +45,7 @@ import { LiveSpots } from './Spots';
 
 /** Exit, time and the start button stay visible below the plan. */
 export function Departure() {
-  const { map, book, change, planned, survey, spots, setPrefs, exitOn } =
+  const { map, book, change, planned, survey, spots, prefs, setPrefs, exitOn } =
     useApp();
   const { missing } = usePack();
   if (!map) return null;
@@ -70,7 +85,10 @@ export function Departure() {
         onClick={() => {
           const start = Date.now();
           survey();
-          setPrefs({ seen: [] });
+          setPrefs({
+            seen: [],
+            before: { counts: countsOf(book), guests: prefs.guests },
+          });
           change((b) => ({
             ...b,
             start,
@@ -321,11 +339,49 @@ export function Running() {
   );
 }
 
+const noCounts = {};
+/** What belongs to the running raid alone, and comes back with "undo". */
+const raidOnly = { start: null, seen: [], before: null };
+
 export function RaidEnd() {
-  const { book, map, openMap } = useApp();
+  const { book, map, openMap, catalog, change, prefs, setPrefs } = useApp();
+  const { state, locate } = useApp();
   const [ending, end] = useState(false);
+  /** As if the raid had never begun. The plan stays. */
+  function cancel() {
+    const { start, seen, before, guests } = prefs,
+      { start: began } = book;
+    const counted = before
+      ? sinceStart(
+          book,
+          before.counts,
+          catalog.tasks.filter((t) => book.progress[t.id]?.chosen),
+        )
+      : [];
+    const ids = [...new Set(counted.map((c) => c.task.id))];
+    const ok = change(
+      (b) => putBack(counted)({ ...b, start: null }),
+      'レイドを中止し、準備画面に戻りました。' +
+        (counted.length
+          ? '開始後に付けた達成のチェックも元に戻しました。'
+          : ''),
+      (b) => ({ ...revertProgress(book, ids)(b), start: began }),
+      { start, seen, before, guests },
+    );
+    if (!ok) return;
+    setPrefs({ ...raidOnly, ...(before && { guests: before.guests }) });
+    if (state.sharing) void locate(null, false);
+  }
   return (
     <div className="departure">
+      {/* Not where the start button was, or a double click would cancel. */}
+      <button
+        type="button"
+        title="記録せずに準備画面へ戻ります。計画は残ります"
+        onClick={cancel}
+      >
+        レイドを中止する
+      </button>
       <button
         type="button"
         className="start"
@@ -367,11 +423,19 @@ export function useAwake(on: boolean) {
   }, [on]);
 }
 
-/** Records the raid: progress is kept, finished tasks open new ones. */
+const outcomes = [
+  ['back', '帰還した'],
+  ['lost', '帰還できなかった'],
+] as const;
+
+/** Records the raid: progress is kept, finished tasks open new ones. Who did
+ *  not get out loses what depended on it. */
 function Finish({ close }: { close: () => void }) {
   const app = useApp();
   const { book, catalog, planned, change, state, prefs, verdicts } = app;
-  const { judged, guests, plan, guide } = app;
+  const { judged, guests, plan, guide, ownKeys } = app;
+  const [outcome, came] = useState<'back' | 'lost'>('back');
+  const lost = outcome === 'lost';
   // Teammates record their own tasks themselves.
   const tasks = catalog.tasks.filter(
     (t) => planned.has(t.id) && !guests.has(t.id),
@@ -385,26 +449,53 @@ function Finish({ close }: { close: () => void }) {
     );
   });
   const [turned, turn] = useState<Record<string, boolean>>({});
-  const done = useMemo(
-    () =>
-      tasks
-        .filter((t) => turned[t.id] ?? allGoalsDone(book, t))
-        .map((t) => t.id),
-    [tasks, turned, book],
-  );
-  const { own } = usePack();
+  /** Goals that count although the raid went wrong, and keys that are gone. */
+  const [kept, keep] = useState<string[]>([]);
+  const [gone, lose] = useState<string[]>([]);
+  const atRisk = lost
+    ? setbacks(book, prefs.before?.counts ?? noCounts, tasks)
+    : [];
+  const back = atRisk.filter((s) => !kept.includes(setbackId(s)));
+  const after = putBack(back)(book);
+  const done = tasks
+    .filter((t) => turned[t.id] ?? allGoalsDone(after, t))
+    .map((t) => t.id);
+  const { own, bring, keys } = usePack();
+  /** Keys of the player that were taken along. */
+  const carried = (() => {
+    const names = new Set([
+      // Goals that were done needed their keys as well.
+      ...pack(tasks, book.raidMap, { ...book, progress: {} })
+        .filter((r) => r.role === 'key')
+        .flatMap((r) => r.need.names),
+      ...bring,
+      ...keys.map((k) => k.title),
+    ]);
+    const locks = catalog.maps.find((m) => m.id === book.raidMap)?.locks ?? [];
+    return [
+      ...new Map(
+        locks
+          .filter((l) => ownKeys.has(l.key) && names.has(l.title))
+          .map((l) => [l.key, l.title]),
+      ),
+    ];
+  })();
+  const losing = lost
+    ? gone.filter((k) => carried.some(([id]) => id === k))
+    : [];
   const temporary = book.pins.filter((p) => p.temporary).length;
   function record() {
-    const before = book;
+    const before = book,
+      touched = [...new Set([...done, ...back.map((s) => s.task.id)])];
     const patch = (b: typeof book) =>
       setProgress(
         Object.fromEntries(
           done.map((id) => [id, { status: 'done', chosen: false } as const]),
         ),
       )({
-        ...b,
+        ...putBack(back)(b),
         start: null,
-        checklist: unpacked(b, catalog, new Set(own.map((c) => c.name))),
+        checklist: unpacked(b, catalog, new Set(own.map((c) => c.name)), lost),
         pins: b.pins.filter((p) => !p.temporary),
       });
     const next = assess(catalog, patch(book), prefs.player, judged).verdicts;
@@ -417,14 +508,16 @@ function Finish({ close }: { close: () => void }) {
       .join('、');
     const ok = change(
       patch,
-      'レイドを記録しました。' +
+      (lost
+        ? '帰還できなかったレイドとして記録しました。'
+        : 'レイドを記録しました。') +
         (opened.length
           ? '新たに受注可能になったタスク：' +
             names +
             (opened.length > 3 ? 'ほか' + (opened.length - 3) + '件' : '')
           : ''),
       (b) => ({
-        ...revertProgress(before, done)(b),
+        ...revertProgress(before, touched)(b),
         start: before.start,
         checklist: before.checklist,
         pins: [
@@ -434,16 +527,34 @@ function Finish({ close }: { close: () => void }) {
           ),
         ],
       }),
+      {
+        start: prefs.start,
+        seen: prefs.seen,
+        before: prefs.before,
+        ...(losing.length && { keys: prefs.keys }),
+      },
     );
     if (ok && helped.length) guide(helped, false);
     if (state.sharing) void app.locate(null, false);
     if (ok) {
-      app.setPrefs({ start: null, seen: [] });
+      app.setPrefs(raidOnly);
+      if (losing.length) app.putKeys(losing, false);
       close();
     }
   }
   return (
     <Dialog title="レイドの記録" close={close}>
+      <Segmented
+        label="レイドの結果"
+        value={outcome}
+        options={outcomes}
+        change={came}
+      />
+      {lost && (
+        <p className="note">
+          死亡、行方不明、途中で退出した場合はこちらで記録します。次のレイドに備えて、持ち物のチェックは鍵も含めて外します。
+        </p>
+      )}
       {tasks.length ? (
         <>
           <p className="note">達成した目標にチェックを入れてください。</p>
@@ -494,6 +605,55 @@ function Finish({ close }: { close: () => void }) {
         <p>
           記録する自分のタスクはありません。タイマーを止めて準備画面に戻ります。
         </p>
+      )}
+      {atRisk.length > 0 && (
+        <section className="group" aria-label="元に戻す目標">
+          <h3>元に戻す目標</h3>
+          <p className="note">
+            脱出が必要な目標、入手したアイテムの目標、1回のレイドで終える目標は、達成を取り消します。達成のままにする目標は、チェックを外してください。
+          </p>
+          {atRisk.map((s) => (
+            <label className="inline" key={setbackId(s)}>
+              <input
+                type="checkbox"
+                checked={!kept.includes(setbackId(s))}
+                onChange={(e) =>
+                  keep(
+                    e.target.checked
+                      ? kept.filter((k) => k !== setbackId(s))
+                      : [...kept, setbackId(s)],
+                  )
+                }
+              />
+              <Code task={s.task} />
+              <span className="grow">{s.goal.text}</span>
+            </label>
+          ))}
+        </section>
+      )}
+      {lost && carried.length > 0 && (
+        <section className="group" aria-label="失った鍵">
+          <h3>失った鍵</h3>
+          <p className="note">
+            チェックを入れた鍵は「持っている」から外します。セキュアコンテナに入れていた鍵は失いません。
+          </p>
+          {carried.map(([id, title]) => (
+            <label className="inline" key={id}>
+              <input
+                type="checkbox"
+                checked={gone.includes(id)}
+                onChange={(e) =>
+                  lose(
+                    e.target.checked
+                      ? [...gone, id]
+                      : gone.filter((k) => k !== id),
+                  )
+                }
+              />
+              {title}
+            </label>
+          ))}
+        </section>
       )}
       {helped.length > 0 && (
         <p className="note">

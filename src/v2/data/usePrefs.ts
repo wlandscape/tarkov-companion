@@ -144,6 +144,14 @@ const schema = z.object({
     })
     .nullable()
     .default(null),
+  /** What was counted when the running raid began, to go back to it. */
+  before: z
+    .object({
+      counts: z.record(z.string(), z.record(z.string(), z.number())),
+      guests: z.record(z.string(), z.array(z.string())),
+    })
+    .nullable()
+    .default(null),
   /** Judges which tasks can be taken. Undefined: once something is entered. */
   judge: z.boolean().optional(),
   /** Plans of up to three teammates, by map. They come from shared links. */
@@ -186,6 +194,7 @@ export const noPlans = {
   keys: [],
   seen: [],
   start: null,
+  before: null,
   team: [],
   guests: {},
 } satisfies Partial<Prefs>;
