@@ -69,9 +69,8 @@ export interface Mark extends Point {
   level?: string;
   /** Writes the floor on the mark. */
   badge?: boolean;
-  /** Initials of the people who need the task, and whether one is the user. */
-  people?: string;
-  mine?: boolean;
+  /** Letters and colors of the people who want to go there. */
+  people?: { text: string; color: string }[];
   pick?: () => void;
   move?: (p: Point) => void;
 }
@@ -229,10 +228,15 @@ function face(mark: Mark) {
     level.textContent = mark.level;
     el.append(level);
   }
-  if (mark.people) {
+  if (mark.people?.length) {
     const people = document.createElement('small');
-    people.className = 'mark-people' + (mark.mine ? ' mine' : '');
-    people.textContent = mark.people;
+    people.className = 'mark-people';
+    for (const { text, color } of mark.people) {
+      const one = document.createElement('b');
+      one.textContent = text;
+      one.style.backgroundColor = color;
+      people.append(one);
+    }
     el.append(people);
   }
   if (mark.named || mark.tag) {
@@ -714,9 +718,9 @@ export function MapCanvas({
             body,
             x: a.x,
             // The initials of the people hang below the mark.
-            y: a.y + (a.mark.people ? 7 * scale : 0),
+            y: a.y + (a.mark.people?.length ? 7 * scale : 0),
             width: (body.offsetWidth || 24) * scale,
-            height: (a.mark.people ? 40 : 26) * scale,
+            height: (a.mark.people?.length ? 40 : 26) * scale,
           };
         });
       spread(codes, fixed).forEach((to, i) => {

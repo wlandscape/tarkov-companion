@@ -81,6 +81,8 @@ const view = z.object({
       missing: flag,
     })
     .prefault({}),
+  /** What the others in the room have done. */
+  crew: z.object({ view: text, trader: text, map: text }).prefault({}),
   /** The list of keys. */
   keys: z
     .object({

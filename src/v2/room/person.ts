@@ -6,6 +6,7 @@ import {
   routeSchema,
   type Fix,
 } from '../../types/raid';
+import { markerColorOptions } from '../../types/domain';
 import { cleanName } from '../data/useSite';
 import { listSchema } from '../pictures/list';
 
@@ -59,6 +60,11 @@ export const personSchema = z.object({
   tasks: z.record(key, keys),
   /** Other tasks that were accepted from a trader, if the player shows them. */
   held: keys,
+  /** Finished tasks. Null: the player does not show them, or has an older
+   *  version, which does not send any. */
+  done: z.array(key).max(1000).nullable().catch(null),
+  /** The color that the player would like to have. */
+  color: z.enum(markerColorOptions).optional().catch(undefined),
   /** Places, keys and enemies in the raid, by map. */
   spots: z.record(key, keys),
   /** The ones of them that are done. */

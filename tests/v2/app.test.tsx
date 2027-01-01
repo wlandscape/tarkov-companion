@@ -896,7 +896,7 @@ it('opens the plan of a teammate without touching the own records', async () => 
     within(dialog).getByRole('button', { name: 'レイドに追加する' }),
   );
   expect(document.querySelector('.mark-task')?.textContent).toBe('P232B');
-  expect(document.querySelector('.task.chosen .guest')!.textContent).toBe('B');
+  expect(names(document.querySelector('.task.chosen')!)).toEqual(['B']);
   expect(saved().exit).toBe('Crossroads');
   // The things to carry are up to the teammate.
   fireEvent.click(screen.getByRole('tab', { name: /^持ち物/ }));
@@ -1082,9 +1082,7 @@ it('gathers the plans of a group in one link and shows who needs what', async ()
   const row = screen
     .getByLabelText('first nameをレイドに追加する')
     .closest('li')!;
-  expect([...row.querySelectorAll('.guest')].map((e) => e.textContent)).toEqual(
-    ['自分', 'B', 'momo'],
-  );
+  expect(names(row)).toEqual(['自分', 'B', 'momo']);
   const codes = () =>
     [...document.querySelectorAll('.mark-task')].map(
       (e) => e.firstChild!.textContent + e.querySelector('small')!.textContent,
@@ -1093,7 +1091,7 @@ it('gathers the plans of a group in one link and shows who needs what', async ()
   expect(codes()).toHaveLength(3);
   // Only the tasks of one person, in the list and on the map.
   const people = screen.getByRole('group', {
-    name: '誰のタスクを表示するか',
+    name: '地図と一覧に表示する人',
   });
   fireEvent.click(within(people).getByRole('button', { name: 'B' }));
   expect(codes()).toEqual(['P232BDM']);
@@ -1373,6 +1371,12 @@ it('turns the map with the compass and closes what is open with Escape', async (
   expect(tool().getAttribute('aria-pressed')).toBe('false');
 });
 
+/** The people shown with something, without their letters. */
+const names = (box: Element) =>
+  [...box.querySelectorAll('.people .who')].map(
+    (e) => e.lastChild!.textContent,
+  );
+
 /** A friend in the same room, without a page. */
 async function friend(code: string, more: object = {}) {
   const kept = new Map<string, string>();
@@ -1391,6 +1395,7 @@ async function friend(code: string, more: object = {}) {
       exit: { mapId: '', title: '' },
       tasks: {},
       held: [],
+      done: null,
       spots: {},
       seen: [],
       pins: [],
@@ -1583,7 +1588,10 @@ it('shares tasks, places and the exit in a room, and takes nothing over unasked'
   await waitFor(() =>
     expect(bob.get().people[0]!.person.exit.title).toBe('Crossroads'),
   );
-  // Accepted tasks that are not in the raid stay private until that is chosen.
+  // Accepted tasks that are not in the raid are only sent while that is chosen.
+  await visit('#/friends');
+  fireEvent.click(screen.getByLabelText(/受注中のタスクも共有する/));
+  await visit('#/raid');
   const theirs = () => bob.get().people[0]!.person;
   const first = () => screen.getByLabelText('first nameをレイドに追加する');
   await visit('#/tasks/first');
@@ -2036,4 +2044,129 @@ it('takes over the progress of TarkovTracker once it is agreed to, and back', as
   expect(saved().progress.first).toBeUndefined();
   expect(JSON.stringify({ ...localStorage })).not.toContain(token);
   expect(document.body.innerHTML).not.toContain(token);
+});
+
+it('registers the tasks that were finished before, and takes them back', async () => {
+  await open();
+  await ready();
+  await visit('#/tasks/finished');
+  const enter = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'まとめて登録する' });
+  // Nothing is guessed before the level is known.
+  expect(enter().disabled).toBe(true);
+  press('終わったタスクを選ぶ');
+  fireEvent.click(screen.getByRole('checkbox', { name: /third name/ }));
+  expect(enter().disabled).toBe(false);
+  fireEvent.click(enter());
+  expect(document.querySelector('dialog')!.textContent).toContain(
+    '3件を完了にしますか',
+  );
+  expect(saved().progress.third).toBeUndefined();
+  press('登録する');
+  const states = () =>
+    ['first', 'second', 'third', 'hunt'].map(
+      (id) => saved().progress[id]?.status ?? 'open',
+    );
+  expect(states()).toEqual(['done', 'done', 'done', 'open']);
+  press('未受注に戻す');
+  expect(states()).toEqual(['open', 'open', 'open', 'open']);
+});
+
+/** Makes a room and gives its code. */
+async function room(agree: boolean) {
+  await visit('#/friends');
+  const box =
+    screen.getByLabelText<HTMLInputElement>(
+      /受注中と終了済みのタスクも共有する/,
+    );
+  // It is asked before anything is sent.
+  expect(box.checked).toBe(true);
+  if (!agree) fireEvent.click(box);
+  press('ルームを作る');
+  return screen
+    .getByLabelText<HTMLInputElement>('招待リンク')
+    .value.split('/')
+    .at(-1)!;
+}
+const withTasks = () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify(
+    setProgress({ first: { status: 'done' }, second: { status: 'active' } })(
+      blank(),
+    ),
+  );
+};
+
+it('sends finished tasks only to a room for which that was agreed', async () => {
+  withTasks();
+  await open(relay.dial);
+  await screen.findByLabelText('second nameをレイドに追加する');
+  const bob = await friend(await room(false));
+  const theirs = () => bob.get().people[0]!.person;
+  try {
+    await waitFor(() => expect(bob.get().people).toHaveLength(1));
+    expect([theirs().done, theirs().held]).toEqual([null, []]);
+    fireEvent.click(screen.getByLabelText('終了済みのタスクも共有する'));
+    await waitFor(() => expect(theirs().done).toEqual(['first']));
+    expect(theirs().held).toEqual([]);
+    fireEvent.click(screen.getByLabelText('終了済みのタスクも共有する'));
+    await waitFor(() => expect(theirs().done).toBeNull());
+  } finally {
+    bob.leave();
+  }
+});
+
+it('shows who has finished which task and who wants to go where', async () => {
+  withTasks();
+  await open(relay.dial);
+  await screen.findByLabelText('second nameをレイドに追加する');
+  const bob = await friend(await room(true), {
+    done: ['hunt'],
+    held: ['first'],
+    color: 'rose',
+    exit: { mapId: customs, title: 'Crossroads' },
+    tasks: { second: [] },
+  });
+  try {
+    await waitFor(() =>
+      expect(bob.get().people[0]!.person).toMatchObject({
+        done: ['first'],
+        held: ['second'],
+      }),
+    );
+    await visit('#/friends/tasks');
+    const cells = (name: string) =>
+      [
+        ...screen
+          .getByRole('rowheader', { name: new RegExp(name) })
+          .closest('tr')!
+          .querySelectorAll('td'),
+      ].map((c) => c.textContent);
+    await waitFor(() =>
+      expect(cells('second name')).toEqual(['受注中', 'レイドに追加']),
+    );
+    expect(cells('first name')).toEqual(['終了済み', '受注中']);
+    fireEvent.click(screen.getByRole('button', { name: /^すべて/ }));
+    expect(cells('hunt name')).toEqual(['未完了', '終了済み']);
+    expect(cells('high name')).toEqual(['未完了', '未完了']);
+
+    await visit('#/friends/places');
+    expect(cells('second name')).toEqual(['', 'BBob']);
+    expect(cells('脱出地点')).toEqual(['', 'BBob']);
+
+    // The same letter and color are on the map.
+    await visit('#/raid');
+    const badge = document.querySelector<HTMLElement>(
+      '.mark-task .mark-people > b',
+    )!;
+    expect(badge.textContent).toBe('B');
+    const list = document.querySelector<HTMLElement>('.people .who > b')!;
+    expect(list.style.backgroundColor).toBe(badge.style.backgroundColor);
+
+    await visit('#/tasks/hunt');
+    expect(screen.getByText('仲間の状況').parentElement!.textContent).toContain(
+      'Bob 終了済み',
+    );
+  } finally {
+    bob.leave();
+  }
 });

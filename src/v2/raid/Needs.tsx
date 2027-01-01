@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useApp } from '../context';
 import { setPacked, type PackRow } from '../logic/plan';
 import type { Role, Task } from '../types';
-import { Code } from '../ui/parts';
+import { Code, Who } from '../ui/parts';
 import { usePack } from './PackTab';
 
 interface Entry {
@@ -44,7 +44,8 @@ export function Needs() {
     ].join('\n'),
     tasks: tasksOf(r),
   });
-  const lists: [string, Entry[]][] = [
+  /** What to bring, and the teammate who does so. */
+  const lists: [string, Entry[], string?][] = [
     ...groups.map(([title, roles]): [string, Entry[]] => [
       title,
       [
@@ -72,7 +73,7 @@ export function Needs() {
           })),
       })),
     ],
-    ...mates.names.concat('').map((name): [string, Entry[]] => [
+    ...mates.names.concat('').map((name): [string, Entry[], string] => [
       (name || '仲間') + 'が用意',
       others
         .filter(
@@ -82,6 +83,7 @@ export function Needs() {
             r.from.some((f) => mates.needs.get(f.task.id)?.includes(name)),
         )
         .map(entry),
+      name,
     ]),
   ];
   const shown = lists.filter(([, list]) => list.length);
@@ -119,10 +121,16 @@ export function Needs() {
       </button>
       {prefs.needs && (
         <div className="kit-list">
-          {shown.map(([title, list]) => (
+          {shown.map(([title, list, who]) => (
             <ul key={title} aria-label={title}>
               <li className="kit-title" aria-hidden="true">
-                {title}
+                {who ? (
+                  <>
+                    <Who name={who} /> が用意
+                  </>
+                ) : (
+                  title
+                )}
               </li>
               {list.map((e) => (
                 <li key={e.id} title={e.more}>

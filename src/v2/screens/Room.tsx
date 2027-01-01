@@ -1,13 +1,15 @@
 import { Copy, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { markerColors } from '../../types/domain';
-import { useApp } from '../context';
+import { markerColorOptions, markerColors } from '../../types/domain';
+import { me, useApp } from '../context';
 import { cleanName, nameLength } from '../data/useSite';
 import { choicesOf, choiceText, thingsOn } from '../raid/things';
-import type { Crewmate } from '../room/crew';
+import { progressOf } from '../logic/progress';
+import { standIn, standOf, underWay, type Crewmate } from '../room/crew';
 import { newCode, readCode } from '../room/cipher';
 import { roomLimit } from '../room/store';
-import { Code, Dialog } from '../ui/parts';
+import { Code, Dialog, Who } from '../ui/parts';
+import { CrewPlaces, CrewTasks } from './Crew';
 import { go } from '../ui/route';
 import { clock, useNow } from '../ui/useNow';
 
@@ -34,16 +36,59 @@ function NameField({ problem }: { problem?: string }) {
   );
 }
 
+const tabs = [
+  ['', 'メンバー'],
+  ['tasks', 'タスクの状況'],
+  ['places', '行きたい場所'],
+] as const;
+
 /** Live sharing with up to three others, without an account. */
-export function Room() {
+export function Room({ part }: { part: string }) {
   const { live } = useApp();
+  const tab = live.code ? (tabs.find(([key]) => key === part)?.[0] ?? '') : '';
   return (
-    <section className="page room">
-      <h1>仲間</h1>
-      {live.code ? <Inside /> : <Outside />}
+    <section className="room-screen">
+      {live.code && (
+        <nav className="subnav" aria-label="仲間の表示">
+          {tabs.map(([key, name]) => (
+            <a
+              key={key}
+              href={'#/friends' + (key && '/' + key)}
+              aria-current={key === tab ? 'page' : undefined}
+            >
+              {name}
+            </a>
+          ))}
+        </nav>
+      )}
+      <div className={'page room' + (tab && ' wide')}>
+        <h1>{tab ? tabs.find(([key]) => key === tab)![1] : '仲間'}</h1>
+        {!live.code ? (
+          <Outside />
+        ) : tab === 'tasks' ? (
+          <CrewTasks />
+        ) : tab === 'places' ? (
+          <CrewPlaces />
+        ) : (
+          <Inside />
+        )}
+      </div>
     </section>
   );
 }
+
+/** Asked before the first message goes out. It can be changed at any time. */
+const TasksToo = () => (
+  <label className="inline">
+    <input type="checkbox" name="tasks" defaultChecked />
+    <span>
+      受注中と終了済みのタスクも共有する
+      <small>
+        誰がどのタスクを終えているかを、仲間の画面で見分けられるようになります。あとから「仲間」画面で変更できます。
+      </small>
+    </span>
+  </label>
+);
 
 const privacy =
   '招待リンクを知っている人は、だれでも参加できます。やり取りする内容は暗号化し、サーバーには保存しません。';
@@ -54,14 +99,13 @@ function Outside() {
     [link, paste] = useState('');
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const name = cleanName(
-      String(new FormData(e.currentTarget).get('name') ?? ''),
-    );
+    const form = new FormData(e.currentTarget),
+      name = cleanName(String(form.get('name') ?? ''));
     const code = link.trim() ? readCode(link) : newCode();
     fail(!code);
     if (!name || !code) return;
     setName(name);
-    room.open(code);
+    room.open(code, form.has('tasks'));
   };
   return (
     <>
@@ -91,13 +135,14 @@ function Outside() {
             </small>
           )}
         </label>
+        <TasksToo />
         <button className="primary">
           {link.trim() ? '参加する' : 'ルームを作る'}
         </button>
       </form>
       <p className="note">
         仲間に表示される内容：{shownItems}
-        。ルーム内で置くピンは、初めから共有されます。ほかのピン、ルート、現在地、レイドに追加していない受注中のタスクは、参加したあとに共有を選んだものだけです。
+        。ルーム内で置くピンは、初めから共有されます。ほかのピン、ルート、現在地は、参加したあとに共有を選んだものだけです。
       </p>
       <p className="note">{privacy}</p>
     </>
@@ -123,7 +168,9 @@ function Waiting() {
 }
 
 function Inside() {
-  const { live, room, crew, name, setName, notify, mode, book } = useApp();
+  const { live, room, crew, name, setName, notify, mode, book, shades } =
+    useApp();
+  const { setColor } = useApp();
   const ids = [...book.pins, ...book.routes].map((x) => x.id),
     sent = ids.filter((id) => live.shown.includes(id)),
     pins = book.pins.map((p) => p.id),
@@ -177,7 +224,7 @@ function Inside() {
         </h2>
         <article className="friend">
           <h3>
-            <Swatch turn={live.turn} />
+            <Who name={me} bare />
             {name}
             <small>自分</small>
             {(live.sharing || live.elsewhere) && (
@@ -209,6 +256,35 @@ function Inside() {
             />
             <button>名前を変更する</button>
           </form>
+          <div className="row">
+            <span className="field-name">自分の色</span>
+            {markerColorOptions.map((c) => {
+              const taken = shades.people.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  className="square"
+                  aria-label={markerColors[c].name}
+                  title={
+                    markerColors[c].name + (taken ? '（仲間が使用中）' : '')
+                  }
+                  aria-pressed={c === shades.own}
+                  disabled={taken}
+                  onClick={() => setColor(c)}
+                >
+                  <span
+                    className="swatch"
+                    style={{ background: markerColors[c].hex }}
+                  />
+                </button>
+              );
+            })}
+            <small className="note">
+              地図と一覧で、この色が自分の印になります。
+            </small>
+          </div>
+          <Standing name={me} />
           {live.people.some((p) => p.person.name === name) && (
             <p role="alert">
               同じ名前のメンバーがいます。見分けられるように、どちらかの名前を変更してください。
@@ -250,7 +326,18 @@ function Inside() {
           レイドに追加していない受注中のタスクも共有する
         </label>
         <p className="note">
-          オンにすると、仲間が同じタスクを開いたときに「受注中」として自分の名前が表示されます。初期設定はオフで、退出するとオフに戻ります。
+          オンにすると、「タスクの状況」と仲間のタスクの詳細に、自分が「受注中」と表示されます。
+        </p>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={live.finished}
+            onChange={(e) => room.showFinished(e.target.checked)}
+          />
+          終了済みのタスクも共有する
+        </label>
+        <p className="note">
+          オフの間は、仲間の画面に「非公開」と表示されます。どちらの設定も、退出するとオフに戻ります。
         </p>
         <p className="note">
           ピンとルートは、このルームで選んだものだけを共有します。ほかのルームでは選び直してください。ルーム内で置くピンは、初めから共有されます。個別の切り替えは、ピンの編集画面と「ルート」タブで行います。
@@ -309,15 +396,25 @@ function Inside() {
   );
 }
 
-const Swatch = ({ turn }: { turn: number }) => {
-  const list = Object.values(markerColors);
+/** How many tasks somebody has done, and the way to the whole list. */
+function Standing({ name }: { name: string }) {
+  const { crew, book, catalog } = useApp();
+  const mate = crew.find((c) => c.name === name);
+  const count = (fits: (id: string) => boolean) =>
+    catalog.tasks.filter((t) => fits(t.id)).length;
+  const done = mate
+      ? mate.finished?.size
+      : count((id) => progressOf(book, id).status === 'done'),
+    active = count((id) =>
+      underWay(mate ? standOf(mate, id) : standIn(progressOf(book, id))),
+    );
   return (
-    <span
-      className="swatch"
-      style={{ background: list[turn % list.length]!.hex }}
-    />
+    <p>
+      終了済みのタスク：<b>{done === undefined ? '非公開' : done + '件'}</b>
+      、進行中：<b>{active}件</b>
+    </p>
   );
-};
+}
 
 /** What one of the others is about to do, and how to go along. */
 function Member({ mate }: { mate: Crewmate }) {
@@ -344,10 +441,7 @@ function Member({ mate }: { mate: Crewmate }) {
   return (
     <article className="friend">
       <h3>
-        <span
-          className="swatch"
-          style={{ background: markerColors[mate.color].hex }}
-        />
+        <Who name={mate.name} bare />
         {mate.name}
         <small>{online ? '接続中' : '離席中'}</small>
         {!online && (
@@ -362,6 +456,7 @@ function Member({ mate }: { mate: Crewmate }) {
           </button>
         )}
       </h3>
+      <Standing name={mate.name} />
       {fix && catalog.maps.some((m) => m.id === fix.mapId) && (
         <button
           type="button"
@@ -386,7 +481,7 @@ function Member({ mate }: { mate: Crewmate }) {
       <p>
         脱出地点：<b>{exit || '未定'}</b>
       </p>
-      {places && <p>回る地点：{places}</p>}
+      {places && <p>行きたい場所：{places}</p>}
       {tasks.length > 0 ? (
         <ul className="links">
           {tasks.map((id) => {
@@ -456,22 +551,22 @@ export function Enter({ code: text }: { code: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const name = cleanName(
-            String(new FormData(e.currentTarget).get('name') ?? ''),
-          );
+          const form = new FormData(e.currentTarget),
+            name = cleanName(String(form.get('name') ?? ''));
           if (!name) return;
           setName(name);
-          room.open(code);
+          room.open(code, form.has('tasks'));
           close();
         }}
       >
         <p>参加すると、次の内容がルームの全員に表示されます。{shownItems}。</p>
         <p>
-          参加中に置くピンは、初めから共有されます。これまでに置いたピン、ルート、現在地、レイドに追加していない受注中のタスクは、参加したあとに共有を選んだ場合だけ表示されます。
+          参加中に置くピンは、初めから共有されます。これまでに置いたピン、ルート、現在地は、参加したあとに共有を選んだ場合だけ表示されます。
         </p>
         <p className="note">{privacy}</p>
         {live.code && <p role="alert">今のルームからは退出します。</p>}
         <NameField />
+        <TasksToo />
         <div className="dialog-foot">
           <button type="button" onClick={close}>
             参加しない

@@ -2,9 +2,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { blank, type Pin } from '../../src/types/raid';
 import { cipherOf, newCode, readCode } from '../../src/v2/room/cipher';
-import { crewOf, placesOfCrew, seenByCrew } from '../../src/v2/room/crew';
+import {
+  colorsFor,
+  crewOf,
+  placesOfCrew,
+  seenByCrew,
+  standOf,
+} from '../../src/v2/room/crew';
 import type { Dial } from '../../src/v2/room/line';
-import type { Person } from '../../src/v2/room/person';
+import { personSchema, type Person } from '../../src/v2/room/person';
 import { RoomStore } from '../../src/v2/room/store';
 import { catalog, customs } from './fixture';
 
@@ -17,6 +23,7 @@ const person = (name: string, more: Partial<Person> = {}): Person => ({
   exit: { mapId: '', title: '' },
   tasks: {},
   held: [],
+  done: null,
   spots: {},
   seen: [],
   pins: [],
@@ -581,10 +588,10 @@ it('gives each teammate a name, a colour and the plan for each map', () => {
     }),
     crew('Eve', 3, { mode: 'regular' }),
   ];
-  const all = crewOf(people, 0, 'pve', 'momo', data);
+  const all = crewOf(people, ['mint', 'blue', 'rose'], 'pve', 'momo', data);
   // Two with the same name can still be told apart. Eve plays another mode.
   expect(all.map((c) => c.name)).toEqual(['momo2', 'Bob']);
-  expect(new Set(all.map((c) => c.color)).size).toBe(2);
+  expect(all.map((c) => c.color)).toEqual(['mint', 'blue']);
   // The one goal of "first" on this map is done, so it is no longer planned.
   expect(all[0]!.mate.plans[customs]?.tasks).toEqual(['second']);
   expect(all[0]!.member.book).toMatchObject({ ...blank(), progress: {} });
@@ -593,4 +600,59 @@ it('gives each teammate a name, a colour and the plan for each map', () => {
   );
   // Only in a raid on this map it says that somebody has been there.
   expect(seenByCrew(all, customs)).toEqual(new Map([['loot/A', ['Bob']]]));
+});
+
+it('gives everybody a color of their own, the same in every browser', () => {
+  expect(colorsFor([undefined, undefined, undefined])).toEqual([
+    'amber',
+    'mint',
+    'blue',
+  ]);
+  // A wish comes before the turn, and the first one to wish gets it.
+  expect(colorsFor([undefined, 'amber', 'amber', 'rose'])).toEqual([
+    'mint',
+    'amber',
+    'blue',
+    'rose',
+  ]);
+  expect(new Set(colorsFor(['rose', 'rose', 'rose', 'rose'])).size).toBe(4);
+});
+
+it('tells finished, accepted, open and hidden tasks apart', () => {
+  const mate = (more: Partial<Person>) =>
+    crewOf(
+      [
+        {
+          id: 'id-b',
+          at: 1,
+          since: 1,
+          online: true,
+          person: person('Bob', more),
+        },
+      ],
+      ['mint'],
+      'pve',
+      'momo',
+      catalog(),
+    )[0]!;
+  const shows = mate({ done: ['first'], held: ['second'] });
+  expect(['first', 'second', 'hunt'].map((id) => standOf(shows, id))).toEqual([
+    'done',
+    'active',
+    'open',
+  ]);
+  const hides = mate({ tasks: { second: [] } });
+  expect(['first', 'second'].map((id) => standOf(hides, id))).toEqual([
+    'hidden',
+    'raid',
+  ]);
+});
+
+it('reads what an older version sends, and what a broken one sends', () => {
+  const older: Partial<Person> = person('Bob');
+  delete older.done;
+  expect(personSchema.parse(older)).toMatchObject({ done: null });
+  expect(
+    personSchema.parse({ ...older, done: 'all', color: 'black' }),
+  ).toMatchObject({ name: 'Bob', done: null, color: undefined });
 });

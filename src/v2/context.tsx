@@ -13,7 +13,12 @@ import type { Runtime } from '../app/runtime';
 import type { Account } from '../features/auth/Access';
 import { useBrowserMaps } from '../features/map/useBrowserMaps';
 import type { Remote } from '../repositories/room';
-import type { Point } from '../types/domain';
+import {
+  markerColors,
+  markerColorOptions,
+  type MarkerColor,
+  type Point,
+} from '../types/domain';
 import type { Fix, Mode, Progress } from '../types/raid';
 import { keyLayer } from './data/keys';
 import { BookStore } from './data/store';
@@ -38,6 +43,7 @@ import {
   type Patch,
 } from './logic/progress';
 import {
+  byName,
   initialsOf,
   mateLimit,
   named,
@@ -47,7 +53,7 @@ import {
   type Guests,
 } from './logic/team';
 import { assess, type State } from './logic/unlock';
-import { colorOf, crewOf, placesOfCrew, seenByCrew } from './room/crew';
+import { colorsFor, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
 import { useVault } from './pictures/useVault';
 import { mostPictures, type Person, type Signal } from './room/person';
@@ -101,6 +107,9 @@ export interface Session {
   /** How the team calls this player. Empty until it is entered. */
   name: string;
   setName: (name: string) => void;
+  /** The color the player would like to have in a room. */
+  color?: MarkerColor;
+  setColor: (color: MarkerColor) => void;
   remote: Remote | null;
   /** Moves between the device copy and a room. */
   openRoom: (remote: Remote | null) => void;
@@ -112,7 +121,7 @@ export interface Session {
 export const me = '\0';
 
 function useModel(session: Session) {
-  const { mode, remote, account, name, room } = session;
+  const { mode, remote, account, name, color, room } = session;
   const [store] = useState(
     () =>
       new BookStore({
@@ -128,13 +137,26 @@ function useModel(session: Session) {
   const data = useCatalog(mode);
   const { catalog } = data;
   const live = useSyncExternalStore(room.subscribe, room.get);
-  /** The other players in the room. */
+  /** The colors of the people in the room, and the own one. */
+  const shades = useMemo(() => {
+    const { people, turn } = live,
+      wanted = people.map((p) => p.person.color);
+    const all = colorsFor([
+      ...wanted.slice(0, turn),
+      color,
+      ...wanted.slice(turn),
+    ]);
+    return { own: all[turn]!, people: all.filter((_, i) => i !== turn) };
+  }, [live, color]);
+  /** The other players in the room, in the order of their names. */
   const crew = useMemo(
     () =>
       live.code && catalog.tasks.length
-        ? crewOf(live.people, live.turn, mode, name, catalog)
+        ? crewOf(live.people, shades.people, mode, name, catalog).sort((a, b) =>
+            byName(a.name, b.name),
+          )
         : [],
-    [live.code, live.people, live.turn, mode, name, catalog],
+    [live.code, live.people, shades, mode, name, catalog],
   );
   const state = useMemo(
     () =>
@@ -142,11 +164,11 @@ function useModel(session: Session) {
         ? {
             ...local,
             friends: crew.map((c) => c.member),
-            color: colorOf(live.turn),
+            color: shades.own,
             sharing: live.sharing,
           }
         : local,
-    [local, crew, live.code, live.turn, live.sharing],
+    [local, crew, live.code, shades, live.sharing],
   );
   /** Positions are only ever set by hand, and only sent while shared. */
   const locate = (fix: Fix | null, on: boolean) => {
@@ -250,7 +272,18 @@ function useModel(session: Session) {
       ...crew.map((c) => c.mate),
     ];
   }, [prefs.team, crew]);
-  const mates = useMemo(() => needsOn(team, mapId), [team, mapId]);
+  const mates = useMemo(() => {
+    const { needs, names } = needsOn(team, mapId);
+    // Somebody can also come along just for a place, or for an exit.
+    const more = crew.filter(
+      ({ person: { spots, exit } }) =>
+        spots[mapId]?.length || (exit.title && exit.mapId === mapId),
+    );
+    return {
+      needs,
+      names: [...new Set([...names, ...more.map((c) => c.name)])].sort(byName),
+    };
+  }, [team, mapId, crew]);
   /** Tasks in the raid that only teammates need. */
   const guests = useMemo<Guests>(
     () =>
@@ -282,9 +315,32 @@ function useModel(session: Session) {
     [book, guests, catalog],
   );
   const initials = useMemo(
-    () => initialsOf([...mates.names, ...(name ? [name] : [])]),
-    [mates, name],
+    () =>
+      initialsOf(
+        [...team.map((m) => m.name), ...crew.map((c) => c.name), name].filter(
+          Boolean,
+        ),
+      ),
+    [team, crew, name],
   );
+  /** The color of everybody, by name. It goes with the letter. */
+  const tints = useMemo(() => {
+    const own = live.code ? shades.own : (color ?? 'amber');
+    const all = new Map<string, MarkerColor>([
+      [name, own],
+      ...crew.map((c) => [c.name, c.color] as const),
+    ]);
+    // People from links take what is left.
+    for (const n of [...initials.keys()].sort(byName))
+      if (!all.has(n)) {
+        const used = [...all.values()];
+        all.set(
+          n,
+          markerColorOptions.find((o) => !used.includes(o)) ?? 'amber',
+        );
+      }
+    return new Map([...all].map(([n, c]) => [n, markerColors[c].hex]));
+  }, [live.code, shades, color, name, crew, initials]);
   const { person } = view,
     showPerson = (person: string) => setView({ person });
   /** Whose tasks are shown: everybody's, the own ones, or a teammate's. */
@@ -299,6 +355,21 @@ function useModel(session: Session) {
         ? progressOf(book, id).chosen
         : !!mates.needs.get(id)?.includes(viewed)),
     [viewed, book, mates],
+  );
+
+  /** The places of the raid that belong to whoever is shown. */
+  const shownSpots = useMemo(
+    () =>
+      !viewed
+        ? spots
+        : viewed === me
+          ? ownSpots
+          : new Set(
+              [...crewSpots].flatMap(([id, names]) =>
+                names.includes(viewed) ? [id] : [],
+              ),
+            ),
+    [viewed, spots, ownSpots, crewSpots],
   );
 
   const [notices, post] = useState<Notice[]>([]);
@@ -596,6 +667,12 @@ function useModel(session: Session) {
             .map((t) => t.id)
             .slice(0, 300)
         : [],
+      done: live.finished
+        ? catalog.tasks
+            .filter((t) => progressOf(book, t.id).status === 'done')
+            .map((t) => t.id)
+        : null,
+      color,
       spots: prefs.spots,
       seen: prefs.seen,
       pins: book.pins.filter((p) => live.shown.includes(p.id)).slice(0, 100),
@@ -613,7 +690,9 @@ function useModel(session: Session) {
       shots.own,
       shots.list,
       live.held,
+      live.finished,
       live.shown,
+      color,
     ],
   );
   useEffect(() => {
@@ -648,6 +727,8 @@ function useModel(session: Session) {
     mates,
     guests,
     initials,
+    tints,
+    shades,
     viewed,
     showPerson,
     shownFor,
@@ -686,6 +767,7 @@ function useModel(session: Session) {
     chosen,
     planned,
     spots,
+    shownSpots,
     putSpots,
     filter,
     narrow,

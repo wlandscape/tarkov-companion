@@ -19,7 +19,6 @@ import {
   Code,
   Dialog,
   People,
-  PersonFilter,
   Pick,
   Kinds,
   Segmented,
@@ -449,7 +448,6 @@ export function TaskTab() {
           </div>
         </Dialog>
       )}
-      <PersonFilter />
       <Group
         title="レイドに追加したタスク"
         tasks={lists.chosen.filter((t) => app.shownFor(t.id))}

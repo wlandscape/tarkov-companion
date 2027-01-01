@@ -1,4 +1,5 @@
 import { useApp } from '../context';
+import { Names, Who } from '../ui/parts';
 import { clock, useNow } from '../ui/useNow';
 
 /** What the others in the room have settled for this map, where the own exit
@@ -27,7 +28,8 @@ export function CrewPlan() {
       {[...exits].map(([title, names]) => (
         <li key={title} className="row">
           <span className="grow">
-            {names.join('、')}の脱出地点：<b>{title}</b>
+            <Names of={names} />
+            の脱出地点：<b>{title}</b>
           </span>
           <button type="button" onClick={() => setExit(title, map)}>
             同じにする
@@ -37,7 +39,7 @@ export function CrewPlan() {
       {left > 0 && (
         <li className="row">
           <span className="grow">
-            {first!.name}がレイド中：<b>残り{clock(left)}</b>
+            <Who name={first!.name} /> がレイド中：<b>残り{clock(left)}</b>
           </span>
           <button
             type="button"

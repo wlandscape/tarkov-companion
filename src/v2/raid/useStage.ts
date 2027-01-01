@@ -31,6 +31,7 @@ import { oneMap } from '../logic/codes';
 import { exitSubject, placeSubject } from '../pictures/list';
 import type { Kind, LayerName } from '../data/usePrefs';
 import { useNow } from '../ui/useNow';
+import { byName } from '../logic/team';
 import { exitOf, useExit, useShut, useStart } from './choice';
 import {
   choosable,
@@ -86,9 +87,9 @@ export function useStage(
   const exit = useExit(),
     begun = useStart();
   const shut = useShut();
-  const things = useThings(),
+  const things = useThings(true),
     view = useShown();
-  const { spots: taken, seen } = app;
+  const { shownSpots: taken, seen, tints, viewed, ownSpots, crewSpots } = app;
 
   const { custom, floor, floors, separate } = useFloor();
   const adjustment = map && prefs.adjustments[map.id + '/' + (floor || '1F')];
@@ -161,6 +162,16 @@ export function useStage(
       (onLevel(s, floor) ||
         // A picture without this floor can only show it on the ones it has.
         !!(separate && s.floor && !separate.includes(s.floor)));
+    /** The same badges for everybody, in the same order on every screen. */
+    const badges = (others: string[], mine: boolean) =>
+      mates.names.length
+        ? [...others, ...(mine ? [name] : [])]
+            .filter(Boolean)
+            .sort(byName)
+            .map((n) => ({ text: initials.get(n)!, color: tints.get(n)! }))
+        : undefined;
+    const whoWants = (id: string) =>
+      badges(crewSpots.get(id) ?? [], ownSpots.has(id));
     const add = (mark: Mark, info: Info) => {
       const level = info.spot.storey ?? info.spot.floor,
         upper = level && level !== '1F';
@@ -252,14 +263,7 @@ export function useStage(
             color: hues.plain,
             ring: colors.get(task.id),
             dashed: candidate,
-            mine,
-            people: mates.names.length
-              ? [...people, ...(mine ? [name] : [])]
-                  .filter(Boolean)
-                  .sort((a, b) => (a < b ? -1 : 1))
-                  .map((n) => initials.get(n))
-                  .join('')
-              : '',
+            people: badges(people, mine),
           },
           {
             spot: { ...spot, title: text + ' ' + task.name },
@@ -269,14 +273,6 @@ export function useStage(
             // The letters start anew on every map.
             subject: oneMap(task) ? text : code,
             lines: [
-              ...(people.length
-                ? [
-                    '対象：' +
-                      [...(mine ? ['自分'] : []), ...people]
-                        .map((n) => n || '仲間')
-                        .join('、'),
-                  ]
-                : []),
               ...new Set(
                 spots.map(
                   (s) => s.goal?.text ?? '手動で追加した地点。出典：' + s.title,
@@ -302,6 +298,7 @@ export function useStage(
       const theirs = crew.filter(
         (c) =>
           c.person.exit.mapId === map.id &&
+          (!viewed || viewed === c.name) &&
           e === exitOf(map, c.person.exit.title),
       );
       if (!((chosen || theirs.length) && !off.has('exit')) && !asked(e)) {
@@ -331,6 +328,13 @@ export function useStage(
                 .join('・'),
           dashed: e.unsure,
           named: true,
+          people:
+            chosen || theirs.length
+              ? badges(
+                  theirs.map((c) => c.name),
+                  chosen,
+                )
+              : undefined,
           selected: chosen,
           dim: scav,
           shut: shut(e),
@@ -401,6 +405,7 @@ export function useStage(
             id: 'stash/' + s.n,
             group: id,
             chosen,
+            people: chosen ? whoWants(id) : undefined,
             dim: seen.has(id),
             look: 'stash',
             shape: s.kind,
@@ -471,6 +476,7 @@ export function useStage(
             color: t.color,
             dashed: t.dashed,
             chosen: t.chosen,
+            people: t.chosen ? whoWants(t.id) : undefined,
             dim: seen.has(t.id),
           },
           {
@@ -722,6 +728,10 @@ export function useStage(
     mates,
     guests,
     initials,
+    tints,
+    viewed,
+    ownSpots,
+    crewSpots,
     name,
     codes,
     colors,

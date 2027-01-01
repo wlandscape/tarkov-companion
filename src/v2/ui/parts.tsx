@@ -152,41 +152,55 @@ export function Code({ task }: { task: Task }) {
   );
 }
 
+/** A person with the letter and the color that they have on the map. */
+export function Who({ name, bare = false }: { name: string; bare?: boolean }) {
+  const { name: own, initials, tints } = useApp();
+  const mine = name === me || name === own,
+    key = mine ? own : name;
+  const text = mine ? '自分' : name || '仲間',
+    letter = initials.get(key);
+  return (
+    <span className="who" title={text}>
+      {letter && (
+        <b aria-hidden={!bare} style={{ backgroundColor: tints.get(key) }}>
+          {letter}
+        </b>
+      )}
+      <span className={bare && letter ? 'hidden-text' : undefined}>{text}</span>
+    </span>
+  );
+}
+
 /** Says who needs a task in the raid, once it is not only the own one. */
 export function People({ task }: { task: Task }) {
   const { mates, guests, planned } = useApp();
   const names = mates.needs.get(task.id) ?? [],
     own = planned.has(task.id) && !guests.has(task.id);
-  if (!names.length && !(own && mates.names.length)) return null;
+  return <Names of={names} own={own} />;
+}
+
+/** Everybody who chose the same thing. */
+export function Names({
+  of = [],
+  own = false,
+}: {
+  of?: string[];
+  own?: boolean;
+}) {
+  const { mates } = useApp();
+  if (!of.length && !(own && mates.names.length)) return null;
   return (
     <>
       {/* The space goes away where the names start a new line. */}{' '}
       <span className="people">
-        {own && <span className="guest mine">自分</span>}
-        {names.map((n) => (
-          <span className="guest" key={n}>
-            {n || '仲間'}
-          </span>
+        {own && <Who name={me} />}
+        {of.map((n) => (
+          <Who key={n} name={n} />
         ))}
       </span>
     </>
   );
 }
-
-/** The others in the room who chose the same thing. */
-export const Names = ({ of }: { of?: string[] }) =>
-  of?.length ? (
-    <>
-      {' '}
-      <span className="people">
-        {of.map((n) => (
-          <span className="guest" key={n}>
-            {n}
-          </span>
-        ))}
-      </span>
-    </>
-  ) : null;
 
 /** Narrows the raid to the tasks of one person. */
 export function PersonFilter() {
@@ -195,12 +209,12 @@ export function PersonFilter() {
   return (
     <div className="person-filter">
       <Segmented
-        label="誰のタスクを表示するか"
+        label="地図と一覧に表示する人"
         value={viewed}
         options={[
           ['', '全員'],
-          [me, '自分'],
-          ...mates.names.map((n) => [n, n] as const),
+          [me, <Who key={me} name={me} />],
+          ...mates.names.map((n) => [n, <Who key={n} name={n} />] as const),
         ]}
         change={showPerson}
       />
