@@ -1,3 +1,4 @@
+import { Image } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context';
 import type { Task } from '../types';
@@ -15,15 +16,103 @@ export function WikiShots({ task }: { task: Task }) {
   ) : null;
 }
 
-/** The picture of a hidden stash, once the wiki has one and it can be opened. */
-export function WikiPhoto({ file, name }: { file: string; name: string }) {
+interface PhotoProps {
+  file: string;
+  name: string;
+}
+/** Whether the picture can be shown, or will be once the index is read. */
+export function useSeen(file: string | undefined) {
+  const { vault } = useApp();
+  return !!file && (vault.phase === 'load' || vault.has(filePage + file));
+}
+/** For those without the password: the page of the picture. */
+export const WikiLink = ({
+  page,
+  children,
+}: {
+  page: string;
+  children: string;
+}) => (
+  <a
+    className="pictures"
+    href={'https://escapefromtarkov.fandom.com/wiki/' + page}
+    target="_blank"
+    rel="noreferrer"
+  >
+    <Image />
+    {children}（英語版Wiki）
+  </a>
+);
+/** The picture of a landmark, or the way to it. */
+export function PlacePhoto({ file, name }: PhotoProps) {
+  return useSeen(file) ? (
+    <WikiPhoto file={file} name={name} />
+  ) : (
+    <WikiLink page={fileAt(file)}>この場所の写真を見る</WikiLink>
+  );
+}
+
+/** The picture of a place. Its room is kept from the start, so that the
+ *  card around it has the same height before and after loading. */
+export function WikiPhoto({ file, name }: PhotoProps) {
+  const ready = useApp().vault.has(filePage + file),
+    page = 'https://escapefromtarkov.fandom.com/wiki/' + fileAt(file);
   return (
-    <Found
-      key={file}
-      id={filePage + file}
-      page={'https://escapefromtarkov.fandom.com/wiki/' + fileAt(file)}
-      name={name}
-    />
+    <div className="shots">
+      {ready ? <Photo key={file} {...{ file, name, page }} /> : <Waiting />}
+      <Credit page={page} name={name} />
+    </div>
+  );
+}
+const Waiting = () => (
+  <p className="shot-room" role="status">
+    写真を読み込んでいます。
+  </p>
+);
+function Photo({ file, name, page }: PhotoProps & { page: string }) {
+  const [shots, again] = useLook(filePage + file, page),
+    [open, show] = useState(false);
+  if (!shots)
+    return (
+      <div className="shot-room">
+        <p role="alert">写真を読み込めませんでした。</p>
+        <button type="button" onClick={again}>
+          もう一度読み込む
+        </button>
+      </div>
+    );
+  if (!shots[0]) return <Waiting />;
+  return (
+    <>
+      <button
+        type="button"
+        className="shot"
+        aria-label="写真を大きく表示する"
+        onClick={() => show(true)}
+      >
+        <Shown shot={shots[0]} />
+      </button>
+      {open && (
+        <Viewer
+          shots={shots}
+          at={0}
+          turn={() => {}}
+          name={name}
+          close={() => show(false)}
+        />
+      )}
+    </>
+  );
+}
+function Credit({ page, name }: { page: string; name: string }) {
+  return (
+    <small className="shot-source">
+      出典：
+      <a href={page} target="_blank" rel="noreferrer">
+        英語版Wiki「{name}」
+      </a>
+      。ゲーム画像の権利はBattlestate Gamesにあります。
+    </small>
   );
 }
 export const fileAt = (file: string) => filePage + encodeURIComponent(file);
@@ -35,12 +124,11 @@ interface Props {
   page: string;
   name: string;
 }
-function Found({ id, page, name }: Props) {
+/** Opens the pictures of a page. None while loading, null if that failed. */
+function useLook(id: string, page: string) {
   const { look } = useApp().vault;
   const [shots, set] = useState<Shot[] | null>([]),
-    [turn, retry] = useState(0),
-    [open, show] = useState(-1),
-    [all, more] = useState(false);
+    [turn, retry] = useState(0);
   useEffect(() => {
     let gone = false;
     look(id, page).then(
@@ -51,17 +139,21 @@ function Found({ id, page, name }: Props) {
       gone = true;
     };
   }, [look, id, page, turn]);
+  const again = () => {
+    set([]);
+    retry(turn + 1);
+  };
+  return [shots, again] as const;
+}
+function Found({ id, page, name }: Props) {
+  const [shots, again] = useLook(id, page),
+    [open, show] = useState(-1),
+    [all, more] = useState(false);
   if (!shots)
     return (
       <div className="shots">
         <p role="alert">Wikiの画像を読み込めませんでした。</p>
-        <button
-          type="button"
-          onClick={() => {
-            set([]);
-            retry(turn + 1);
-          }}
-        >
+        <button type="button" onClick={again}>
           もう一度読み込む
         </button>
       </div>
@@ -94,13 +186,7 @@ function Found({ id, page, name }: Props) {
           残り{shots.length - few}枚の画像を表示する
         </button>
       )}
-      <small className="shot-source">
-        出典：
-        <a href={page} target="_blank" rel="noreferrer">
-          英語版Wiki「{name}」
-        </a>
-        。ゲーム画像の権利はBattlestate Gamesにあります。
-      </small>
+      <Credit page={page} name={name} />
       {shots[open] && (
         <Viewer
           shots={shots}
@@ -133,13 +219,13 @@ export function WikiPass() {
     <section id="set-wiki">
       <h2>Wikiの画像（仲間用）</h2>
       <p>
-        タスクと隠しスタッシュの詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
+        タスク、隠しスタッシュ、目印の詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
       </p>
       {phase === 'open' ? (
         <>
           <p role="status">
-            {vault.tasks}件のタスクと、{vault.stashes}
-            か所の隠しスタッシュで、Wikiの画像を表示できます。
+            タスク{vault.tasks}件の画像と、隠しスタッシュ{vault.stashes}
+            枚、目印{vault.sights}枚の写真を表示できます。
           </p>
           <div className="row">
             <button

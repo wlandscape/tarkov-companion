@@ -52,7 +52,7 @@ import {
   without,
   type Guests,
 } from './logic/team';
-import { assess, type State } from './logic/unlock';
+import { assess, statesOf, type State } from './logic/unlock';
 import { colorsFor, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
 import { useVault } from './pictures/useVault';
@@ -548,10 +548,11 @@ function useModel(session: Session) {
     () => ({
       words: typed,
       trader: view.trader,
-      state: view.state as Filter['state'],
+      // Judging can have been switched since the state was chosen.
+      state: statesOf(judged).find((s) => s === view.state) ?? '',
       kappa: view.kappa,
     }),
-    [typed, view.trader, view.state, view.kappa],
+    [typed, view.trader, view.state, view.kappa, judged],
   );
   const narrow = useCallback(
     ({ words, ...part }: Partial<Filter>) => {

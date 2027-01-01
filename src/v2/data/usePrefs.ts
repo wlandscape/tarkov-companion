@@ -223,8 +223,6 @@ const rare: LayerName[] = [
   'boss',
   'hazard',
   'closed',
-  'landmark',
-  'place',
 ];
 /** What goes away together with the records of a mode. */
 export const noPlans = {
@@ -246,7 +244,7 @@ export const defaultPrefs: Prefs = {
   mapId: '',
   floor: '',
   hidden: [...rare],
-  layered: 3,
+  layered: 4,
   adjustments: {},
   customMaps: [],
   brightness: 100,
@@ -289,11 +287,13 @@ function renewed(old: Prefs): Prefs {
       Object.entries(old.adjustments).filter(([key]) => !late(key)),
     ),
   };
-  if (prefs.layered > 2) return prefs;
-  const kept = prefs.hidden.filter((l) => l !== 'lock'),
-    // Whoever had the layers of today had all but this one.
-    added: LayerName[] = prefs.layered > 1 ? ['landmark'] : rare;
-  return { ...prefs, layered: 3, hidden: [...new Set([...kept, ...added])] };
+  if (prefs.layered > 3) return prefs;
+  // Landmarks and names of places were hidden at first. They are shown to
+  // everybody once, and stay away for those who hide them again.
+  const shown = ['lock', 'landmark', 'place'],
+    kept = prefs.hidden.filter((l) => !shown.includes(l)),
+    added = prefs.layered > 1 ? [] : rare;
+  return { ...prefs, layered: 4, hidden: [...new Set([...kept, ...added])] };
 }
 function read(raw: string | null, old: string): Prefs {
   const parse = (raw: string | null) => {

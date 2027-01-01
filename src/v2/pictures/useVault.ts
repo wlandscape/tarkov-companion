@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { sightPhotos } from '../data/landmarks';
 import { Saved } from '../data/saved';
 import {
   filePage,
@@ -121,7 +122,10 @@ export function useVault() {
     [opened, ready],
   );
   const filed = Object.keys(opened?.index ?? {}),
-    photos = filed.filter((id) => id.startsWith(filePage)).length;
+    photos = filed
+      .filter((id) => id.startsWith(filePage))
+      .map((id) => id.slice(filePage.length)),
+    sights = photos.filter((file) => sightPhotos.has(file)).length;
   return {
     /** Whether the site has such pictures at all. */
     possible: sealed.size > 0,
@@ -131,8 +135,9 @@ export function useVault() {
       : now?.pass === pass
         ? now.phase
         : ('load' as const),
-    tasks: filed.length - photos,
-    stashes: photos,
+    tasks: filed.length - photos.length,
+    stashes: photos.length - sights,
+    sights,
     has: (task: string) =>
       !!opened &&
       Object.hasOwn(opened.index, task) &&

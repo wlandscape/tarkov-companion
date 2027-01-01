@@ -15,6 +15,7 @@ import { glyph, type Glyph, type Tile } from './glyphs';
 import type { Frame, Turned } from './drawings';
 import { boardOf, type Layout, type Panel, type Placed } from './panels';
 import { frameOf, type Projection } from './projection';
+import { glider } from './glide';
 import { layLabels, layNames, nameAt, overlap, spread } from './labels';
 import { drawTerrain, type Gap } from './terrain';
 
@@ -68,6 +69,8 @@ export interface Mark extends Placed {
   chosen?: boolean;
   dashed?: boolean;
   dim?: boolean;
+  /** Others cover it where there is too little room. */
+  behind?: boolean;
   /** An exit that is not open from where the raid began. */
   shut?: boolean;
   heading?: number;
@@ -176,6 +179,8 @@ interface Props {
   locate?: () => void;
 }
 
+/** What a press of + does: the map gets a third larger. */
+const larger = Math.log2(4 / 3);
 const at = (p: Point): [number, number] => [-p.y, p.x];
 const order = {
   me: 900,
@@ -371,6 +376,30 @@ function face(mark: Mark) {
   }
   return el;
 }
+
+/** Seen from afar, the titles of a figure are larger than the room they have.
+ *  Its name then goes above the frame, what is added to a title is left out,
+ *  and of two that still meet one waits. */
+function tidyTitles(container: HTMLElement) {
+  const box = (e: Element) => e.firstElementChild!.getBoundingClientRect();
+  const all = [...container.querySelectorAll<HTMLElement>('.sheet-title')];
+  for (const e of all) e.classList.remove('lifted', 'short', 'covered');
+  const isHead = (e: Element) => e.matches('.name, .close'),
+    // The button that closes the figure is never the one that waits.
+    heads = all.filter(isHead).reverse(),
+    rest = all.filter((e) => !isHead(e));
+  if (heads.some((h) => rest.some((e) => overlap(box(h), box(e)))))
+    for (const h of heads) h.classList.add('lifted');
+  const edge = container.querySelector('.figure')?.getBoundingClientRect(),
+    kept: DOMRect[] = [];
+  for (const e of [...heads, ...rest]) {
+    const meets = () => kept.some((k) => overlap(k, box(e)));
+    if (meets() || (edge && box(e).right > edge.right))
+      e.classList.add('short');
+    if (meets()) e.classList.add('covered');
+    else kept.push(box(e));
+  }
+}
 const label = (mark: Mark) =>
   mark.title + (mark.level ? '（' + mark.level + '）' : '');
 const signature = ({ pick, move, ...rest }: Mark) =>
@@ -415,6 +444,7 @@ export function MapCanvas({
     /** The button on the map that had the keyboard. */
     returned = useRef(''),
     /** What was in view before the floors of a building were opened. */
+    glide = useRef<ReturnType<typeof glider>>(null),
     before = useRef<{ center: L.LatLng; zoom: number; fitted: boolean } | null>(
       null,
     );
@@ -450,9 +480,9 @@ export function MapCanvas({
   const margins = () => {
     const width = leaflet.current!.getSize().x,
       narrow = width < 600,
-      // The names above the map must not be under the tools, which take two
-      // lines when there is little room.
-      top = !layout?.steady && !tilted ? 40 : width < 950 ? 112 : 84;
+      // Nothing of the map must be under the tools, which take two lines when
+      // there is little room.
+      top = width < 950 ? 112 : 84;
     return {
       paddingTopLeft: (narrow ? [20, 60] : [66, top]) as [number, number],
       paddingBottomRight: (narrow
@@ -493,11 +523,8 @@ export function MapCanvas({
   const fit = (animate = true) => {
     const m = leaflet.current;
     if (!m || !m.getSize().x) return false;
-    const snap = m.options.zoomSnap;
-    // The usual steps would leave the map noticeably smaller than the space.
-    m.options.zoomSnap = 0.02;
+    glide.current?.end();
     m.fitBounds(bounds(), { animate, maxZoom: 2.5, ...margins() });
-    m.options.zoomSnap = snap;
     base.current = m.getZoom();
     fitted.current = true;
     return true;
@@ -511,6 +538,7 @@ export function MapCanvas({
     pending.current = m.getSize().x ? null : points;
     if (!spots.length || pending.current) return;
     fitted.current = false;
+    glide.current?.end();
     const near = Math.min(2.5, base.current + 1.25),
       animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
         .matches;
@@ -530,7 +558,7 @@ export function MapCanvas({
   });
   const zoomBy = (step: number) => {
     fitted.current = false;
-    leaflet.current?.setZoom(leaflet.current.getZoom() + step);
+    glide.current?.by(step);
   };
   const place = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
@@ -567,13 +595,16 @@ export function MapCanvas({
       crs: L.CRS.Simple,
       minZoom: -4,
       maxZoom: 5,
-      zoomSnap: 0.25,
-      zoomDelta: 0.75,
+      // Any size will do. What the wheel does is up to the glider.
+      zoomSnap: 0,
+      zoomDelta: larger,
+      scrollWheelZoom: false,
       zoomControl: false,
       attributionControl: false,
       doubleClickZoom: false,
     }).setView([-projection.height / 2, projection.width / 2], -1);
     leaflet.current = m;
+    const own = (glide.current = glider(m));
     m.createPane('leads').style.zIndex = '590'; // Marks are at 600.
     m.createPane('tags').style.zIndex = '580';
     m.createPane('ground').style.zIndex = '350'; // Drawings are at 400.
@@ -603,6 +634,7 @@ export function MapCanvas({
     return () => {
       resize.disconnect();
       markers.clear();
+      own.remove();
       // Leaflet would finish a running zoom on the map that is gone.
       Object.assign(m, { _animatingZoom: false });
       m.remove();
@@ -905,7 +937,7 @@ export function MapCanvas({
           ? 1500
           : (order[mark.look as keyof typeof order] ?? 0) +
               (mark.chosen ? 200 : 0) -
-              (mark.dim ? 700 : 0),
+              (mark.dim || mark.behind ? 700 : 0),
       );
       marker.unbindTooltip();
       if (!mark.named) {
@@ -992,6 +1024,7 @@ export function MapCanvas({
         top: b.top - frame.top,
         bottom: b.bottom - frame.top,
       });
+      tidyTitles(container);
       // The buttons beside buildings stay free for pressing.
       const buttons = [
         ...container.querySelectorAll(
@@ -1079,7 +1112,7 @@ export function MapCanvas({
         ...(container
           .closest('.stage')
           ?.querySelectorAll(
-            '.zoom, .toolset, .compass, .card, .hint, .building > span, .sheet-title > span',
+            '.zoom, .fit, .toolset, .compass, .card, .hint, .building > span, .sheet-title > span',
           ) ?? []),
       ].map((e) => inFrame(e.getBoundingClientRect()));
       const view = { left: 0, top: 0, right: width - side, bottom: height };
@@ -1104,15 +1137,22 @@ export function MapCanvas({
         el.dataset.side = to?.side ?? 'none';
         el.style.setProperty('--far', (to?.far ?? 0) + 'px');
       });
-      // Names of places give way to the names of marks.
-      const over = seats.flatMap(({ to, el }) =>
-        to ? el.getBoundingClientRect() : [],
-      );
+      // Names of places give way to everything else that is written there, and
+      // are not repeated below the same name of a mark.
+      const said = seats.flatMap(({ to, el }) => (to ? el : []));
+      const over = [
+        ...said,
+        ...container.querySelectorAll(
+          '.building:not([hidden]) > span, text.room',
+        ),
+      ].map((e) => e.getBoundingClientRect());
       for (const place of container.querySelectorAll('.place > span')) {
-        const at = place.getBoundingClientRect();
+        const at = place.getBoundingClientRect(),
+          name = place.textContent;
         place.classList.toggle(
           'covered',
-          over.some((o) => overlap(o, at)),
+          over.some((o) => overlap(o, at)) ||
+            said.some((e) => e.textContent.startsWith(name)),
         );
       }
     };
@@ -1146,6 +1186,7 @@ export function MapCanvas({
   const turnTo = useEffectEvent(() => {
     const m = leaflet.current!;
     if (!m.getSize().x) return;
+    glide.current?.end();
     const animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
       .matches;
     if (figure && opened) {
@@ -1211,7 +1252,7 @@ export function MapCanvas({
           type="button"
           aria-label="拡大"
           title="拡大"
-          onClick={() => zoomBy(0.75)}
+          onClick={() => zoomBy(larger)}
         >
           <Plus />
         </button>
@@ -1219,17 +1260,9 @@ export function MapCanvas({
           type="button"
           aria-label="縮小"
           title="縮小"
-          onClick={() => zoomBy(-0.75)}
+          onClick={() => zoomBy(-larger)}
         >
           <Minus />
-        </button>
-        <button
-          type="button"
-          aria-label="全体を表示"
-          title="全体を表示"
-          onClick={() => fit()}
-        >
-          <Expand />
         </button>
         {locate && (
           <button
@@ -1242,6 +1275,16 @@ export function MapCanvas({
           </button>
         )}
       </div>
+      {/* With the floors of a building open, they are in view as well. */}
+      <button
+        type="button"
+        className="fit"
+        title={sheets.length ? '地図と図の全体を表示' : '地図の全体を表示'}
+        onClick={() => fit()}
+      >
+        <Expand />
+        全体を表示
+      </button>
       <div className="legend">
         {image && broken === image && (
           <strong role="alert">地図画像を表示できません</strong>

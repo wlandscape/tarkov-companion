@@ -50,7 +50,7 @@ it('draws every floor of a small map beside the others', () => {
         layout = unfold(map, drawing, projection)!,
         board = boardOf(projection, layout);
       expect(layout.panels.map((p) => p.floor)).toEqual(
-        key === 'factory' ? ['3F', '2F', 'B1'] : ['2F', 'B1'],
+        key === 'factory' ? ['3F', '2F', 'B1'] : ['B1', '2F'],
       );
       // The ground floor stays where the map has it.
       expect(board.forward(at)).toEqual(projection.forward(at));
@@ -74,6 +74,37 @@ it('draws every floor of a small map beside the others', () => {
         board.inverse({ x: home!.right + 0.1, y: home!.bottom - 1 }),
       ).toBeNull();
     }
+});
+it('lays the floors of The Lab out as the map of the wiki does', () => {
+  const layout = unfold(
+      { ...info('the-lab'), exits: [], transits: [] },
+      drawings['the-lab']!,
+      turned(270),
+    )!,
+    [below, above] = ['B1', '2F'].map(
+      (f) => layout.panels.find((p) => p.floor === f)!.to,
+    ),
+    home = layout.home!;
+  expect(below!.right).toBeLessThan(home.left);
+  expect(above!.left).toBeGreaterThan(home.right);
+  for (const { top, bottom } of [below!, above!]) {
+    expect(top).toBeLessThan(home.top);
+    expect(bottom).toBeLessThan(home.bottom);
+    expect(bottom).toBeGreaterThan(home.top);
+  }
+  // No exit or switch of the basement is in the part that was cut off.
+  const { from } = layout.panels.find((p) => p.floor === 'B1')!;
+  for (const [x, z] of [
+    [-112.3, -344],
+    [-145.1, -396.8],
+    [-282.7, -334.7],
+    [-122.9, -258.3],
+    [-129.5, -244.8],
+  ] as const) {
+    const at = turned(270).forward(plane(x, z));
+    expect(at.x > from.left && at.x < from.right).toBe(true);
+    expect(at.y > from.top && at.y < from.bottom).toBe(true);
+  }
 });
 it('has room for the exits outside of the drawing', () => {
   const projection = turned(90),

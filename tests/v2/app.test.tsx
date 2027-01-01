@@ -349,7 +349,49 @@ it('shows all floors of Factory side by side until one is chosen', async () => {
   fireEvent.click(screen.getByRole('switch', { name: '全階を並べて表示' }));
   expect([prefs().sheets, titles()]).toEqual([false, []]);
   expect(placed('集合場所1F')).toEqual(placed('集合場所2F'));
-  expect(floor.selectedOptions[0]!.text).toBe('すべての階');
+  expect(floor.selectedOptions[0]!.text).toBe('全階を重ねて表示');
+});
+it('offers the same floors whatever is switched on', async () => {
+  pinsOn(factory, 0, 0, ['1F']);
+  await open();
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  const floor = screen.getByLabelText<HTMLSelectElement>('階'),
+    offered = () => [...floor.options].map((o) => o.text);
+  const all = offered();
+  expect(all).toEqual([
+    '全階を並べて表示',
+    '全階を重ねて表示',
+    ...['B1', '1F', '2F', '3F'],
+  ]);
+  const choose = (value: string) =>
+    fireEvent.change(floor, { target: { value } });
+  const side = () =>
+    screen.getByRole<HTMLInputElement>('switch', { name: '全階を並べて表示' });
+  press('表示');
+  const rows = screen
+    .getAllByRole('switch')
+    .map((e) => e.closest('label')!.textContent);
+  for (let i = 0; i < 2 * rows.length; i++) {
+    const row = rows[i >> 1]!;
+    const now = screen
+      .getAllByRole('switch')
+      .find((e) => e.closest('label')!.textContent!.startsWith(row));
+    expect(now, row).toBeDefined();
+    fireEvent.click(now!);
+    expect(offered(), row).toEqual(all);
+    expect(floor.selectedIndex, row).toBeGreaterThanOrEqual(0);
+  }
+  // The choice and the switch say the same.
+  choose('stacked');
+  expect([prefs().sheets, prefs().floor, side().checked]).toEqual([
+    false,
+    '',
+    false,
+  ]);
+  choose('2F');
+  expect([prefs().sheets, prefs().floor]).toEqual([false, '2F']);
+  choose('');
+  expect([prefs().sheets, side().checked]).toEqual([true, true]);
 });
 it('shows every floor of a building beside the map', async () => {
   const { x, y } = project({ x: 178, y: 0, z: 170 });
@@ -414,13 +456,32 @@ it('shows every floor of a building beside the map', async () => {
     expect(titles()).toHaveLength(left);
   }
 });
+it('closes what is below the ground and brings it back', async () => {
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId: reserve,
+  });
+  await open();
+  await waitFor(() => expect(titles()).toHaveLength(5));
+  const floor = screen.getByLabelText<HTMLSelectElement>('階'),
+    now = () => floor.selectedOptions[0]!.text;
+  expect(now()).toBe('地上と地下を並べて表示');
+  press('地下の図を閉じる');
+  expect([now(), titles()]).toEqual(['地下の図を表示しない', []]);
+  press(/^元に戻す/);
+  await waitFor(() => expect(titles()).toHaveLength(5));
+  fireEvent.change(floor, { target: { value: 'stacked' } });
+  expect(titles()).toEqual([]);
+  fireEvent.change(floor, { target: { value: '' } });
+  await waitFor(() => expect(titles()).toHaveLength(5));
+});
 it('gives each way up the same number below the ground and above', async () => {
   localStorage[localKey('prefs', 'regular')] = JSON.stringify({
     ...defaultPrefs,
     mapId: reserve,
   });
   await open();
-  await waitFor(() => expect(titles()).toHaveLength(4));
+  await waitFor(() => expect(titles()).toHaveLength(5));
   const marks = (name: string) => [
     ...document.querySelectorAll<HTMLElement>(
       `.leaflet-marker-pane [aria-label^="${name}"]`,
@@ -560,9 +621,6 @@ it('shows the bundled drawing with its author and license', async () => {
     '2F',
     '3F',
     '4F（画像なし）',
-    'B2',
-    '5F',
-    '屋上',
   ]);
   // One download serves every floor.
   await act(async () => {
@@ -707,6 +765,18 @@ it('lets nobody guess a level, so a new visitor sees every task', async () => {
   );
   await visit('#/raid');
   expect(groups()).toEqual(['未受注3']);
+  // A state that is not offered any more does not filter any more.
+  const state = () =>
+    screen.getByLabelText<HTMLSelectElement>('状態で絞り込む');
+  fireEvent.change(state(), { target: { value: 'open' } });
+  expect(state().value).toBe('open');
+  await visit('#/settings');
+  fireEvent.click(
+    screen.getByLabelText('受注可能なタスクと未解放のタスクを分けて表示する'),
+  );
+  await visit('#/raid');
+  expect(state().value).toBe('');
+  await waitFor(() => expect(groups()).toEqual(['受注可能1', '未解放2']));
 });
 it('narrows the tasks of the map by trader, state and Kappa', async () => {
   await open();
@@ -774,6 +844,10 @@ it('switches each kind of mark, their names and the exits in the list', async ()
     'PMCの脱出地点',
     '漁る場所',
     '隠しスタッシュ',
+    // The map has such a key. That the player has none is said beside it.
+    '優先度が低い鍵',
+    '目立つ建物・残骸',
+    '地名',
   ]);
   expect(marks('rest')).toBe(0);
   fireEvent.click(screen.getByLabelText('ほかのタスク'));
@@ -1145,6 +1219,22 @@ it('keeps lists, exit and clock within reach during a raid', async () => {
     [...document.querySelectorAll('.mark-task')].map((e) => e.textContent),
   ).toEqual(expect.arrayContaining([code + 'a', code + 'b']));
 });
+it('leads from a landmark to a picture of it', async () => {
+  await open();
+  await ready();
+  const bridge = () =>
+    document.querySelector<HTMLElement>('[aria-label^="川に架かる橋"]');
+  await waitFor(() => expect(bridge()).toBeTruthy());
+  fireEvent.click(bridge()!);
+  const card = screen.getByRole('region', { name: '選択した地点' });
+  expect(
+    within(card).getByRole<HTMLAnchorElement>('link', {
+      name: 'この場所の写真を見る（英語版Wiki）',
+    }).href,
+  ).toBe(
+    'https://escapefromtarkov.fandom.com/wiki/File:Customs%20Showcase%2020.png',
+  );
+});
 it('shows hidden stashes with a drawing and a link to the real thing', async () => {
   await open();
   await ready();
@@ -1444,7 +1534,7 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     [...document.querySelectorAll('.layers li')].find((e) =>
       e.textContent.startsWith(name),
     )!;
-  expect(row('レアな鍵').textContent).toContain('なし');
+  expect(row('レアな鍵').textContent).toContain('未所持');
   press('マークの刻まれた鍵を持っている');
   expect(marks()).toBe(1);
   fireEvent.click(screen.getByLabelText('レアな鍵'));
@@ -2088,6 +2178,61 @@ it('shows pictures of the wiki only to those with the password', async () => {
   press('表示をやめる');
   await visit('#/tasks/first');
   expect(screen.queryByRole('list', { name: 'Wikiの画像' })).toBeNull();
+});
+
+it('shows the photo of a stash instead of the drawing, in room kept for it', async () => {
+  const pass = 'four-friends-only',
+    photo = 'File:CustomsIMAdminGateCache.png';
+  const salt = crypto.getRandomValues(new Uint8Array(saltSize)),
+    key = await keyOf(pass, salt);
+  const index = await sealIndex(key, salt, { [photo]: 'a1' }),
+    picture = await sealPictures(key, [
+      { note: '', page: '', by: 'Somebody', data: new Uint8Array([1, 2, 3]) },
+    ]);
+  vault.sealed.set('index', '/index.bin').set('a1', '/a1.bin');
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => 'blob:photo' }),
+  );
+  localStorage.setItem('tarkov-companion.app2.pass', JSON.stringify({ pass }));
+  // The photo is lost once, and arrives when it is asked for again.
+  let arrive = () => {},
+    asked = 0;
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (String(input) === '/index.bin') return new Response(index);
+    if (String(input) !== '/a1.bin') return before(input, init);
+    if (!asked++) return new Response('', { status: 500 });
+    await new Promise<void>((done) => (arrive = done));
+    return new Response(picture);
+  });
+  await open();
+  await ready();
+  const marks = () => [
+    ...document.querySelectorAll<HTMLElement>('.mark-box:has(.mark-stash)'),
+  ];
+  await waitFor(() => expect(marks()).toHaveLength(2));
+  fireEvent.click(marks()[0]!);
+  const card = within(screen.getByRole('region', { name: '選択した地点' }));
+  const room = () => document.querySelectorAll('.card .shot-room, .card .shot');
+  // Never the drawing, not even while the password is being checked.
+  expect(card.queryByRole('img', { name: /イラスト/ })).toBeNull();
+  expect(room()).toHaveLength(1);
+  await card.findByText('写真を読み込めませんでした。', {}, { timeout: 5000 });
+  expect(room()).toHaveLength(1);
+  fireEvent.click(card.getByRole('button', { name: 'もう一度読み込む' }));
+  card.getByText('写真を読み込んでいます。');
+  expect(room()).toHaveLength(1);
+  await waitFor(() => expect(asked).toBe(2));
+  arrive();
+  fireEvent.click(
+    await card.findByRole('button', { name: '写真を大きく表示する' }),
+  );
+  expect(room()).toHaveLength(1);
+  within(await screen.findByRole('dialog')).getByText('投稿者：Somebody');
+  // The one without a photo keeps its drawing.
+  fireEvent.click(marks()[1]!);
+  screen.getByRole('img', { name: '隠しバレルの見た目のイラスト' });
 });
 
 it('shows pictures from the cloud to everybody who has the link', async () => {

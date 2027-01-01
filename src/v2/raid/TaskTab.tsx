@@ -10,7 +10,7 @@ import {
   touches,
 } from '../logic/plan';
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
-import { stateText, type State } from '../logic/unlock';
+import { statesOf, stateText, type State } from '../logic/unlock';
 import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
@@ -352,9 +352,6 @@ export function TaskTab() {
   );
   const { chosen, active, ready, friends } = lists;
   const nothing = ![chosen, active, ready, friends].some((l) => l.length);
-  const states: State[] = judged
-    ? ['active', 'ready', 'locked', 'done']
-    : ['active', 'open', 'done'];
   const finder = (
     <div className="finder">
       <label className="search">
@@ -388,7 +385,7 @@ export function TaskTab() {
           onChange={(e) => narrow({ state: e.target.value as State | '' })}
         >
           <option value="">状態</option>
-          {states.map((s) => (
+          {statesOf(judged).map((s) => (
             <option key={s} value={s}>
               {stateText[s]}
             </option>

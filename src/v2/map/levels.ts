@@ -11,10 +11,12 @@ type Level = readonly [string, number, number, (readonly Box[])?];
 /**
  * Heights of the floors, from the table Tarkov.dev uses for the same maps
  * (tarkov-dev, src/data/maps.json, see tarkov-dev-LICENSE.txt).
- * The first row that fits counts. Three changes: Shoreline is limited to the
- * health resort, because its hills are higher than an upper floor, Interchange
- * is named after its drawings, with the parking deck as B1, and the passage
- * under the hill of Lighthouse was added.
+ * The first row that fits counts. Changes: Shoreline is limited to the health
+ * resort, because its hills are higher than an upper floor, Interchange is named
+ * after its drawings, with the parking deck as B1, and the passage under the hill
+ * of Lighthouse was added. Four rows follow the floors that the wiki tells: the
+ * crane cabs of Factory, the northern building of the plant of Customs, the
+ * abandoned factory of Streets, and a marked room of Reserve.
  */
 const levels: Record<string, readonly Level[]> = {
   customs: [
@@ -53,6 +55,8 @@ const levels: Record<string, readonly Level[]> = {
     ['3F', 7.7, 11.3, [[22, -73, 73, -38]]],
     ['3F', 6.7, 11.6, [[88, -64, 126, -35]]],
     ['3F', 8.0, 11.1, [[246, -79, 279, -1.4]]],
+    // What is the fourth floor in the other building is the third in this one.
+    ['3F', 11.2, 16, [[246, -79, 279, -62]]],
     ['4F', 11.2, 54.7, [[246, -79, 279, -1.4]]],
     [
       'B1',
@@ -69,8 +73,8 @@ const levels: Record<string, readonly Level[]> = {
     ],
   ],
   factory: [
-    ['2F', 3, 6],
-    ['3F', 6, Infinity],
+    ['2F', 3, 5.7],
+    ['3F', 5.7, Infinity],
     ['B1', -Infinity, -1],
   ],
   'ground-zero': [
@@ -108,6 +112,8 @@ const levels: Record<string, readonly Level[]> = {
     ],
   ],
   reserve: [
+    // RB-BK is on the first floor, although RB-TB below the stairs is as high.
+    ['1F', -9, -7, [[-161, 70, -150, 78]]],
     ['2F', 22.1, 25.7, [[-17, 164, 1, 199]]],
     [
       '2F',
@@ -186,6 +192,7 @@ const levels: Record<string, readonly Level[]> = {
   'streets-of-tarkov': [
     ['2F', 10, 15],
     ['2F', 5, 10, [[-190, 222, -162, 237.5]]],
+    ['3F', 9, 13, [[-145, 255, -115, 290]]],
     ['3F', 15, 20],
     ['4F', 20, 25],
     ['5F', 25, Infinity],
@@ -270,7 +277,12 @@ export function withFloors(catalog: Catalog): Catalog {
   const keys = new Map(catalog.maps.map((m) => [m.id, m.key])),
     doors = doorsOf(catalog);
   const put = <T extends Spot>(s: T, place = ''): T => {
-    const floor = s.floor ?? floorAt(keys.get(s.mapId) ?? '', s),
+    const key = keys.get(s.mapId) ?? '',
+      // A little from the edges, which reach into the floors next to it.
+      [low, high] = (s.span ?? []).map((y, i) =>
+        floorAt(key, { ...s, altitude: y + (i ? -2 : 2) }),
+      ),
+      floor = s.floor ?? (low === high ? floorAt(key, s) : undefined),
       storey = storeyOf(place);
     return {
       ...s,

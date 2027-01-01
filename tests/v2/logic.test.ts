@@ -119,6 +119,30 @@ it('tells the floor from the altitude, as the room numbers in the game do', () =
   expect(at('customs', 107, -4.7, -43.6)).toBe('B1');
   expect(at('night-factory', 17.8, 8.7, 39.9)).toBe('3F');
   expect(at('woods', 0, 30, 0)).toBeUndefined();
+  // As the wiki counts them: a crane cab, the two halves of the plant, the
+  // marked rooms of the abandoned factory and of a barrack.
+  expect(at('factory', -5, 5.8, -32)).toBe('3F');
+  expect(at('factory', 42, 5.5, 41)).toBe('2F');
+  expect(at('customs', 257, 14.1, -75)).toBe('3F');
+  expect(at('customs', 249, 12.7, -37)).toBe('4F');
+  expect(at('streets-of-tarkov', -131, 9.8, 271)).toBe('3F');
+  expect(at('reserve', -155, -7.9, 73)).toBe('1F');
+  expect(at('reserve', -163, -8.2, 66)).toBe('B1');
+  expect(at('the-lab', -111.8, 5.4, -408.6)).toBe('2F');
+});
+it('claims no floor for an area that reaches over several', () => {
+  const [low, high] = [
+    [-5.1, -0.1],
+    [-5.1, 9],
+  ].map((span) => {
+    const copy = structuredClone(data),
+      spot = copy.tasks.find((t) => t.id === 'first')!.goals[0]!.spots[0]!;
+    copy.maps.find((m) => m.id === spot.mapId)!.key = 'factory';
+    Object.assign(spot, { span, altitude: (span[0]! + span[1]!) / 2 });
+    return withFloors(copy).tasks.find((t) => t.id === 'first')!.goals[0]!
+      .spots[0]!.floor;
+  });
+  expect([low, high]).toEqual(['B1', undefined]);
 });
 it('gives floors to places but keeps ground exits on every floor', () => {
   const found = withFloors(data),

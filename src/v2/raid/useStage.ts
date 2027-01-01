@@ -432,6 +432,7 @@ export function useStage(
           note: shut(e)
             ? '使用不可'
             : [
+                scav && 'Scav用',
                 e.unsure && '不確定',
                 e.brief,
                 theirs.length &&
@@ -450,7 +451,7 @@ export function useStage(
                 )
               : undefined,
           selected: chosen,
-          dim: scav,
+          behind: scav,
           shut: shut(e),
           // While a picture is being aligned, dragging an exit moves the picture.
           move:
@@ -981,8 +982,9 @@ export function useStage(
     /** False for a place on a floor that is not shown now. */
     onFloor: (f?: string) =>
       !floor || !f || f === floor || !!(separate && !separate.includes(f)),
-    /** Floors that neither a picture nor a mark of this map uses. */
-    spare: separate ? [] : levels.filter((f) => !floors.includes(f)),
+    /** Floors that neither a picture nor a mark of this map uses. Only own
+     *  pictures can be for one of them. */
+    spare: separate || !custom ? [] : levels.filter((f) => !floors.includes(f)),
     /** Places of chosen and held tasks on each floor. */
     perFloor,
     /** True when the drawing has nothing of its own for a floor. */

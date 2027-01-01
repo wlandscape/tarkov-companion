@@ -32,6 +32,7 @@ import { MapCanvas, type Place } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
+import { PlacePhoto } from '../pictures/WikiShots';
 import {
   Dialog,
   Icon as Sketch,
@@ -56,6 +57,8 @@ import { StashLook } from './StashLook';
 import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
 
+/** In the choice of the floor: all of them, but not side by side. */
+const stacked = 'stacked';
 /** While the names of places are switched off. */
 const unnamed: [] = [];
 const tools = [
@@ -332,14 +335,20 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         <div className="toolset">
           <select
             aria-label="階"
-            value={floor}
-            onChange={(e) => setPrefs({ floor: e.target.value })}
+            value={floor || (stage.folds && !stage.folds.now ? stacked : '')}
+            onChange={({ target: { value } }) =>
+              setPrefs({
+                floor: value === stacked ? '' : value,
+                // A single floor does not change how all of them are shown.
+                ...(stage.folds &&
+                  (!value || value === stacked) && { sheets: !value }),
+              })
+            }
           >
             {!(sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1) && (
-              <option value="">
-                {stage.side ? stage.foldable + 'を並べて表示' : 'すべての階'}
-              </option>
+              <option value="">{stage.folds?.side ?? 'すべての階'}</option>
             )}
+            {stage.folds && <option value={stacked}>{stage.folds.flat}</option>}
             {stage.floors.map((f) => {
               const n = stage.perFloor.get(f);
               return (
@@ -388,7 +397,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           picture={!!stage.image}
           sheet={!!sheet}
           rest={stage.rest}
-          foldable={stage.foldable}
+          folds={stage.folds}
         />
       )}
       {aligning && <Align floor={floor || '1F'} />}
@@ -568,17 +577,21 @@ function Card({
       {exit && <HowTo exit={exit} />}
       {!!info.needed?.length && <NeededBy tasks={info.needed} />}
       {stash && <StashLook map={map!.key} stash={stash} />}
-      {!stash && (spot.floor || spot.altitude !== undefined) && (
-        <p className="note">
-          {[
-            (spot.storey ?? spot.floor) && '階：' + (spot.storey ?? spot.floor),
-            spot.altitude !== undefined &&
-              '高さ：' + spot.altitude.toFixed(1) + ' m',
-          ]
-            .filter(Boolean)
-            .join('　')}
-        </p>
-      )}
+      {spot.photo && <PlacePhoto file={spot.photo} name={spot.title} />}
+      {!stash &&
+        (spot.floor || (spot.altitude !== undefined && !spot.photo)) && (
+          <p className="note">
+            {[
+              (spot.storey ?? spot.floor) &&
+                '階：' + (spot.storey ?? spot.floor),
+              spot.altitude !== undefined &&
+                !spot.photo &&
+                '高さ：' + spot.altitude.toFixed(1) + ' m',
+            ]
+              .filter(Boolean)
+              .join('　')}
+          </p>
+        )}
       {task && <PictureLink task={task} />}
       {info.subject && <Shots on={info.subject} name={spot.title} />}
       <div className="row">
@@ -863,13 +876,13 @@ function Display({
   picture,
   sheet,
   rest,
-  foldable,
+  folds,
 }: {
   close: () => void;
   picture: boolean;
   sheet: boolean;
   /** What can be shown side by side, if anything. */
-  foldable?: string;
+  folds?: { side: string; now: boolean };
   /** Whether the other tasks are shown right now. */
   rest: boolean;
 }) {
@@ -913,11 +926,12 @@ function Display({
                 </li>
               ))}
             {names.map((l) =>
-              present(l) ? (
+              present(l, true) ? (
                 <li key={l}>
                   <label className="layer">
                     <Sign layer={l} />
                     <span className="grow">{layerNames[l]}</span>
+                    {!present(l) && <small>未所持</small>}
                     <input
                       type="checkbox"
                       role="switch"
@@ -953,20 +967,17 @@ function Display({
             />
           </label>
         </li>
-        {foldable && (
+        {folds && (
           <li>
             <label className="layer apart">
-              <span className="grow">{foldable}を並べて表示</span>
+              <span className="grow">{folds.side}</span>
               <input
                 type="checkbox"
                 role="switch"
-                checked={prefs.sheets}
+                // The same as the choice of the floor, in other words.
+                checked={folds.now}
                 onChange={(e) =>
-                  setPrefs({
-                    sheets: e.target.checked,
-                    // Otherwise nothing would seem to happen.
-                    ...(e.target.checked && { floor: '' }),
-                  })
+                  setPrefs({ sheets: e.target.checked, floor: '' })
                 }
               />
             </label>

@@ -47,12 +47,13 @@ export function useLayout(
   opened: string,
   open: (id: string) => void,
 ) {
-  const { prefs, setPrefs } = useApp();
+  const { prefs, setPrefs, notify } = useApp();
   const beyond = drawing?.beside,
     /** What is called so can be taken apart: all floors, or what is below. */
-    foldable = drawing?.sheets
-      ? '全階'
-      : beyond?.names.map((n) => n.replace(/（.*/, '')).join('と'),
+    parts = beyond?.names.map((n) => n.replace(/（.*/, '')),
+    foldable = drawing?.sheets ? '全階' : parts?.join('と'),
+    /** What is beside the map then. */
+    figure = parts?.at(-1) + 'の図',
     side = !!foldable && prefs.sheets;
   const here = (drawing && map && buildings[map.key]) || none,
     building = here.find((b) => b.id === opened);
@@ -188,6 +189,19 @@ export function useLayout(
           action: f + 'だけを表示',
           press: () => setPrefs({ floor: f }),
         })),
+        {
+          text: '閉じる',
+          at: { x: layout.whole.right, y: layout.whole.top },
+          look: 'close',
+          action: figure + 'を閉じる',
+          press: () => {
+            setPrefs({ sheets: false });
+            notify(
+              figure + 'を閉じました。右上の階の選択で、もう一度表示できます。',
+              () => setPrefs({ sheets: true, floor: '' }),
+            );
+          },
+        },
       ];
     }
     if (layout && building) {
@@ -236,10 +250,12 @@ export function useLayout(
     drawing,
     projection,
     foldable,
+    figure,
     beyond,
     side,
     floor,
     setPrefs,
+    notify,
     open,
   ]);
 
@@ -275,7 +291,8 @@ export function useLayout(
     };
     return {
       /** Each place where something is drawn. `shown`: the map shows its floor.
-       *  `stays`: what is below the ground is above it on the map as well. */
+       *  `stays`: what is below the ground is above it on the map as well,
+       *  unless each floor has a place of its own. */
       seats(s: Spot, shown: boolean, stays?: boolean): Seat[] {
         const others = beside(s);
         if (!ground && !layout?.steady)
@@ -283,7 +300,7 @@ export function useLayout(
         // Whatever has no floor of its own belongs on the map.
         const home =
           !others.length ||
-          (stays && !beyond?.view) ||
+          (stays && !ground && !beyond?.view) ||
           (s.levels &&
             Object.keys(s.levels).some(
               (f) => !others.some((o) => o.floor === f),
@@ -308,10 +325,16 @@ export function useLayout(
     sheets,
     titles,
     places,
-    /** What can be shown side by side, if anything. */
-    foldable,
-    /** They are side by side right now, or would be without a chosen floor. */
-    side,
+    /** The two ways to show all floors, if there is more than one. */
+    folds:
+      foldable && !failed
+        ? {
+            side: foldable + 'を並べて表示',
+            flat: parts ? figure + 'を表示しない' : '全階を重ねて表示',
+            /** Whether they are side by side right now. */
+            now: side && !floor,
+          }
+        : undefined,
     /** The building in which a place lies. */
     buildingAt: (p: Point) =>
       places.find((b) => inside(b.frame, projection.forward(p))),

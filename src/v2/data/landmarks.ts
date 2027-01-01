@@ -1,3 +1,5 @@
+import pictures from './landmark-pictures.json';
+
 /** What something looks like from a distance, which decides its icon. */
 export type Sight =
   | 'heli'
@@ -199,3 +201,17 @@ export const landmarks: Readonly<Record<string, readonly Landmark[]>> = {
   'ground-zero-21': groundZero,
   'ground-zero-tutorial': groundZero,
 };
+
+/** The pictures of the English wiki that show these things: one for all places
+ *  of the same look, or one for each place in the same order. */
+const shown: Record<string, Record<string, string | string[]>> = pictures;
+/** The picture of a landmark at one of its places. */
+export function sightPhoto(map: string, name: string, place: number) {
+  const same = Object.keys(shown).find((m) => landmarks[m] === landmarks[map]),
+    files = same && shown[same]![name];
+  return Array.isArray(files) ? files[place] : files;
+}
+/** Every picture of a landmark. */
+export const sightPhotos: ReadonlySet<string> = new Set(
+  Object.values(shown).flatMap((m) => Object.values(m).flat()),
+);

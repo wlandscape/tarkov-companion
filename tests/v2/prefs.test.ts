@@ -39,22 +39,24 @@ it('starts with the layers that help to plan a raid', () => {
     '現在地',
     'ピン',
     '仲間の位置・タスク',
+    '目立つ建物・残骸',
+    '地名',
   ]);
 });
-it('hides the landmarks for those who have used the site before', () => {
+it('shows landmarks and names once to those who have used the site before', () => {
   localStorage[key] = JSON.stringify({
     ...defaultPrefs,
-    layered: 2,
-    hidden: ['stash'],
+    layered: 3,
+    hidden: ['stash', 'landmark', 'place'],
   });
-  expect(savedPrefs('pve').get().hidden).toEqual(['stash', 'landmark']);
-  // Whoever has switched them on since then keeps them.
-  localStorage[key] = JSON.stringify({ ...defaultPrefs, hidden: [] });
-  expect(savedPrefs('pve').get().hidden).toEqual([]);
+  expect(savedPrefs('pve').get().hidden).toEqual(['stash']);
+  // Whoever hides them after that has them hidden.
+  localStorage[key] = JSON.stringify({ ...defaultPrefs, hidden: ['place'] });
+  expect(savedPrefs('pve').get().hidden).toEqual(['place']);
 });
 it('takes the settings of the first release along', () => {
   const { layered, keys, view, spots, ...old } = defaultPrefs;
-  expect([layered, keys, view.tab, spots]).toEqual([3, [], '', {}]);
+  expect([layered, keys, view.tab, spots]).toEqual([4, [], '', {}]);
   localStorage[key] = JSON.stringify({
     ...old,
     hidden: ['stash', 'lock'],

@@ -996,6 +996,7 @@ progress::-moz-progress-bar {
 }
 .shots {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   justify-items: start;
 }
@@ -1024,6 +1025,19 @@ progress::-moz-progress-bar {
   overflow: hidden;
   aspect-ratio: 16 / 9;
   white-space: normal;
+}
+/* Takes the room of a picture that is not there yet. */
+.shot-room {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--soft);
 }
 .shot img {
   width: 100%;
@@ -1731,6 +1745,16 @@ summary {
   bottom: auto;
   left: auto;
 }
+.sheet-title.lifted > span {
+  top: auto;
+  bottom: 4px;
+}
+.sheet-title.short small {
+  display: none;
+}
+.sheet-title.covered {
+  visibility: hidden;
+}
 .sheet-title.floor > span {
   bottom: 0;
   padding-inline: 0;
@@ -2377,6 +2401,17 @@ summary {
 .zoom button {
   width: calc(var(--target) + 4px);
   padding: 0;
+}
+/* In line with the tools, over the scale. */
+.fit {
+  position: absolute;
+  z-index: 1000;
+  bottom: 34px;
+  left: 12px;
+  min-height: calc(var(--target) + 4px);
+  width: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 /* The pressed place, the instruction and the tools stack without overlap. */
 .dock {

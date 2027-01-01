@@ -13,6 +13,9 @@ export const newPlayer: Player = { level: 1, faction: '', ll: {}, rep: {} };
 
 /** 'open' only says that nobody judged whether the task can be taken. */
 export type State = 'active' | 'ready' | 'open' | 'locked' | 'done';
+/** The states a task can have, with and without judging. */
+export const statesOf = (judged: boolean): State[] =>
+  judged ? ['active', 'ready', 'locked', 'done'] : ['active', 'open', 'done'];
 export const stateText: Record<State, string> = {
   active: '受注中',
   ready: '受注可能',

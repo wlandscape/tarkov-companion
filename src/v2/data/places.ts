@@ -66,6 +66,19 @@ export const places: Record<string, Record<string, string>> = {
   },
 };
 
+/** Stops of the BTR. The game has no Japanese names for them. */
+export const stops: Record<string, string> = {
+  Junction: '分かれ道',
+  'Old Sawmill': '旧製材所',
+  'Train Depot': '倉庫（Train Depot）',
+  'Sunken Village': '水没した村',
+  'Rodina Cinema': 'Rodina映画館',
+  Tram: '路面電車',
+  'Old Scav Checkpoint': '旧Scav検問所',
+  'Collapsed Crane': '倒れたクレーン',
+  'City Center': '市の中心部',
+};
+
 // Maps that share one name in the dictionary.
 export const variants: Record<string, string> = {
   'ground-zero': 'Ground Zero（Lv20以下）',

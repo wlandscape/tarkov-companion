@@ -33,10 +33,12 @@ export interface Drawing {
   /** Parts of the map that it leaves out, as two corners in world X and Z. */
   gaps?: [[number, number], [number, number]][];
   /** The map is small and has floors above each other, so they are all shown
-   *  side by side: in this order, and with so many in a row. */
+   *  side by side. The ground floor stays where the map has it, and each of the
+   *  others lies so many of its own widths and heights to the right and below. */
   sheets?: {
-    floors: string[];
-    columns: number;
+    at: Record<string, readonly [right: number, below: number]>;
+    /** World X and Z of two corners, where a floor does not need all the room. */
+    boxes?: Record<string, Inset['box']>;
     names: Record<string, string>;
   };
   /** Floors that lie next to the map from the start, because on the map they
@@ -84,8 +86,7 @@ const factory: Drawing = {
   ground: 'Ground_Floor',
   floors: { B1: 'Basement', '2F': 'Second_Floor', '3F': 'Third_Floor' },
   sheets: {
-    floors: ['3F', '2F', '1F', 'B1'],
-    columns: 4,
+    at: { '3F': [-2, 0], '2F': [-1, 0], B1: [1, 0] },
     names: { '3F': '最上階', '2F': '中間階', '1F': '地上階', B1: '地下通路' },
   },
 };
@@ -131,10 +132,10 @@ const lab: Drawing = {
   ],
   ground: 'First_Level',
   floors: { B1: 'Technical_Level', '2F': 'Second_Level' },
-  // The fourth place stays empty. The list of layers lies over that corner.
+  // As on the map of the wiki: the first level in the middle, below the others.
   sheets: {
-    floors: ['2F', '', '1F', 'B1'],
-    columns: 2,
+    at: { B1: [-1, -0.7], '2F': [1, -0.7] },
+    boxes: { B1: [-292, -446, -92, -238], '2F': [-295, -466, -92, -215] },
     names: { '2F': '第2層', '1F': '第1層', B1: '技術層' },
   },
   stretched: true,

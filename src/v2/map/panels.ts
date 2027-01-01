@@ -115,7 +115,6 @@ export function unfold(
   projection: Projection,
 ): Layout | null {
   if (!drawing.sheets) return null;
-  const { floors, columns } = drawing.sheets;
   // Some exits are a little outside of the drawing.
   const points = [
     ...map.exits,
@@ -131,24 +130,35 @@ export function unfold(
     ]),
     4,
   );
-  const gap = widthOf(home) * 0.03,
-    title = heightOf(home) * 0.1;
-  const rows = inRows(floors, columns, home, { x: 0, y: 0 }, 1, gap, title),
-    own = rows.find((r) => r.floor === '1F')!.to;
-  const seated = rows.map(({ floor, to }) => ({
-    id: 'sheet/' + floor,
-    floor,
-    from: home,
-    to: {
-      left: to.left - own.left + home.left,
-      right: to.right - own.left + home.left,
-      top: to.top - own.top + home.top,
-      bottom: to.bottom - own.top + home.top,
-    },
-  }));
-  const whole = around(seated.map((p) => p.to));
+  const { at, boxes } = drawing.sheets,
+    gap = widthOf(home) * 0.03,
+    width = widthOf(home) + gap,
+    height = heightOf(home),
+    title = height * 0.1;
+  const panels = Object.entries(at).map(([floor, [right, below]]) => {
+    const box = boxes?.[floor],
+      from = box ? frameOfBox(box, projection) : home,
+      // The next one begins where the ground floor ends, whatever was cut off.
+      x =
+        right < 0
+          ? home.left - gap - from.right + (right + 1) * width
+          : home.right + gap - from.left + (right - 1) * width,
+      y = below * height;
+    return {
+      id: 'sheet/' + floor,
+      floor,
+      from,
+      to: {
+        left: from.left + x,
+        right: from.right + x,
+        top: from.top + y,
+        bottom: from.bottom + y,
+      },
+    };
+  });
+  const whole = around([home, ...panels.map((p) => p.to)]);
   return {
-    panels: seated.filter((p) => p.floor && p.floor !== '1F'),
+    panels,
     whole: { ...whole, top: whole.top - title },
     ground: '1F',
     home,
