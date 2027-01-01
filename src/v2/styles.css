@@ -1590,8 +1590,8 @@ summary {
   background: var(--ground);
   font: inherit;
 }
-.canvas.aiming,
-.canvas.aiming .leaflet-interactive {
+.canvas[data-aiming],
+.canvas[data-aiming] .leaflet-interactive {
   cursor: crosshair;
 }
 .canvas .leaflet-image-layer {
