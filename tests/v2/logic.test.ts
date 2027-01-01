@@ -300,6 +300,13 @@ it('places every bundled drawing with its own proportions', () => {
     expect(svg, key).not.toMatch(/<script|<foreignObject|\son\w+=/i);
   }
 });
+it('lets the publication pass with every bundled drawing', () => {
+  // The check before the publication stops at a picture it does not know.
+  const check = readFileSync('scripts/check-dist.ts', 'utf8');
+  const known = /const maps = \[([^\]]*)\]/.exec(check)![1]!.match(/\w+/g);
+  const files = Object.values(drawings).map((d) => d.file);
+  expect(known).toEqual([...new Set(files)].sort());
+});
 it('draws The Lab around its doors, and leaves out what it does not know', () => {
   const lab = { key: 'the-lab' } as MapInfo,
     { file } = drawings['the-lab']!;
