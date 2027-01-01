@@ -15,6 +15,7 @@ import { useBrowserMaps } from '../features/map/useBrowserMaps';
 import type { Remote } from '../repositories/room';
 import type { Point } from '../types/domain';
 import type { Fix, Mode, Progress } from '../types/raid';
+import { keyLayer } from './data/keys';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
 import { judging, usePrefs, type LayerName, type View } from './data/usePrefs';
@@ -210,7 +211,13 @@ function useModel(session: Session) {
     (ids: string[], on: boolean) =>
       setPrefs((now) => {
         const rest = now.keys.filter((id) => !ids.includes(id));
-        return { keys: on ? [...rest, ...ids] : rest };
+        if (!on) return { keys: rest };
+        // A key that was just entered is meant to be seen.
+        const seen: string[] = ids.map(keyLayer);
+        return {
+          keys: [...rest, ...ids],
+          hidden: now.hidden.filter((l) => !seen.includes(l)),
+        };
       }),
     [setPrefs],
   );
@@ -484,7 +491,15 @@ function useModel(session: Session) {
   const openMap = useCallback(
     (id: string) => {
       aim(null);
-      setPrefs({ mapId: id, floor: '' });
+      setPrefs(({ view }) => ({
+        mapId: id,
+        floor: '',
+        // The list of keys goes along, unless it is the one of all maps.
+        view:
+          view.keys.map === 'all'
+            ? view
+            : { ...view, keys: { ...view.keys, map: '' } },
+      }));
     },
     [setPrefs],
   );

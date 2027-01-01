@@ -9,8 +9,7 @@ import { fold } from '../ui/useSearch';
 import { ChoiceTools } from './Spots';
 import { keyNeeds, keysOf, type Thing } from './things';
 
-const groups = [
-  ['keyTask', 'タスクに必要な鍵', '終わっていないタスクに使う鍵です。'],
+const kinds = [
   [
     'keyRare',
     'レアな鍵',
@@ -23,6 +22,27 @@ const groups = [
     '扉の先の中身が少なく、無理に集めなくてよい鍵です。',
   ],
 ] as const;
+const orders = [
+  ['', '種類順'],
+  ['place', 'マップ・部屋順'],
+  ['name', '名前順'],
+] as const;
+/** What players call the maps, next to their names in the game. */
+const spoken: Record<string, string> = {
+  customs: 'カスタムズ カスタム 税関',
+  factory: 'ファクトリー 工場',
+  woods: 'ウッズ 森',
+  shoreline: 'ショアライン 海岸線',
+  interchange: 'インターチェンジ インチェ',
+  reserve: 'リザーブ',
+  lighthouse: 'ライトハウス 灯台',
+  'streets-of-tarkov': 'ストリート SoT',
+  'ground-zero': 'グラウンドゼロ グラゼロ',
+  'the-lab': 'ラボ Labs',
+  'the-labyrinth': 'ラビリンス 迷宮',
+  terminal: 'ターミナル',
+  icebreaker: 'アイスブレーカー 砕氷船',
+};
 
 interface Entry {
   /** Item id. */
@@ -61,7 +81,7 @@ function useKeyring() {
                 ...thing.spots.map((s) => s.place),
                 ...thing.lines,
                 ...(thing.tasks ?? []).map((t) => t.name),
-                ...maps.map((m) => m.name),
+                ...maps.flatMap((m) => [m.name, spoken[m.key]]),
               ].join(' '),
             ),
           };
@@ -83,27 +103,61 @@ function useKeyring() {
 
 /** All keys: what they are, which ones the player has, and which to bring. */
 export function KeyTab() {
-  const { map, view, setView, ownKeys } = useApp();
+  const { map, catalog, view, setView, ownKeys } = useApp();
   const ring = useKeyring();
   const [query, type] = useState('');
   const words = useDeferredValue(query).trim();
-  const { all, kind, own } = view.keys;
+  const { kind, order, own } = view.keys,
+    all = view.keys.map === 'all';
+  /** The chosen map. Without one, the list follows the open map. */
+  const at = catalog.maps.find((m) => m.id === view.keys.map) ?? map!;
   const narrow = (part: Partial<typeof view.keys>) =>
     setView({ keys: { ...view.keys, ...part } });
+  const places = useMemo(
+    () => catalog.maps.filter((m) => ring.some((e) => e.maps.includes(m))),
+    [catalog, ring],
+  );
   const found = useMemo(() => {
     const terms = words.split(/\s+/).map(fold).filter(Boolean);
     return ring.filter(
       (e) =>
-        // A rare key can be needed for a task as well.
         (!kind || e.thing.layers.some((l) => l === kind)) &&
         (!own || ownKeys.has(e.id)) &&
         terms.every((w) => e.text.includes(w)),
     );
   }, [ring, words, kind, own, ownKeys]);
-  const here = found.filter((e) => e.maps.includes(map!)),
+  const here = found.filter((e) => e.maps.includes(at)),
     list = all ? found : here,
-    away = found.length - here.length;
+    // A search also finds the keys of other maps, and the maps by their names.
+    away = all ? [] : found.filter((e) => !e.maps.includes(at));
   const narrowed = !!words || !!kind || own;
+  const groups: [id: string, title: string, note: string, list: Entry[]][] =
+    order === 'name'
+      ? [
+          [
+            'name',
+            all ? 'すべての鍵' : at.name + 'の鍵',
+            '',
+            [...list].sort((a, b) =>
+              a.thing.title.localeCompare(b.thing.title, 'ja', {
+                numeric: true,
+              }),
+            ),
+          ],
+        ]
+      : order === 'place'
+        ? (all ? places : [at]).map((m) => [
+            m.id,
+            m.name + 'の鍵',
+            '',
+            list.filter((e) => e.maps.includes(m)),
+          ])
+        : kinds.map(([k, title, note]) => [
+            k,
+            title,
+            note,
+            list.filter((e) => e.thing.layers.includes(k)),
+          ]);
   return (
     <>
       <div className="finder">
@@ -112,27 +166,46 @@ export function KeyTab() {
           <span className="hidden-text">鍵を検索</span>
           <input
             type="search"
-            placeholder="鍵の名前・部屋・中身・タスク"
+            placeholder="鍵の名前・マップ・部屋・中身"
             value={query}
             onChange={(e) => type(e.target.value)}
           />
         </label>
-        <div className="fields">
+        <div className="fields pairs">
           <select
-            aria-label="マップで絞り込む"
-            value={all ? 'all' : ''}
-            onChange={(e) => narrow({ all: e.target.value === 'all' })}
+            aria-label="鍵を使うマップ"
+            value={all ? 'all' : at === map ? '' : at.id}
+            onChange={(e) => narrow({ map: e.target.value })}
           >
-            <option value="">このマップ</option>
+            <option value="">{map!.name}</option>
             <option value="all">全マップ</option>
+            {places
+              .filter((m) => m !== map)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
           </select>
           <select
             aria-label="鍵の種類で絞り込む"
             value={kind}
             onChange={(e) => narrow({ kind: e.target.value })}
           >
-            <option value="">種類</option>
-            {groups.map(([k, name]) => (
+            <option value="">すべての種類</option>
+            {kinds.map(([k, name]) => (
+              <option key={k} value={k}>
+                {name}
+              </option>
+            ))}
+            <option value="keyTask">タスクに必要な鍵</option>
+          </select>
+          <select
+            aria-label="鍵の並び順"
+            value={order}
+            onChange={(e) => narrow({ order: e.target.value })}
+          >
+            {orders.map(([k, name]) => (
               <option key={k} value={k}>
                 {name}
               </option>
@@ -144,18 +217,20 @@ export function KeyTab() {
               checked={own}
               onChange={(e) => narrow({ own: e.target.checked })}
             />
-            持っている
+            持っている鍵だけ
           </label>
         </div>
         <p className="note">
-          持っている鍵は、いつも地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
+          「持っている」を押すと、その鍵の種類が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
         </p>
         <ChoiceTools looks={['key']} />
       </div>
       {narrowed && (
         <div className="group found">
           <h3 role="status">
-            {all ? '全マップ' : 'このマップ'}に{list.length}件
+            {words && away.length > 0
+              ? list.length + '件、ほかのマップに' + away.length + '件'
+              : (all ? '全マップ' : at.name) + 'に' + list.length + '件'}
           </h3>
           <button
             type="button"
@@ -169,26 +244,36 @@ export function KeyTab() {
           </button>
         </div>
       )}
-      {groups
-        .filter(([k]) => !kind || k === kind)
-        .map(([k, title, note]) => (
-          <Group
-            key={k + all + map!.id}
-            title={title}
-            note={note}
-            list={list.filter((e) => kind || e.thing.layers[0] === k)}
-            wide={all}
-          />
-        ))}
+      {groups.map(([id, title, note, list]) => (
+        <Group
+          key={id + view.keys.map + map!.id}
+          title={title}
+          note={note}
+          list={list}
+          at={order === 'place' ? catalog.maps.find((m) => m.id === id)! : at}
+          wide={all && order !== 'place'}
+        />
+      ))}
       {!list.length && !narrowed && (
-        <p className="note lead">このマップに、鍵のかかった扉はありません。</p>
+        <p className="note lead">{at.name}に、鍵のかかった扉はありません。</p>
       )}
-      {!all && away > 0 && (narrowed || !list.length) && (
-        <div className="group">
-          <button type="button" onClick={() => narrow({ all: true })}>
-            ほかのマップの{away}件も表示する
-          </button>
-        </div>
+      {words ? (
+        <Group
+          key={words + at.id}
+          title="ほかのマップの鍵"
+          list={away}
+          at={at}
+          wide
+        />
+      ) : (
+        away.length > 0 &&
+        (narrowed || !list.length) && (
+          <div className="group">
+            <button type="button" onClick={() => narrow({ map: 'all' })}>
+              ほかのマップの{away.length}件も表示する
+            </button>
+          </div>
+        )
       )}
     </>
   );
@@ -198,13 +283,16 @@ function Group({
   title,
   note,
   list,
+  at,
   wide,
 }: {
   title: string;
-  note: string;
+  note?: string;
   list: Entry[];
+  /** The map in question, for keys that open doors on several. */
+  at: MapInfo;
   /** Keys of other maps are listed as well. */
-  wide: boolean;
+  wide?: boolean;
 }) {
   const [limit, more] = useState(30);
   if (!list.length) return null;
@@ -214,10 +302,15 @@ function Group({
         {title}
         <span className="count">{list.length}</span>
       </h3>
-      <p className="note">{note}</p>
+      {note && <p className="note">{note}</p>}
       <ul>
         {list.slice(0, limit).map((e) => (
-          <Row key={e.id} entry={e} wide={wide} />
+          <Row
+            key={e.id}
+            entry={e}
+            at={e.maps.includes(at) ? at : e.maps[0]!}
+            wide={wide}
+          />
         ))}
       </ul>
       {list.length > limit && (
@@ -233,12 +326,18 @@ function Group({
   );
 }
 
-function Row({ entry, wide }: { entry: Entry; wide: boolean }) {
+function Row({
+  entry,
+  at,
+  wide,
+}: {
+  entry: Entry;
+  at: MapInfo;
+  wide?: boolean;
+}) {
   const { map, prefs, show, openMap, warm, putSpots, notify, crewSpots } =
     useApp();
   const { id, thing, maps } = entry,
-    /** The open map, unless the key is for another one. */
-    at = maps.includes(map!) ? map! : maps[0]!,
     packed = !!prefs.spots[at.id]?.includes(thing.id);
   const [, ...facts] = thing.lines,
     about = facts.pop();
@@ -257,7 +356,7 @@ function Row({ entry, wide }: { entry: Entry; wide: boolean }) {
             if (at !== map) openMap(at.id);
             show(
               thing.spots.filter((s) => s.mapId === at.id),
-              'keyOwn',
+              'keyRest',
               true,
             );
           }}
@@ -268,7 +367,7 @@ function Row({ entry, wide }: { entry: Entry; wide: boolean }) {
             <span className="where">
               {[
                 wide && maps.map((m) => m.name).join('、'),
-                thing.spots[0]!.place,
+                thing.spots.find((s) => s.mapId === at.id)?.place,
               ]
                 .filter(Boolean)
                 .join('　')}

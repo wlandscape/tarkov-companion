@@ -30,6 +30,7 @@ import {
   useAlone,
   useChoices,
   useThings,
+  type Thing,
 } from './things';
 
 /** What the card below the map says about the pressed mark. */
@@ -421,12 +422,15 @@ export function useStage(
             dashed: h.kind === 'mortar',
             fill: { mortar: 0.04, border: 0.1 }[h.kind as string] ?? 0.22,
           });
+    /** A class of keys stands for the ones that the player has. */
+    const held = (t: Thing, layer: string) =>
+      t.look !== 'key' || layer === 'keyTask' || t.own || shown('keyRest');
     for (const t of things) {
       if (
         !t.urgent &&
         !t.chosen &&
         !asked(...t.spots) &&
-        (narrow.has(t.look) || !t.layers.some(shown))
+        (narrow.has(t.look) || !t.layers.some((l) => shown(l) && held(t, l)))
       )
         continue;
       t.spots.forEach((s, i) => {
@@ -449,11 +453,7 @@ export function useStage(
             title: t.title,
             note: t.note,
             // The door of an unknown key is not worth the room for its name.
-            named:
-              t.look !== 'key' ||
-              t.urgent ||
-              t.chosen ||
-              t.layers.includes('keyOwn'),
+            named: t.look !== 'key' || t.urgent || t.chosen || !!t.own,
             color: t.color,
             dashed: t.dashed,
             chosen: t.chosen,

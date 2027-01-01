@@ -105,10 +105,10 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         route: 'none',
         me: 'none',
         keyTask: 'key',
-        keyOwn: 'key',
         keyRare: 'key',
         keyGood: 'key',
         keyLow: 'key',
+        keyRest: 'key',
         sure: 'foe',
         boss: 'foe',
       }[focus.card as string];
@@ -654,6 +654,8 @@ function Sign({ layer }: { layer: LayerName }) {
         </b>
       </span>
     );
+  // It has no mark of its own, but widens the rows above it.
+  if (layer === 'keyRest') return <span className="layer-sign" />;
   const tiles = layerTiles[layer];
   if (tiles)
     return (
@@ -702,9 +704,16 @@ function Display({
       return map!.exits.some((e) => e.faction === 'scav' || e.scav);
     if (l === 'transit') return map!.transits.length > 0;
     if (l === 'stash') return !!map!.stashes?.length;
+    if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
+    const every = !prefs.hidden.includes('keyRest');
     return (
       !layerTiles[l] ||
-      things.some((t) => t.spots.length && t.layers.includes(l))
+      things.some(
+        (t) =>
+          t.spots.length &&
+          t.layers.includes(l) &&
+          (t.look !== 'key' || l === 'keyTask' || t.own || every),
+      )
     );
   };
   const custom = prefs.customMaps.includes(map!.id);

@@ -187,7 +187,7 @@ it('sorts keys by what they are good for, tasks first', () => {
     );
   const all = things(['first']);
   expect(all.get('寮の鍵 A')).toMatchObject({
-    layers: ['keyTask'],
+    layers: ['keyTask', 'keyLow'],
     urgent: true,
   });
   expect(all.get('寮の鍵 A')!.tasks!.map((t) => t.id)).toEqual(['first']);

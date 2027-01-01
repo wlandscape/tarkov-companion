@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useApp } from '../context';
 import { useExit } from './choice';
 import { keyFacts } from '../data/keyFacts';
-import { keys, worths } from '../data/keys';
+import { keyLayer, keys, worths } from '../data/keys';
 import type { LayerName } from '../data/usePrefs';
 import type { Point } from '../../types/domain';
 import type { Book } from '../../types/raid';
@@ -49,6 +49,8 @@ export interface Thing {
   chosen?: boolean;
   /** What is written on a key in the inventory. */
   short?: string;
+  /** The player has this key. */
+  own?: boolean;
 }
 /** The rest is there to be avoided, or comes along with the exit. */
 export const choosable = (t: Thing) =>
@@ -126,7 +128,6 @@ function lockedRooms(l: Loot, map: MapInfo) {
   return rooms.size ? ['鍵のかかった部屋：' + [...rooms].join('、')] : [];
 }
 
-const ownLayer = { rare: 'keyRare', good: 'keyGood', low: 'keyLow' } as const;
 /** One entry for each key, with all the doors that it opens. */
 export function keysOf(
   locks: Lock[],
@@ -145,12 +146,8 @@ export function keysOf(
       );
     return {
       id: 'key/' + id,
-      // The first is the class, so that every key is listed once.
-      layers: [
-        ...(tasks.length ? (['keyTask'] as const) : []),
-        ...(tasks.length && worth === 'low' ? [] : [ownLayer[worth]]),
-        ...(owned.has(id) ? (['keyOwn'] as const) : []),
-      ],
+      layers: [...(tasks.length ? (['keyTask'] as const) : []), keyLayer(id)],
+      own: owned.has(id),
       look: 'key',
       tiles: keyTiles(tasks.length > 0, worth),
       color: tasks.length
@@ -408,15 +405,6 @@ export const layerTiles: Partial<
     color: hues.money,
   },
   keyTask: { look: 'key', tiles: keyTiles(true, 'low'), color: hues.plain },
-  // The ones that the player has keep the marks of their class.
-  keyOwn: {
-    look: 'key',
-    tiles: [
-      { glyph: 'star', color: hues.item },
-      { glyph: 'coins', color: hues.money },
-    ],
-    color: hues.plain,
-  },
   keyRare: { look: 'key', tiles: keyTiles(false, 'rare'), color: hues.item },
   keyGood: { look: 'key', tiles: keyTiles(false, 'good'), color: hues.money },
   keyLow: { look: 'key', tiles: keyTiles(false, 'low'), color: hues.quiet },

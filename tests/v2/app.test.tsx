@@ -1027,27 +1027,67 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
   const marks = () =>
     document.querySelectorAll('.leaflet-marker-pane .mark-key').length;
   tab();
-  expect(rows()).toEqual(['寮の鍵 A', 'マークの刻まれた鍵']);
+  // By class and not by tasks: the chosen ones are listed above the map.
+  expect(rows()).toEqual(['マークの刻まれた鍵', '寮の鍵 A']);
   // Rare keys stay off the map until the player has them.
   expect(marks()).toBe(1);
   // By the text on the key, by what lies behind the door, and by its English name.
   for (const words of ['dorm mrk', '武器ケース', 'room 314', '３１４号室']) {
+    search('nothing');
+    await waitFor(() => expect(rows()).toEqual([]));
     search(words);
-    await waitFor(() => expect(rows()).toEqual(['マークの刻まれた鍵']));
+    // Keys of other maps may follow below.
+    await waitFor(() => expect(rows()[0]).toBe('マークの刻まれた鍵'));
   }
+  // Its class is switched on with the key, even if it was switched off before.
+  const layers = () =>
+    JSON.parse(localStorage[localKey('prefs', 'regular')]!) as {
+      hidden: string[];
+    };
+  press('表示');
+  const row = (name: string) =>
+    [...document.querySelectorAll('.layers li')].find((e) =>
+      e.textContent.startsWith(name),
+    )!;
+  expect(row('レアな鍵').textContent).toContain('なし');
   press('マークの刻まれた鍵を持っている');
   expect(marks()).toBe(2);
+  fireEvent.click(screen.getByLabelText('レアな鍵'));
+  expect(marks()).toBe(1);
+  press('マークの刻まれた鍵を持っている');
+  press('マークの刻まれた鍵を持っている');
+  expect(marks()).toBe(2);
+  expect(layers().hidden).not.toContain('keyRare');
+  expect(layers().hidden).toContain('keyRest');
   press('マークの刻まれた鍵を持ち物に入れる');
   expect(
     screen.getByRole('region', { name: '必要なもの' }).textContent,
   ).toContain('マークの刻まれた鍵');
   // A key of another map goes into the bag for that map.
   search('兵舎');
-  await waitFor(() => expect(rows()).toEqual([]));
-  press('ほかのマップの1件も表示する');
+  await waitFor(() => expect(rows()).toEqual(['兵舎の鍵']));
   press('兵舎の鍵を持ち物に入れる');
   await screen.findByText('「兵舎の鍵」を、factoryの持ち物に入れました。');
+  // A map is found by its name and by what players call it.
+  for (const words of ['factory', 'ファクトリー', '工場']) {
+    search('dorm mrk');
+    await waitFor(() => expect(rows()).toEqual(['マークの刻まれた鍵']));
+    search(words);
+    await waitFor(() => expect(rows()).toEqual(['兵舎の鍵']));
+  }
   search('');
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  const pick = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  pick('鍵を使うマップ', factory);
+  expect(rows()).toEqual(['兵舎の鍵']);
+  pick('鍵を使うマップ', 'all');
+  pick('鍵の並び順', 'place');
+  expect(
+    [...document.querySelectorAll('#plan-panel .group h3')].map(
+      (e) => e.textContent,
+    ),
+  ).toEqual(['Customsの鍵2', 'factoryの鍵1']);
   cleanup();
   await open();
   await screen.findByRole('tab', { name: /^鍵/, selected: true });

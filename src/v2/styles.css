@@ -885,6 +885,9 @@ progress::-moz-progress-bar {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
 }
+.finder .pairs {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
 .lead,
 .setup {
   margin-top: 12px;

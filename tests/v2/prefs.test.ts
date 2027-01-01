@@ -29,7 +29,10 @@ it('starts with the layers that help to plan a raid', () => {
     '漁る場所',
     '隠しスタッシュ',
     'タスクに必要な鍵',
-    '持っている鍵',
+    // Of these only the keys that the player has.
+    'レアな鍵',
+    'うまい鍵',
+    '優先度が低い鍵',
     // These only show what the group itself has put on the map.
     'ルート',
     '現在地',

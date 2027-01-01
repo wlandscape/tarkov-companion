@@ -23,10 +23,10 @@ export const layerNames = {
   loot: '漁る場所',
   stash: '隠しスタッシュ',
   keyTask: 'タスクに必要な鍵',
-  keyOwn: '持っている鍵',
   keyRare: 'レアな鍵',
   keyGood: 'うまい鍵',
   keyLow: '優先度が低い鍵',
+  keyRest: '持っていない鍵',
   sure: '確定で湧く敵',
   boss: '確率で湧くボス',
   hazard: '危険地帯',
@@ -42,7 +42,7 @@ export const layerGroups: [string, LayerName[]][] = [
   ['タスク', ['task', 'active', 'rest']],
   ['脱出と移動', ['exit', 'scav', 'transit', 'lever']],
   ['探索', ['loot', 'stash']],
-  ['鍵', ['keyTask', 'keyOwn', 'keyRare', 'keyGood', 'keyLow']],
+  ['鍵', ['keyTask', 'keyRare', 'keyGood', 'keyLow', 'keyRest']],
   ['敵と危険', ['sure', 'boss', 'hazard', 'closed']],
   ['目印', ['route', 'me', 'pin', 'friend', 'place']],
 ];
@@ -80,7 +80,15 @@ const view = z.object({
     })
     .prefault({}),
   /** The list of keys. */
-  keys: z.object({ all: flag, kind: text, own: flag }).prefault({}),
+  keys: z
+    .object({
+      /** A map, "all", or empty for the open one. */
+      map: text,
+      kind: text,
+      order: text,
+      own: flag,
+    })
+    .prefault({}),
 });
 export type View = z.infer<typeof view>;
 const firstView = view.parse({});
@@ -160,9 +168,8 @@ const rare: LayerName[] = [
   'scav',
   'transit',
   'lever',
-  'keyRare',
-  'keyGood',
-  'keyLow',
+  // The classes of keys only show what the player has, without this one.
+  'keyRest',
   'sure',
   'boss',
   'hazard',

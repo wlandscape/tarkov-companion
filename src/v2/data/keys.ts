@@ -1465,3 +1465,9 @@ export const keys: Record<
 /** Where the door of a key is: building, floor and room. */
 export const doorOf = (key: string) =>
   (keys[key]?.slice(2) ?? []).filter(Boolean).join(' ');
+
+/** The layer on which a key is shown once the player has it. */
+export const keyLayer = (id: string) =>
+  (({ rare: 'keyRare', good: 'keyGood', low: 'keyLow' }) as const)[
+    keys[id]?.[0] ?? 'low'
+  ];
