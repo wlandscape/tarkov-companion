@@ -999,6 +999,9 @@ progress::-moz-progress-bar {
   gap: 8px;
   justify-items: start;
 }
+.shots + .shots {
+  margin-top: 12px;
+}
 .shots ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

@@ -14,6 +14,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRuntime } from '../../src/app/runtime';
 import { backup, bookKey } from '../../src/repositories/book';
 import { blank, bookSchema } from '../../src/types/raid';
+import {
+  keyOf,
+  saltSize,
+  sealIndex,
+  sealPictures,
+} from '../../src/v2/pictures/seal';
 import { App } from '../../src/v2/App';
 import type { Dial } from '../../src/v2/room/line';
 import { RoomStore } from '../../src/v2/room/store';
@@ -34,6 +40,9 @@ vi.mock('../../src/repositories/cache', () => ({
 const list = vi.hoisted(() => ({ common: '' }));
 vi.mock('../../src/v2/pictures/common', () => list);
 
+const vault = vi.hoisted(() => ({ sealed: new Map<string, string>() }));
+vi.mock('../../src/v2/pictures/sealed', () => vault);
+
 const site = 'tarkov-companion.app2.site';
 let online = true,
   pictures = true;
@@ -46,6 +55,7 @@ beforeEach(() => {
   requests.length = 0;
   online = pictures = true;
   list.common = '';
+  vault.sealed.clear();
   location.hash = '';
   vi.stubGlobal('innerWidth', 1440);
   vi.stubGlobal(
@@ -1485,6 +1495,79 @@ it('draws a picture of every place without any list', async () => {
   fireEvent.click(large.getByRole('button', { name: '地図で見る' }));
   await waitFor(() => expect(location.hash).toBe('#/raid'));
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shows pictures of the wiki only to those with the password', async () => {
+  const pass = 'four-friends-only';
+  const salt = crypto.getRandomValues(new Uint8Array(saltSize)),
+    key = await keyOf(pass, salt);
+  const files = new Map([
+    ['/index.bin', await sealIndex(key, salt, { first: 'a1' })],
+    [
+      '/a1.bin',
+      await sealPictures(key, [
+        {
+          note: 'The office',
+          page: 'https://escapefromtarkov.fandom.com/wiki/File:Office.png',
+          by: 'Somebody',
+          data: new Uint8Array([1, 2, 3]),
+        },
+      ]),
+    ],
+  ]);
+  vault.sealed.set('index', '/index.bin').set('a1', '/a1.bin');
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => 'blob:picture' }),
+  );
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const file = files.get(String(input));
+    return file ? new Response(file) : before(input, init);
+  });
+  location.hash = '#/tasks/first';
+  await open();
+  await screen.findAllByText('first name');
+  expect(screen.queryByRole('list', { name: 'Wikiの画像' })).toBeNull();
+
+  await visit('#/settings');
+  fireEvent.change(screen.getByLabelText('パスワード'), {
+    target: { value: 'not-the-password' },
+  });
+  press('画像を表示する');
+  await screen.findByText('パスワードが違います。', {}, { timeout: 5000 });
+
+  // The link of a friend is enough, and does not stay in the address.
+  await visit('#/pass/' + pass);
+  await screen.findByText(
+    'Wikiの画像を表示できるようになりました。',
+    {},
+    { timeout: 5000 },
+  );
+  expect(location.hash).toBe('#/raid');
+  cleanup();
+
+  // It is kept for the next visit.
+  location.hash = '#/tasks/first';
+  await open();
+  const shown = within(
+    await screen.findByRole('list', { name: 'Wikiの画像' }, { timeout: 5000 }),
+  );
+  expect(shown.getByAltText('The office').getAttribute('src')).toBe(
+    'blob:picture',
+  );
+  fireEvent.click(shown.getByRole('button'));
+  const large = within(await screen.findByRole('dialog'));
+  large.getByText('投稿者：Somebody');
+  expect(
+    large.getByRole('link', { name: '元のページを開く' }).getAttribute('href'),
+  ).toBe('https://escapefromtarkov.fandom.com/wiki/File:Office.png');
+  fireEvent.click(large.getByRole('button', { name: '閉じる' }));
+
+  await visit('#/settings');
+  press('表示をやめる');
+  await visit('#/tasks/first');
+  expect(screen.queryByRole('list', { name: 'Wikiの画像' })).toBeNull();
 });
 
 it('shows pictures from the cloud to everybody who has the link', async () => {

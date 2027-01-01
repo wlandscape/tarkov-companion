@@ -43,6 +43,7 @@ import {
 import { assess, type State } from './logic/unlock';
 import { colorOf, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
+import { useVault } from './pictures/useVault';
 import { mostPictures, type Person } from './room/person';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
@@ -152,7 +153,8 @@ function useModel(session: Session) {
     [setPrefs],
   );
   const pictures = useBrowserMaps(account?.userId ?? 'local');
-  const shots = useShots(crew);
+  const shots = useShots(crew),
+    vault = useVault();
 
   const index = useMemo(() => taskIndex(catalog), [catalog]);
   const traders = useMemo(
@@ -619,6 +621,8 @@ function useModel(session: Session) {
     pictures,
     /** Pictures of places, by their links. */
     shots,
+    /** Pictures of the wiki, for those with the password. */
+    vault,
     map,
     notices,
     notify,

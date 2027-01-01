@@ -12,6 +12,7 @@ import {
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { Shots } from '../pictures/Shots';
+import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
 import type { Task } from '../types';
 import {
@@ -149,6 +150,7 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
             </>
           )}
           <Sketches places={sketchesOf(task, app.codes.get(task.id)!, [map])} />
+          <WikiShots task={task} />
           <PictureLink task={task} />
           <Shots on={app.codes.get(task.id)!} name={task.name} />
           <div className="row">

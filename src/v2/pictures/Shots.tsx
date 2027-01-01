@@ -36,18 +36,31 @@ function Source({ shot }: { shot: Shot }) {
           )}
         </span>
       )}
+      {shot.author && (
+        <span className="shot-source">投稿者：{shot.author}</span>
+      )}
       {shot.by && <span className="shot-source">追加した人：{shot.by}</span>}
     </>
   );
 }
 
-function Shown({ shot, large = false }: { shot: Shot; large?: boolean }) {
+export function Shown({
+  shot,
+  large = false,
+}: {
+  shot: Shot;
+  large?: boolean;
+}) {
   const [lost, lose] = useState(false);
-  const { src, host } = hosted(shot.link)!;
+  const { src, host } = shot.src
+    ? { src: shot.src, host: '' }
+    : hosted(shot.link)!;
   return lost ? (
     <span className="shot-lost">
-      画像を表示できません。{host}
-      の共有設定が「リンクを知っている全員」になっているか確認してください。
+      画像を表示できません。
+      {host &&
+        host +
+          'の共有設定が「リンクを知っている全員」になっているか確認してください。'}
     </span>
   ) : (
     <img
@@ -105,7 +118,7 @@ export function Shots({ on, name }: { on: string; name: string }) {
   );
 }
 
-function Viewer({
+export function Viewer({
   shots: all,
   at,
   turn,

@@ -21,6 +21,7 @@ import { Friends } from './screens/Friends';
 import { Enter, Room } from './screens/Room';
 import type { Dial } from './room/line';
 import { TakeShots } from './pictures/ShotList';
+import { TakePass } from './pictures/WikiShots';
 import { RoomStore } from './room/store';
 import { Join } from './raid/Join';
 import { Raid } from './screens/Raid';
@@ -224,6 +225,7 @@ function Shell({ moved }: { moved: boolean }) {
         {current === 'tasks' && <Tasks part={part} />}
         {screen === 'room' && <Enter code={part} />}
         {screen === 'pictures' && <TakeShots part={part} />}
+        {screen === 'pass' && <TakePass part={part} />}
         {current === 'friends' && (account ? <Friends /> : <Room />)}
         {current === 'settings' && <Settings part={part} />}
       </main>

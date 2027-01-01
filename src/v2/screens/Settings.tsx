@@ -11,6 +11,7 @@ import { useApp } from '../context';
 import { stillShared } from '../data/store';
 import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
+import { WikiPass } from '../pictures/WikiShots';
 import { ShotList } from '../pictures/ShotList';
 import { noPlans } from '../data/usePrefs';
 import { Dialog } from '../ui/parts';
@@ -89,6 +90,7 @@ export function Settings({ part }: { part: string }) {
           ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。
         </p>
       </section>
+      <WikiPass />
       <ShotList />
       <MapImages />
       <Records />
