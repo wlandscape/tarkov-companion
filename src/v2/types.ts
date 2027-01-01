@@ -38,6 +38,8 @@ export interface Spot extends Point {
   mapId: string;
   title: string;
   altitude?: number;
+  /** From the lowest to the highest point of an area with several floors. */
+  span?: readonly [low: number, high: number];
   floor?: string;
   /** The floor as people in the building count it, where the map has another
    *  name for it. */
@@ -46,6 +48,8 @@ export interface Spot extends Point {
   place?: string;
   candidate?: boolean;
   outline?: Point[];
+  /** A file of the English wiki that shows the place. */
+  photo?: string;
 }
 export interface Goal {
   id: string;
@@ -258,14 +262,14 @@ export interface MapInfo extends GameMap {
 }
 export interface Catalog {
   /** Raised when names or links that `normalize` writes change. */
-  version: 4;
+  version: 5;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 4,
+  version: 5,
   updated: 0,
   maps: [],
   tasks: [],

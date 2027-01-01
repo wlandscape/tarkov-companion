@@ -32,7 +32,7 @@ export function Quick() {
           layers = typeof group === 'string' ? kinds[group].layers : group,
           sign = kind ? kinds[kind].sign : layers[0]!,
           name = names[sign] ?? (kind ? kinds[kind].name : layerNames[sign]);
-        const here = layers.filter(present),
+        const here = layers.filter((l) => present(l)),
           chosen = kind ? shown.count(kind) : 0;
         const now: Amount = kind
           ? shown.amount(kind)

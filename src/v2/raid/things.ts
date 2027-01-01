@@ -6,7 +6,7 @@ import { isDark, isOpen } from '../logic/time';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
 import { gates } from '../data/gates';
-import { isExact, landmarks } from '../data/landmarks';
+import { isExact, landmarks, sightPhoto } from '../data/landmarks';
 import type { LayerName } from '../data/usePrefs';
 import type { Point } from '../../types/domain';
 import { floors, type Book } from '../../types/raid';
@@ -365,7 +365,7 @@ function listed(
         tiles: [sightTile(sight)],
         color: hues.sight,
         title,
-        spots: places.map((p): Spot => {
+        spots: places.map((p, i): Spot => {
           const [x, height, z, floor] = isExact(p)
               ? p
               : [p[0], undefined, p[1]],
@@ -377,6 +377,7 @@ function listed(
             mapId: map.id,
             title,
             floor,
+            photo: sightPhoto(map.key, title, i),
           };
         }),
         lines: [
@@ -553,7 +554,8 @@ export function usePresent() {
   const things = useThings(),
     start = useStart();
   const here = (p: { mapId: string }) => p.mapId === map!.id;
-  return (l: LayerName) => {
+  /** `any`: also keys that are left out because the player has none of them. */
+  return (l: LayerName, any?: boolean) => {
     // What the group itself puts on the map.
     if (l === 'route') return !!start && book.routes.some(here);
     if (l === 'me') return !!state.fix && here(state.fix);
@@ -569,7 +571,7 @@ export function usePresent() {
     if (l === 'gate') return !!gates[map!.key];
     if (l === 'stash') return !!map!.stashes?.length;
     if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
-    const every = !prefs.hidden.includes('keyRest');
+    const every = any || !prefs.hidden.includes('keyRest');
     return (
       !layerTiles[l] ||
       things.some(

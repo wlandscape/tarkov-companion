@@ -1,0 +1,148 @@
+{
+  "customs": {
+    "煙突2本（1986）": "Customs Showcase 2.png",
+    "ボイラー棟の煙突2本": "BoilerBuilding.png",
+    "大きな貯蔵タンク": "Customs Showcase 1.png",
+    "道路沿いの建設現場": "TTLClipTheirWingsCustomsConstructionSite.png",
+    "橋の近くのコンビニ": "ThirstyDeliveryCustomsStore.png",
+    "国連の装甲車": [
+      "TigerSafari1.png",
+      "TigerSafari2.png",
+      "TigerSafari3.png"
+    ],
+    "タンクローリー": [
+      "BPTanker4.png",
+      "BPTanker2.png",
+      "BPTanker3.png",
+      "BPTanker.png"
+    ],
+    "門の裏のバス": "CustomsTransitToShoreline.png",
+    "川に架かる橋": "Customs Showcase 20.png"
+  },
+  "woods": {
+    "墜落した飛行機": "Woods Showcase 12.png",
+    "Praporの車列": "Search Mission Convoy.png",
+    "USECキャンプの黒いSUV": "RTTBlackSVU.png",
+    "USECキャンプの衛星アンテナ": "RTTCrates.png",
+    "Scav Bunkerの電波塔": "Woods Showcase 17.png",
+    "気象観測装置": [
+      "Steady Signal 5.png",
+      "Steady Signal 2.png",
+      "Steady Signal 3.png",
+      "Steady Signal 4.png",
+      "Steady Signal 1.png"
+    ],
+    "製材所の桟橋": "GratitudeLocation.png",
+    "水没した村": "Woods Showcase 15.png",
+    "旧製材所": "One Less Loose End Woods Building.png",
+    "山の下のバンカー": "Hindsight Bunker Entrance.png"
+  },
+  "shoreline": {
+    "保養所のヘリコプター": "Firstshorelineheli.png",
+    "墜落した無人機": ["Secondshorelineuav.png", "Firstshorelineuav.png"],
+    "T-90戦車": [
+      "Secondtankshoreline.png",
+      "Firsttankshoreline.png",
+      "Thirdtankshoreline.png"
+    ],
+    "救急車": [
+      "Ambulance2.png",
+      "Ambulance1.png",
+      "Ambulance3.png",
+      "Ambulance4.png"
+    ],
+    "国連のトラック": [
+      "Secondshorelineuntruck.png",
+      "Firstshorelineuntruck.png"
+    ],
+    "気象観測所のアンテナ": "Signal2.png",
+    "丘の上のアンテナ": "Signal3.png",
+    "埠頭の塔": "Lighthouse.png",
+    "防波堤のボート": "FishingGear.png",
+    "児童公園": "Needle in a Haystack Shoreline Playground.png",
+    "廃村（村長の家）": "Chairman house.png"
+  },
+  "lighthouse": {
+    "浄水場のヘリコプター": "EasyJobHeliPic.png",
+    "墜落したヘリコプター": "Lighthouse Showcase 9.png",
+    "BRDM装甲車": [
+      "Revision2BRDMNorthWater.png",
+      "Revision2BRDMWestWater.png",
+      "Revision2BRDMUNCheckpoint.png"
+    ],
+    "Stryker装甲車": [
+      "Revision2StrykerSeaside.png",
+      "Revision2StrykerUphill.png",
+      "Revision2StrykerLighthouse.png"
+    ],
+    "タンクローリー": [
+      "EnergyCrisisTrainyardTruck.png",
+      "EnergyCrisisEastWaterplantTruck.png",
+      "EnergyCrisisOppositeWaterplantTruck.png"
+    ],
+    "軍用トラック": "MakeAmendsArmyTruck.png",
+    "警察のトラック": "MakeAmendsPoliceTruck.png",
+    "黄色いブルドーザー": "MakeAmendsBulldozer.png",
+    "黄色いバス": "MakeAmendsBus.png",
+    "鉄道駅の倉庫": "Lighthouse Showcase 24.png",
+    "歓迎の看板": "ITARWelcomeSign.png",
+    "シャレーのテニスコート": "Lighthouse Showcase 11.png",
+    "焚き火のある休憩所": "ITARKindledPlace.png",
+    "桟橋": "Lighthouse Showcase 15.png",
+    "灯台": "Lighthouse Showcase 4.png",
+    "レーダー基地": "Lighthouse Showcase 5.png"
+  },
+  "reserve": {
+    "広場のヘリコプター": "Reserve Showcase 17.png",
+    "BMP-2歩兵戦闘車": [
+      "Revision 5.png",
+      "Revision 2.png",
+      "Revision 1.png",
+      "Revision 3.png"
+    ],
+    "燃料タンク": ["Tarkovwiki1.png", "Tarkovwiki3e.png"]
+  },
+  "interchange": {
+    "黄色いミニバス": ["Minibus1.png", "Minibus2.png", "Minibus3.png"],
+    "燃料タンク": [
+      "Bloodofwartanker4.png",
+      "Bloodofwartanker2.png",
+      "Bloodofwartanker.png",
+      "Bloodofwartanker3.png"
+    ],
+    "屋内の児童遊び場": "Needle in a Haystack Interchange Playground.png"
+  },
+  "streets-of-tarkov": {
+    "装甲車の車列": "StreetsConvoy.png",
+    "倒れたクレーン": "Streets of Tarkov Showcase 9.png",
+    "児童公園": "Needle in a Haystack Streets of Tarkov Playground.png",
+    "警察署": "The Tarkov Butcher Streets of Tarkov Location.png",
+    "Cardinalアパートの薬局": "Pets Won't Need It Part 2 Pharmacy 1.png"
+  },
+  "terminal": {
+    "シーポートターミナル": "Seaport terminal building outer.png",
+    "管理棟": "Terminal administration building.png",
+    "大型クレーン": "Terminal Showcase 3.jpg",
+    "エアクッション揚陸艦（Zubr）": "Zubr Boat.png"
+  },
+  "factory": {
+    "クレーンの運転席": [
+      "WallsHaveEyesPlantLocation1.png",
+      "WallsHaveEyesPlacement2.png",
+      "WallsHaveEyes3rdPlacement.png"
+    ]
+  },
+  "the-lab": {
+    "危険区域のドーム": "Quality Standard Yellow Dome.png"
+  },
+  "ground-zero": {
+    "Skyside": "Ground Zero Showcase 10.png",
+    "Fusion": "Ground Zero Showcase 17.png",
+    "Empire": "Ground Zero Showcase 25.png",
+    "Capital Insight": "Capital Insight Building.png",
+    "Nakatani": "Nakatani Basement Stairs Way.png",
+    "酒屋": "ASAP Winery.png",
+    "カフェ": "Distraction1RestaurantGuide.png",
+    "公園の噴水": "Needle in a Haystack Ground Zero Courtyard.png"
+  }
+}

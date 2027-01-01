@@ -87,6 +87,7 @@
 | マップ                    | 参照した地図                                                                                                                   | 使った内容                                |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | Factory                   | RE3MR の地図 v1.7c                                                                                                             | 最上階から地下まで 1 列に並べる           |
+| The Lab                   | 依頼者から受け取った、日本語版 Wiki に載っている u/monkimonkimonk の「THE LAB, v1 for EFT v0.12.6」                            | 階の並び (左上、中央の下、右上)           |
 | Interchange               | `InterchangeMapByre3mr.jpg`                                                                                                    | 左に地図、右に B1、1F、2F。駐車場の出入口 |
 | Ground Zero               | `GroundZeroByxTycho.png`                                                                                                       | 地下の出入口                              |
 | Reserve                   | `JindouzReserve v1 2dmap.png` (V2.9、2025-12-31)、`ReserveUnderground2DMapByRe3mr.png`、`Re3mrReserveCardinalNorthWikiVer.jpg` | 地図の傾き、地下の並び、出入口、駒の建物  |
@@ -98,6 +99,8 @@
 - 依頼者の指定は wikiwiki.jp の 2D マップ。wikiwiki.jp は自動での取得を受け付けないため、依頼者から受け取った Factory の地図と、同じ作者の英語版 Wiki の地図に合わせた。wikiwiki.jp の画像との照合はしていない。
 - 地下の出入口 (`src/v2/data/gates.ts`) は、Wiki の地図と同梱の地図画像の階段や坂を見比べて読み取った。ゲームデータには出入口の座標がない。Interchange は 1F と B1 の両方で読み取り、ずれは 15 m 以内。
 - 目印 (`src/v2/data/landmarks.ts`) のうち、タスクの目標になっているもの (墜落したヘリコプターなど) は、Tarkov.dev の座標を使った。ほかは地図から読み取ったおおよその位置で、選ぶとどちらか分かる。
+- 目印の写真は、英語版 Wiki のタスクのページとマップの紹介写真から選び、`src/v2/data/landmark-pictures.json` にファイル名だけを書いた。同じ種類が複数ある目印は、番号付きの地図で場所と写真の順番を照合した。Ground Zero の Skyside、Fusion、Empire は、写真に写った案内板の番号と RE3MR の地図の区画番号で判断した。Terminal の大型クレーンは、4 か所とも同じ写真を使う。写真は [タスクの画像](#タスクの場所の画像) と同じく暗号化し、仲間だけに表示する。
+- 場所の階は、2027-01-01 に全マップの 1,547 か所を図と照合して見直した。The Lab の Cargo Elevator は 2F、Factory のクレーンの運転席は 3F、Customs の工業プラント北棟、Streets の廃工場、Reserve のマークドルームも Wiki の記載に合わせた。
 - Lighthouse の地下通路は同梱の地図画像にないため、`src/v2/map/tunnel.ts` に描いた。ゲームデータの 24 個の物の位置が、すべて通路の中に入る。
 - Reserve と Terminal の地図画像は、建物の壁が Wiki と同じ水平と垂直になるよう、表示するときに傾けている。ファイルは変えていない。
 

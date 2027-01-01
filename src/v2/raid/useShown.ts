@@ -91,7 +91,7 @@ export function useShown() {
   const narrow = (kind: Kind) =>
     count(kind) > 0 && (prefs.only[kind] ?? usual(kind));
   const muted = (kind: Kind) => prefs.muted.includes(kind);
-  const here = (kind: Kind) => kinds[kind].layers.filter(present);
+  const here = (kind: Kind) => kinds[kind].layers.filter((l) => present(l));
   const amount = (kind: Kind): Amount =>
     !narrow(kind) && here(kind).some(visible)
       ? 'all'

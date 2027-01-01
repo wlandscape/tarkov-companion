@@ -40,9 +40,11 @@ export function useFloor() {
       ...floorsOf(map.key),
       ...(own ? [] : Object.keys(drawings[map.key]?.floors ?? {})),
       ...used,
+      // The last pin on it can have been deleted while it was shown.
+      ...(floor ? [floor] : []),
     ]);
     return levels.filter((f) => known.has(f));
-  }, [map, own, separate, book, state.friends]);
+  }, [map, own, separate, book, state.friends, floor]);
   return {
     custom,
     floor,

@@ -27,13 +27,18 @@ import {
   timeOf,
   isOnce,
 } from './fixes';
-import { mobs, places, turns, variants, wikiPage } from './places';
+import { mobs, places, stops, turns, variants, wikiPage } from './places';
 
 const str = z.string();
 const strings = z.array(str).nullish();
 const point = z.object({ x: z.number(), y: z.number(), z: z.number() });
 type World = z.infer<typeof point>;
-const area = z.object({ position: point, outline: z.array(point).nullish() });
+const area = z.object({
+  position: point,
+  outline: z.array(point).nullish(),
+  top: z.number().nullish(),
+  bottom: z.number().nullish(),
+});
 const positioned = z.array(z.object({ position: point })).default([]);
 const thing = z.object({ id: str, name: str });
 // Optional numbers sometimes arrive as text. One odd value must not hide the
@@ -253,7 +258,7 @@ const exitFloors: Record<string, string> = {
   'Office Window': '3F',
   lab_Hangar_Gate: '1F',
   lab_Parking_Gate: '1F',
-  lab_Elevator_Cargo: '1F',
+  lab_Elevator_Cargo: '2F',
   lab_Elevator_Med: 'B1',
   lab_Vent: 'B1',
   lab_Elevator_Main: 'B1',
@@ -418,7 +423,8 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       places: [
         ...named,
         ...m.btrStops.flatMap((b) => {
-          const name = mj[b.name];
+          const given = mj[b.name],
+            name = given && (stops[given] ?? given);
           const p = spot({ x: b.x, y: 0, z: b.z });
           const near = (q: { x: number; y: number; name: string }) =>
             q.name === name || (p && Math.hypot(q.x - p.x, q.y - p.y) < 45);
@@ -598,7 +604,12 @@ export function normalize(raw: Record<string, unknown>): Catalog {
     for (const a of o.zones ?? []) {
       const p = spot(a.position, a.outline),
         mapId = mapIdOf(a.map);
-      if (p && known.has(mapId)) spots.push({ ...p, mapId, title: text });
+      // Somebody can be shot anywhere between the two, whatever floor that is.
+      const span =
+        o.type === 'shoot' && a.top != null && a.bottom != null
+          ? ([a.bottom, a.top] as const)
+          : undefined;
+      if (p && known.has(mapId)) spots.push({ ...p, span, mapId, title: text });
     }
     for (const l of o.possibleLocations ?? [])
       for (const position of l.positions) {
@@ -751,7 +762,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   });
 
   return {
-    version: 4,
+    version: 5,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

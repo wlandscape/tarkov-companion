@@ -5,7 +5,7 @@
  *   WIKI_PASS=… node scripts/wiki-pictures.ts customs woods
  *
  * Without a map it takes all of them. The files replace the earlier ones, those
- * of the hidden stashes too: run scripts/stash-pictures.ts again afterwards.
+ * of places too: run scripts/place-pictures.ts again afterwards.
  * It needs python3 with Pillow, which makes the pictures a third of the size.
  */
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
