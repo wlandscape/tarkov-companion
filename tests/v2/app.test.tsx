@@ -524,26 +524,26 @@ it('gives each way up the same number below the ground and above', async () => {
   expect([all(), marks('キング（').length]).toEqual([9, 1]);
 });
 it('shows the time in the game and keeps the one that was chosen for the raid', async () => {
-  // Midnight UTC: 3:00 and 15:00 in the game.
+  // Midnight UTC: 0:00 and 12:00 in the game.
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T00:00:00Z'));
   await open();
   await ready();
   const choice = () => screen.getByRole('group', { name: 'ゲーム内の時刻' });
   const time = (name: string) => within(choice()).getByRole('button', { name });
-  expect(time('15:00').getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(time('3:00'));
-  expect(time('3:00').getAttribute('aria-pressed')).toBe('true');
+  expect(time('12:00').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(time('0:00'));
+  expect(time('0:00').getAttribute('aria-pressed')).toBe('true');
   const header = () => document.querySelector('.game-time')!.textContent;
-  expect(header()).toBe('ゲーム内3:0015:00');
+  expect(header()).toBe('ゲーム内0:0012:00');
   press(/^レイド開始/);
-  expect(header()).toBe('ゲーム内3:00');
+  expect(header()).toBe('ゲーム内0:00');
   // To correct a plan, the choice stays. The next raid begins anew.
   press('レイドを中止する');
-  expect(time('3:00').getAttribute('aria-pressed')).toBe('true');
+  expect(time('0:00').getAttribute('aria-pressed')).toBe('true');
   press(/^レイド開始/);
   press('レイドを終了して記録する');
   press('記録して終了する');
-  expect(time('15:00').getAttribute('aria-pressed')).toBe('true');
+  expect(time('12:00').getAttribute('aria-pressed')).toBe('true');
 });
 it('cancels a raid as if it had never begun, and takes that back', async () => {
   await open();

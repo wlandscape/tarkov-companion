@@ -22,17 +22,23 @@ import { raw } from './fixture';
 const real = Date.parse('2027-01-01T00:00:00Z');
 const minute = 60000;
 it('knows the two times of the game from the real one', () => {
-  // Midnight UTC is a multiple of a day, so only the offset is left.
+  // Midnight UTC is a multiple of a day, so an offset would be left.
   const days = (real / 86400000) * 7;
   expect(days).toBe(Math.round(days));
   expect([gameTime(real, 0), gameTime(real, 1)].map(timeText)).toEqual([
-    '3:00',
-    '15:00',
+    '0:00',
+    '12:00',
   ]);
   // Ten real minutes are seventy in the game.
-  expect(timeText(gameTime(real + 10 * minute, 0))).toBe('4:10');
+  expect(timeText(gameTime(real + 10 * minute, 0))).toBe('1:10');
   // A day of the game ends after 24 / 7 hours.
-  expect(gameTime(real + (1440 / 7) * minute, 0)).toBeCloseTo(180);
+  expect(gameTime(real + (1440 / 7) * minute, 0)).toBeCloseTo(0);
+  // What a player read in the game, a few seconds before writing it down.
+  const read = Date.parse('2027-01-01T15:13:45Z');
+  expect([gameTime(read, 0), gameTime(read, 1)].map(timeText)).toEqual([
+    '10:36',
+    '22:36',
+  ]);
   expect(brightSide(real)).toBe(1);
   expect(brightSide(real + 60 * minute)).toBe(0);
 });
