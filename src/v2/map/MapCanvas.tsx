@@ -828,7 +828,9 @@ export function MapCanvas({
     <>
       <div
         ref={box}
-        className={'canvas' + (aiming ? ' aiming' : '')}
+        // Leaflet adds its own classes here. One that changes would drop them.
+        className="canvas"
+        data-aiming={aiming || undefined}
         role="application"
         aria-label={map.name + 'の地図'}
         style={
