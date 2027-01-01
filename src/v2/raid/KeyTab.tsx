@@ -123,7 +123,10 @@ export function KeyTab() {
     const terms = words.split(/\s+/).map(fold).filter(Boolean);
     return ring.filter(
       (e) =>
-        (!kind || e.thing.layers.some((l) => l === kind)) &&
+        (!kind ||
+          (kind === 'keyTask'
+            ? !!e.thing.tasks?.length
+            : e.thing.layers.some((l) => l === kind))) &&
         (!own || ownKeys.has(e.id)) &&
         terms.every((w) => e.text.includes(w)),
     );
@@ -200,7 +203,7 @@ export function KeyTab() {
                 {name}
               </option>
             ))}
-            <option value="keyTask">タスクに必要な鍵</option>
+            <option value="keyTask">タスクに使う鍵</option>
           </select>
           <select
             aria-label="鍵の並び順"
@@ -392,9 +395,7 @@ function Row({
           <KeyLink id={id} name={thing.title} />
         </small>
         {!!thing.tasks?.length && (
-          <small>
-            必要なタスク：{thing.tasks.map((t) => t.name).join('、')}
-          </small>
+          <small>使うタスク：{thing.tasks.map((t) => t.name).join('、')}</small>
         )}
         <DoorSketch title={thing.title} at={at} spots={thing.spots} />
         <div className="row">

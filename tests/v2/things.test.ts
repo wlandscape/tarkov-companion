@@ -198,6 +198,11 @@ it('sorts keys by what they are good for, tasks first', () => {
   });
   expect(all.get('マークドルームの鍵')!.spots).toHaveLength(2);
   expect(all.get('物置の鍵')!.layers).toEqual(['keyLow']);
+  // A task that is not in the raid needs no key yet, but the list names it.
+  const idle = things([]).get('寮の鍵 A')!;
+  expect(idle).toMatchObject({ layers: ['keyLow'], urgent: false });
+  expect(idle.tasks!.map((t) => t.id)).toEqual(['first']);
+  expect(idle.lines[0]).toBe('タスクに使う鍵');
   // A finished task needs no key.
   expect(things([], 'first').get('寮の鍵 A')!.layers).toEqual(['keyLow']);
 });
