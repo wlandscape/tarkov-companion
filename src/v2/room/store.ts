@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { positionLifetime, type Fix } from '../../types/raid';
+import { fixSchema, positionLifetime, type Fix } from '../../types/raid';
 import { cipherOf, readCode, type Cipher } from './cipher';
 import type { Dial, Line } from './line';
 import {
@@ -36,6 +36,12 @@ export interface RoomState {
   turn: number;
   /** The own position is sent along. Never kept beyond this visit. */
   sharing: boolean;
+  /** The same player shares a position from another tab. */
+  elsewhere: boolean;
+  /** Own pins and routes that this room may see. No other room gets them. */
+  shown: string[];
+  /** This room may also see accepted tasks that are not in the raid. */
+  held: boolean;
   problem: '' | 'full' | 'size';
 }
 const none: RoomState = {
@@ -44,6 +50,9 @@ const none: RoomState = {
   people: [],
   turn: 0,
   sharing: false,
+  elsewhere: false,
+  shown: [],
+  held: false,
   problem: '',
 };
 
@@ -52,6 +61,22 @@ const savedSchema = z.object({
   id: z.uuid(),
   since: z.number(),
   people: z.array(z.unknown()).catch([]),
+  shown: z.array(z.string()).catch([]),
+  held: z.boolean().catch(false),
+});
+
+/** What the tabs of one player tell each other about the shared position. */
+const wordSchema = z.object({
+  id: z.uuid(),
+  /** Without it, a new tab asks whether another one shares a position. */
+  word: z
+    .object({
+      fix: fixSchema.nullable(),
+      at: z.number(),
+      /** That tab cannot tell the room any more. */
+      lost: z.boolean(),
+    })
+    .optional(),
 });
 
 const before = (
@@ -78,6 +103,10 @@ export class RoomStore {
   private gone = new Map<string, number>();
   private timer = 0;
   private expiry = 0;
+  /** The shared position, whichever tab of this player it comes from. */
+  private fix: Fix | null = null;
+  private fixedAt = 0;
+  private tabs: BroadcastChannel | null = null;
   private receivedExpiry = 0;
   private soon = 0;
   private asked = 0;
@@ -159,11 +188,17 @@ export class RoomStore {
       if (next?.code !== (this.state.code || undefined)) {
         this.shut();
         if (next) this.enter(next);
+      } else if (next) {
+        const { shown, held } = next,
+          now = this.state;
+        if (held !== now.held || shown.join() !== now.shown.join())
+          this.emit({ shown, held });
       }
     };
     const saved = this.read();
     if (saved) this.enter(saved);
     const away = () => {
+      if (this.state.sharing) this.put(null, true);
       if (this.farewell) this.line?.send(this.farewell);
     };
     const back = (e: PageTransitionEvent) => {
@@ -196,6 +231,8 @@ export class RoomStore {
           code: this.state.code,
           id: this.id,
           since: this.since,
+          shown: this.state.shown,
+          held: this.state.held,
           people: [...this.others.values()].map((e) => ({
             ...e,
             person: { ...e.person, fix: null },
@@ -216,6 +253,8 @@ export class RoomStore {
       id: crypto.randomUUID(),
       since: Date.now(),
       people: [],
+      shown: [],
+      held: false,
     });
     this.save();
   };
@@ -231,8 +270,10 @@ export class RoomStore {
         return e && now - e.at < keep ? [[e.id, { ...e, heard: 0 }]] : [];
       }),
     );
-    this.state = { ...none, code: saved.code };
+    const { code, shown, held } = saved;
+    this.state = { ...none, code, shown, held };
     this.emit();
+    this.meet();
     void cipherOf(saved.code).then((cipher) => {
       if (visit !== this.visit) return;
       this.cipher = cipher;
@@ -242,7 +283,7 @@ export class RoomStore {
       this.line = this.dial!(cipher.topic, {
         ready: (live) => {
           if (visit !== this.visit) return;
-          if (!live) this.share(null);
+          if (!live && this.state.sharing) this.put(null, true);
           this.emit({ live });
           if (live) this.here(true);
         },
@@ -267,6 +308,10 @@ export class RoomStore {
     this.cipher = null;
     this.farewell = '';
     this.own = null;
+    this.fix = null;
+    this.fixedAt = 0;
+    this.tabs?.close();
+    this.tabs = null;
     this.others.clear();
     this.gone.clear();
     window.clearInterval(this.timer);
@@ -303,28 +348,103 @@ export class RoomStore {
     this.save();
     this.emit();
   };
-  /** Consent ends with this position, even while another screen is open. */
-  share = (fix: Fix | null) => {
-    window.clearTimeout(this.expiry);
-    const now = Date.now();
-    if (this.state.live && fix && current(fix, now)) {
-      this.expiry = window.setTimeout(
-        () => this.share(null),
-        fix.at + positionLifetime - now,
-      );
-      if (!this.state.sharing) this.emit({ sharing: true });
-    } else if (this.state.sharing) {
-      // A reconnect may request our snapshot before React renders again.
-      if (this.own?.person.fix) this.tell({ ...this.own.person, fix: null });
-      this.emit({ sharing: false });
-    }
+  /** Chooses which own pins and routes this room may see. */
+  show = (ids: string[], on: boolean) => {
+    if (!this.state.code) return;
+    const rest = this.state.shown.filter((id) => !ids.includes(id));
+    this.emit({ shown: on ? [...rest, ...ids] : rest });
+    this.save();
   };
 
-  /** Says what the others should see. Does nothing if that is unchanged. */
-  tell = (person: Person) => {
+  /** Chooses whether accepted tasks outside the raid are sent as well. */
+  showHeld = (held: boolean) => {
     if (!this.state.code) return;
+    this.emit({ held });
+    this.save();
+  };
+
+  /** Consent ends with this position, even while another screen is open. */
+  share = (fix: Fix | null) => {
+    if (this.state.live && current(fix, Date.now())) this.put(fix);
+    else if (this.state.sharing) this.put(null);
+  };
+  /** Ends sharing, also of a position from another tab. */
+  hide = () => {
+    if (this.fix) this.put(null);
+  };
+  /** Changes the shared position and lets the other tabs know. */
+  private put(fix: Fix | null, lost = false) {
+    this.fix = fix;
+    // A reconnect may request our snapshot before React renders again.
+    if (this.own) this.tell(this.own.person);
+    this.fixedAt = Math.max(Date.now(), this.fixedAt + 1, this.own?.at ?? 0);
+    this.tabs?.postMessage({
+      id: this.id,
+      word: { fix, at: this.fixedAt, lost },
+    });
+    this.settle(!!fix, false);
+  }
+  /** Every tab ends the sharing by its own clock. */
+  private settle(sharing: boolean, elsewhere: boolean) {
+    window.clearTimeout(this.expiry);
+    if (this.fix)
+      this.expiry = window.setTimeout(
+        () => {
+          this.fix = null;
+          if (this.own) this.tell(this.own.person);
+          this.settle(false, false);
+        },
+        this.fix.at + positionLifetime - Date.now(),
+      );
+    if (sharing !== this.state.sharing || elsewhere !== this.state.elsewhere)
+      this.emit({ sharing, elsewhere });
+  }
+  /**
+   * Tabs of one player speak with one voice, and the latest wins. So each has
+   * to know of a position that another one shares, or it would take it back
+   * with its next message. The position goes from tab to tab and is not kept.
+   */
+  private meet() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const tabs = new BroadcastChannel(key);
+    this.tabs = tabs;
+    tabs.onmessage = ({ data }: MessageEvent) => {
+      const heard = wordSchema.safeParse(data).data;
+      if (!heard || heard.id !== this.id || tabs !== this.tabs) return;
+      const { word } = heard;
+      if (!word) {
+        if (this.fix)
+          tabs.postMessage({
+            id: this.id,
+            word: { fix: this.fix, at: this.fixedAt, lost: false },
+          });
+        return;
+      }
+      if (word.at <= this.fixedAt) return;
+      this.fixedAt = word.at;
+      this.fix = current(word.fix, Date.now());
+      if (this.own) {
+        this.own = {
+          ...this.own,
+          person: { ...this.own.person, fix: this.fix },
+        };
+        // What this tab has said in the meantime did not know of it yet.
+        if (word.lost || this.own.at >= word.at) this.record(this.own.person);
+      }
+      this.settle(false, !!this.fix);
+    };
+    tabs.postMessage({ id: this.id });
+  }
+
+  /** Says what the others should see. Does nothing if that is unchanged. */
+  tell = (plan: Omit<Person, 'fix'>) => {
+    if (!this.state.code) return;
+    const person = { ...plan, fix: this.fix };
     if (this.own && JSON.stringify(this.own.person) === JSON.stringify(person))
       return;
+    this.record(person);
+  };
+  private record(person: Person) {
     this.own = {
       id: this.id,
       since: this.since,
@@ -336,7 +456,7 @@ export class RoomStore {
         this.soon = 0;
         this.pass(this.own ? [this.own] : []);
       }, 250);
-  };
+  }
 
   private sign = (
     body:
@@ -378,10 +498,7 @@ export class RoomStore {
       // An absent player's plan can be relayed, never their position.
       person: {
         ...person,
-        fix:
-          this.state.sharing && id === this.id
-            ? current(person.fix, now)
-            : null,
+        fix: id === this.id ? current(this.fix, now) : null,
       },
     }));
     const full = JSON.stringify(people).length > longest;
