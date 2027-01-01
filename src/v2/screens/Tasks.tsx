@@ -15,6 +15,7 @@ import {
 } from '../ui/parts';
 import { go } from '../ui/route';
 import { useSearch } from '../ui/useSearch';
+import { Finished } from './Finished';
 import { Kappa } from './Kappa';
 import { TaskDetail } from './TaskDetail';
 
@@ -33,7 +34,12 @@ export function Tasks({ part }: { part: string }) {
   return (
     <section className={'tasks-screen' + (task ? ' with-detail' : '')}>
       <nav className="subnav" aria-label="タスクの表示">
-        <a href="#/tasks" aria-current={part !== 'kappa' ? 'page' : undefined}>
+        <a
+          href="#/tasks"
+          aria-current={
+            part !== 'kappa' && part !== 'finished' ? 'page' : undefined
+          }
+        >
           一覧
         </a>
         <a
@@ -42,6 +48,12 @@ export function Tasks({ part }: { part: string }) {
         >
           Kappaの進捗
         </a>
+        <a
+          href="#/tasks/finished"
+          aria-current={part === 'finished' ? 'page' : undefined}
+        >
+          終了済みタスク一括登録
+        </a>
       </nav>
       {!index.size ? (
         <p className="empty" role="status">
@@ -49,6 +61,8 @@ export function Tasks({ part }: { part: string }) {
         </p>
       ) : part === 'kappa' ? (
         <Kappa />
+      ) : part === 'finished' ? (
+        <Finished />
       ) : (
         <div className="split">
           <List current={task} />
@@ -248,7 +262,9 @@ function List({ current }: { current?: Task }) {
       )}
       {!Object.keys(book.progress).length && (
         <p className="note lead">
-          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。
+          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。このサイトを使う前に終えたタスクは、
+          <a href="#/tasks/finished">終了済みタスク一括登録</a>
+          でまとめて登録できます。
         </p>
       )}
     </div>

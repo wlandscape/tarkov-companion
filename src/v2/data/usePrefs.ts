@@ -94,6 +94,20 @@ const view = z.object({
 });
 export type View = z.infer<typeof view>;
 const firstView = view.parse({});
+const finish = z.object({
+  /** Everything in reach is finished but for some, or only some are. */
+  all: z.boolean(),
+  trader: text,
+  /** Null: the tasks that are held. */
+  left: z.array(z.string()).nullable(),
+  extra: z.array(z.string()),
+});
+const firstFinish: z.infer<typeof finish> = {
+  all: true,
+  trader: '',
+  left: null,
+  extra: [],
+};
 const schema = z.object({
   mapId: z.string(),
   /** Empty means every floor. */
@@ -183,6 +197,10 @@ const schema = z.object({
     .default([]),
   /** Goals of teammates' tasks that are done, by task. Not own progress. */
   guests: z.record(z.string(), z.array(z.string())).default({}),
+  /** What was said about tasks from before this site, until it is entered. */
+  finish: finish.catch(firstFinish).default(firstFinish),
+  /** The tasks that were finished together the last time. */
+  enrolled: z.array(z.string()).catch([]).default([]),
   /** What was open and narrowed to on each screen. */
   view: view.catch(firstView).default(firstView),
 });
@@ -214,6 +232,8 @@ export const noPlans = {
   before: null,
   team: [],
   guests: {},
+  finish: firstFinish,
+  enrolled: [],
 } satisfies Partial<Prefs>;
 export const defaultPrefs: Prefs = {
   mapId: '',

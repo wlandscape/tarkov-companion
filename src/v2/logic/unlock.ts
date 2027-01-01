@@ -21,7 +21,7 @@ export const stateText: Record<State, string> = {
   done: '完了',
 };
 // The data does not say how a trader opens. Conditions follow wikiwiki.jp/eft.
-const access: Record<string, { text: string; tasks?: string[] }> = {
+export const access: Record<string, { text: string; tasks?: string[] }> = {
   '5c0647fdd443bc2504c2d371': {
     text: '「Introduction」を完了してJaegerを解放する',
     tasks: ['5d2495a886f77425cd51e403'],
@@ -86,7 +86,7 @@ export function inferPlayer(
   return { ...player, level, ll };
 }
 
-const compare = (a: number, op: string, b: number) =>
+export const compare = (a: number, op: string, b: number) =>
   op === '>='
     ? a >= b
     : op === '>'
