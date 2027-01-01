@@ -177,6 +177,40 @@ it('plans, runs and records a raid without touching the current records', async 
   expect(saved().progress.first?.status).toBe('active');
   expect(localStorage[bookKey('regular')]).toBe(old);
 });
+it('switches what the map shows with one press while in a raid', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await open();
+  fireEvent.click(await ready());
+  const marks = (look: string) =>
+    document.querySelectorAll('.leaflet-marker-pane .mark-' + look).length;
+  const bar = () =>
+    screen.queryByRole('group', { name: '地図の表示の切り替え' });
+  // The list with the same switches is open before the raid.
+  expect(bar()).toBeNull();
+  press(/^レイド開始/);
+  const button = (name: RegExp) => within(bar()!).getByRole('button', { name });
+  const state = (name: RegExp) => button(name).getAttribute('aria-pressed');
+  expect([state(/^鍵/), marks('key')]).toEqual(['true', 1]);
+  fireEvent.click(button(/^鍵/));
+  expect([state(/^鍵/), marks('key')]).toEqual(['false', 0]);
+  fireEvent.click(button(/^鍵/));
+  expect([state(/^鍵/), marks('key')]).toEqual(['true', 1]);
+  // With an exit chosen, a press brings the others and hides them again.
+  const all = marks('exit');
+  fireEvent.click(button(/^脱出/));
+  expect(marks('exit')).toBe(0);
+  const choice = screen.getByLabelText<HTMLSelectElement>('脱出地点');
+  fireEvent.change(choice, { target: { value: 'Crossroads' } });
+  expect([state(/^脱出/), marks('exit')]).toEqual(['false', 1]);
+  fireEvent.click(button(/^脱出/));
+  expect([state(/^脱出/), marks('exit')]).toEqual(['true', all]);
+  press('表示');
+  expect(bar()).toBeNull();
+});
 it('cancels a raid as if it had never begun, and takes that back', async () => {
   await open();
   fireEvent.click(await ready());

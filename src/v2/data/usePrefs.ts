@@ -134,6 +134,8 @@ const schema = z.object({
   seen: z.array(z.string()).default([]),
   /** Hides the others of their kind. Undefined: only in a raid. */
   alone: z.boolean().optional(),
+  /** Kinds that are shown in full in spite of that, until the raid is over. */
+  widened: z.array(z.string()).default([]),
   /** Where the running raid began, as the player marked it on the map. */
   start: z
     .object({
@@ -193,6 +195,7 @@ export const noPlans = {
   exits: {},
   keys: [],
   seen: [],
+  widened: [],
   start: null,
   before: null,
   team: [],

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../context';
-import { useExit } from './choice';
+import { useExit, useStart } from './choice';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
 import type { LayerName } from '../data/usePrefs';
@@ -432,3 +432,37 @@ export const layerTiles: Partial<
     color: hues.danger,
   },
 };
+
+/** Tells whether the open map has anything of a layer. */
+export function usePresent() {
+  const { prefs, map, book, state } = useApp();
+  const things = useThings(),
+    start = useStart();
+  const here = (p: { mapId: string }) => p.mapId === map!.id;
+  return (l: LayerName) => {
+    // What the group itself puts on the map.
+    if (l === 'route') return !!start && book.routes.some(here);
+    if (l === 'me') return !!state.fix && here(state.fix);
+    if (l === 'pin')
+      return [book, ...state.friends.map((m) => m.book)].some((b) =>
+        b.pins.some(here),
+      );
+    if (l === 'friend') return state.friends.length > 0;
+    if (l === 'exit') return map!.exits.some((e) => e.faction !== 'scav');
+    if (l === 'scav')
+      return map!.exits.some((e) => e.faction === 'scav' || e.scav);
+    if (l === 'transit') return map!.transits.length > 0;
+    if (l === 'stash') return !!map!.stashes?.length;
+    if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
+    const every = !prefs.hidden.includes('keyRest');
+    return (
+      !layerTiles[l] ||
+      things.some(
+        (t) =>
+          t.spots.length &&
+          t.layers.includes(l) &&
+          (t.look !== 'key' || l === 'keyTask' || t.own || every),
+      )
+    );
+  };
+}

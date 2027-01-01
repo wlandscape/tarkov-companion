@@ -87,6 +87,7 @@ export function Departure() {
           survey();
           setPrefs({
             seen: [],
+            widened: [],
             before: { counts: countsOf(book), guests: prefs.guests },
           });
           change((b) => ({
@@ -341,7 +342,7 @@ export function Running() {
 
 const noCounts = {};
 /** What belongs to the running raid alone, and comes back with "undo". */
-const raidOnly = { start: null, seen: [], before: null };
+const raidOnly = { start: null, seen: [], widened: [], before: null };
 
 export function RaidEnd() {
   const { book, map, openMap, catalog, change, prefs, setPrefs } = useApp();

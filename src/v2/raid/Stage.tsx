@@ -7,7 +7,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Route as RouteIcon,
-  Type,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
@@ -23,13 +22,13 @@ import {
   type Fix,
 } from '../../types/raid';
 import { useApp, type Tool } from '../context';
-import { layerGroups, layerNames, type LayerName } from '../data/usePrefs';
-import { dangerTiles, looks } from '../map/glyphs';
+import { layerGroups, layerNames } from '../data/usePrefs';
+import { dangerTiles } from '../map/glyphs';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
-import { Dialog, Icon, PictureLink, WikiLink } from '../ui/parts';
+import { Dialog, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
 import { clock, useNow } from '../ui/useNow';
 import { dangerNames, type Danger } from '../types';
@@ -38,7 +37,9 @@ import { Tiles } from '../map/Tiles';
 import { ExitLegend, HowTo } from './Exits';
 import { NeededBy } from './Guide';
 import { KeyLink, OwnKey } from './KeyTab';
-import { layerTiles, useAlone, useChoices, useThings } from './things';
+import { Quick } from './Quick';
+import { Sign } from './Sign';
+import { useAlone, useChoices, usePresent } from './things';
 import { useShut, useStart } from './choice';
 import { putRoute } from './RouteTab';
 import { StashLook } from './StashLook';
@@ -279,6 +280,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           {prefs.folded ? <PanelLeftOpen /> : <PanelLeftClose />}
           {prefs.folded && '計画を表示する'}
         </button>
+        {wide && !layers && !aligning && <Quick />}
         <div className="toolset">
           <select
             aria-label="階"
@@ -684,46 +686,6 @@ function Hint({
   );
 }
 
-/** The mark of a layer as it looks on the map. */
-function Sign({ layer }: { layer: LayerName }) {
-  if (layer === 'place')
-    return (
-      <span className="layer-sign">
-        <Type />
-      </span>
-    );
-  if (layer === 'stash')
-    return (
-      <span className="layer-sign">
-        <i className="mark-stash barrel" />
-        <i className="mark-stash crate" />
-      </span>
-    );
-  if (['task', 'active', 'rest', 'route'].includes(layer))
-    return (
-      <span className="layer-sign">
-        <b className={'sign-' + layer}>
-          {{ task: 'S1', route: '1' }[layer as string]}
-        </b>
-      </span>
-    );
-  // It has no mark of its own, but widens the rows above it.
-  if (layer === 'keyRest') return <span className="layer-sign" />;
-  const tiles = layerTiles[layer];
-  if (tiles)
-    return (
-      <span className="layer-sign">
-        <Tiles {...tiles} />
-      </span>
-    );
-  const [name, color] = looks[layer as keyof typeof looks];
-  return (
-    <span className="layer-sign" style={{ color }}>
-      <Icon name={name} />
-    </span>
-  );
-}
-
 function Display({
   close,
   picture,
@@ -736,39 +698,10 @@ function Display({
   /** Whether the other tasks are shown right now. */
   rest: boolean;
 }) {
-  const { prefs, setPrefs, map, setTool, book, state } = useApp();
-  const things = useThings(),
-    alone = useAlone(),
-    choices = useChoices(),
-    start = useStart();
-  const here = (p: { mapId: string }) => p.mapId === map!.id;
-  /** Whether this map has any of it. */
-  const present = (l: LayerName) => {
-    // What the group itself puts on the map.
-    if (l === 'route') return !!start && book.routes.some(here);
-    if (l === 'me') return !!state.fix && here(state.fix);
-    if (l === 'pin')
-      return [book, ...state.friends.map((m) => m.book)].some((b) =>
-        b.pins.some(here),
-      );
-    if (l === 'friend') return state.friends.length > 0;
-    if (l === 'exit') return map!.exits.some((e) => e.faction !== 'scav');
-    if (l === 'scav')
-      return map!.exits.some((e) => e.faction === 'scav' || e.scav);
-    if (l === 'transit') return map!.transits.length > 0;
-    if (l === 'stash') return !!map!.stashes?.length;
-    if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
-    const every = !prefs.hidden.includes('keyRest');
-    return (
-      !layerTiles[l] ||
-      things.some(
-        (t) =>
-          t.spots.length &&
-          t.layers.includes(l) &&
-          (t.look !== 'key' || l === 'keyTask' || t.own || every),
-      )
-    );
-  };
+  const { prefs, setPrefs, map, setTool } = useApp();
+  const alone = useAlone(),
+    choices = useChoices();
+  const present = usePresent();
   const custom = prefs.customMaps.includes(map!.id);
   return (
     <section className="popover layers" aria-label="地図の表示">
@@ -788,7 +721,10 @@ function Display({
           <p className="note">
             レイドに追加した種類は、追加したものだけを表示しています。
           </p>
-          <button type="button" onClick={() => setPrefs({ alone: false })}>
+          <button
+            type="button"
+            onClick={() => setPrefs({ alone: false, widened: [] })}
+          >
             ほかの地点も表示する
           </button>
         </div>

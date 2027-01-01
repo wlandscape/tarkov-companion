@@ -2099,6 +2099,58 @@ summary {
   height: fit-content;
   margin-inline-start: auto;
 }
+/* The switches used most, beside the list that holds all of them. */
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  height: fit-content;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.quick button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--target) + 2px);
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.quick button[aria-pressed='true'] {
+  background: var(--picked);
+  color: var(--text);
+}
+.quick .layer-sign {
+  width: auto;
+}
+.quick button:not([aria-pressed='true']) .layer-sign {
+  opacity: 0.45;
+}
+/* One line beside the other tools on a small laptop. */
+@media (max-width: 1400px) {
+  .quick button {
+    gap: 4px;
+    padding: 4px 5px;
+    font-size: var(--small);
+  }
+}
+.toolset button {
+  white-space: nowrap;
+}
+.quick small {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: var(--small);
+  line-height: 16px;
+  text-align: center;
+}
 .fold {
   height: fit-content;
   border: 1px solid var(--line);

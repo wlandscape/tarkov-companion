@@ -207,7 +207,7 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
         <input
           type="checkbox"
           checked={alone}
-          onChange={(e) => setPrefs({ alone: e.target.checked })}
+          onChange={(e) => setPrefs({ alone: e.target.checked, widened: [] })}
         />
         {keys
           ? '持ち物に入れた鍵だけを地図に表示する'

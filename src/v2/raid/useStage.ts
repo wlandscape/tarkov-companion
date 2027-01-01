@@ -381,7 +381,11 @@ export function useStage(
       });
     /** Kinds of which the map only shows the chosen ones. */
     const narrow = new Set(
-      alone ? choices.map((c) => c.thing?.look ?? 'stash') : [],
+      alone
+        ? choices
+            .map((c) => c.thing?.look ?? 'stash')
+            .filter((look) => !prefs.widened.includes(look))
+        : [],
     );
     for (const s of map.stashes ?? []) {
       const id = stashId(s),
@@ -669,6 +673,7 @@ export function useStage(
     routeId,
     focus,
     prefs.otherExits,
+    prefs.widened,
     begun,
     shut,
     now,
