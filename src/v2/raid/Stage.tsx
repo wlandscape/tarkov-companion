@@ -32,7 +32,7 @@ import { MapCanvas, type Place } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
-import { PlacePhoto } from '../pictures/WikiShots';
+import { PhotoSet, PlacePhoto } from '../pictures/WikiShots';
 import {
   Dialog,
   Icon as Sketch,
@@ -410,6 +410,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         <div className="dock">
           {info && (
             <Card
+              key={card}
               info={info}
               building={stage.buildingAt(info.spot)}
               close={() => open('')}
@@ -583,6 +584,7 @@ function Card({
       {!!info.needed?.length && <NeededBy tasks={info.needed} />}
       {stash && <StashLook map={map!.key} stash={stash} />}
       {spot.photo && <PlacePhoto file={spot.photo} name={spot.title} />}
+      {info.photos && <PhotoSet of={info.photos} name={spot.title} />}
       {!stash &&
         (spot.floor || (spot.altitude !== undefined && !spot.photo)) && (
           <p className="note">

@@ -1,6 +1,7 @@
 import { Image } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context';
+import type { Photos } from '../data/photos';
 import type { Task } from '../types';
 import { copy } from '../ui/copy';
 import { go } from '../ui/route';
@@ -8,6 +9,7 @@ import { filePage } from './seal';
 import { Shown, Viewer } from './Shots';
 import type { Shot } from './useShots';
 
+export const wiki = 'https://escapefromtarkov.fandom.com/wiki/';
 /** Pictures of the wiki for a task. Nothing without the password. */
 export function WikiShots({ task }: { task: Task }) {
   const { vault } = useApp();
@@ -25,7 +27,7 @@ export function useSeen(file: string | undefined) {
   const { vault } = useApp();
   return !!file && (vault.phase === 'load' || vault.has(filePage + file));
 }
-/** For those without the password: the page of the picture. */
+/** For those without the password: where the wiki has the picture. */
 export const WikiLink = ({
   page,
   children,
@@ -33,12 +35,7 @@ export const WikiLink = ({
   page: string;
   children: string;
 }) => (
-  <a
-    className="pictures"
-    href={'https://escapefromtarkov.fandom.com/wiki/' + page}
-    target="_blank"
-    rel="noreferrer"
-  >
+  <a className="pictures" href={page} target="_blank" rel="noreferrer">
     <Image />
     {children}（英語版Wiki）
   </a>
@@ -48,7 +45,7 @@ export function PlacePhoto({ file, name }: PhotoProps) {
   return useSeen(file) ? (
     <WikiPhoto file={file} name={name} />
   ) : (
-    <WikiLink page={fileAt(file)}>この場所の写真を見る</WikiLink>
+    <WikiLink page={wiki + fileAt(file)}>この場所の写真を見る</WikiLink>
   );
 }
 
@@ -56,11 +53,122 @@ export function PlacePhoto({ file, name }: PhotoProps) {
  *  card around it has the same height before and after loading. */
 export function WikiPhoto({ file, name }: PhotoProps) {
   const ready = useApp().vault.has(filePage + file),
-    page = 'https://escapefromtarkov.fandom.com/wiki/' + fileAt(file);
+    page = wiki + fileAt(file);
   return (
     <div className="shots">
       {ready ? <Photo key={file} {...{ file, name, page }} /> : <Waiting />}
       <Credit page={page} name={name} />
+    </div>
+  );
+}
+const thumbs = 4;
+/** All pictures of an exit or a key: a large one, and the others in a row below
+ *  it. Their room is kept from the start as well. */
+export function PhotoSet({ of, name }: { of: Photos; name: string }) {
+  const { vault } = useApp(),
+    files = of.files.filter(
+      ([file]) => vault.phase === 'load' || vault.has(filePage + file),
+    );
+  if (!files.length)
+    return <WikiLink page={of.page}>この場所の写真を見る</WikiLink>;
+  return <Album key={files[0]![0]} {...of} {...{ files, name }} />;
+}
+function Album({ files, name, page, mixed }: Photos & { name: string }) {
+  const { phase, look } = useApp().vault;
+  const [shots, set] = useState<Shot[] | null>([]),
+    [turn, retry] = useState(0),
+    [open, show] = useState(-1);
+  useEffect(() => {
+    if (phase !== 'open') return;
+    let gone = false;
+    Promise.all(
+      files.map(([file, note]) =>
+        look(filePage + file, page).then(([shot]) => ({ ...shot!, note })),
+      ),
+    ).then(
+      (found) => !gone && set(found),
+      () => !gone && set(null),
+    );
+    return () => {
+      gone = true;
+    };
+    // The list is made anew with every rendering, with the same files in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, look, page, turn]);
+  const [first, ...rest] = files,
+    left = rest.length - thumbs;
+  return (
+    <div className="shots">
+      {!shots ? (
+        <div className="shot-room">
+          <p role="alert">写真を読み込めませんでした。</p>
+          <button
+            type="button"
+            onClick={() => {
+              set([]);
+              retry(turn + 1);
+            }}
+          >
+            もう一度読み込む
+          </button>
+        </div>
+      ) : shots[0] ? (
+        <button
+          type="button"
+          className="shot"
+          aria-label="写真を大きく表示する"
+          onClick={() => show(0)}
+        >
+          <Shown shot={shots[0]} />
+        </button>
+      ) : (
+        <Waiting />
+      )}
+      {first![1] && <span className="note">{first![1]}</span>}
+      {rest.length > 0 && (
+        <ul className="thumbs" aria-label="ほかの写真">
+          {rest.slice(0, thumbs).map(([file, note], i) => (
+            <li key={file}>
+              <button
+                type="button"
+                className="shot"
+                disabled={!shots?.[i + 1]}
+                aria-label={
+                  `写真${i + 2}を大きく表示する` + (note && '：' + note)
+                }
+                onClick={() => show(i + 1)}
+              >
+                {shots?.[i + 1] && <Shown shot={shots[i + 1]!} />}
+              </button>
+              <span>{note}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {left > 0 && (
+        <button
+          type="button"
+          disabled={!shots?.length}
+          onClick={() => show(thumbs + 1)}
+        >
+          残り{left}枚の写真を見る
+        </button>
+      )}
+      {mixed && (
+        <p className="note">
+          この鍵で開く扉は複数あります。写真には、ほかの扉も含まれます。
+        </p>
+      )}
+      <Credit page={page} name={name} />
+      {shots?.[open] && (
+        <Viewer
+          shots={shots}
+          at={open}
+          turn={show}
+          name={name}
+          close={() => show(-1)}
+        />
+      )}
     </div>
   );
 }
@@ -219,13 +327,14 @@ export function WikiPass() {
     <section id="set-wiki">
       <h2>Wikiの画像（仲間用）</h2>
       <p>
-        タスク、隠しスタッシュ、目印の詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
+        タスク、脱出地点、鍵、隠しスタッシュ、目印の詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
       </p>
       {phase === 'open' ? (
         <>
           <p role="status">
-            タスク{vault.tasks}件の画像と、隠しスタッシュ{vault.stashes}
-            枚、目印{vault.sights}枚の写真を表示できます。
+            タスク{vault.tasks}件、脱出地点と移動地点{vault.exits}か所、鍵
+            {vault.keys}本、隠しスタッシュ{vault.stashes}か所、目印
+            {vault.sights}枚の写真を表示できます。
           </p>
           <div className="row">
             <button

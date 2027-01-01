@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { sightPhotos } from '../data/landmarks';
+import { exitFiles, keyFiles } from '../data/photos';
 import { Saved } from '../data/saved';
+import stashes from '../data/stash-pictures.json';
 import {
   filePage,
   keyOf,
@@ -13,6 +15,9 @@ import {
 import { sealed } from './sealed';
 import type { Shot } from './useShots';
 
+const stashFiles = Object.values(stashes)
+  .flat()
+  .map((row) => String(row[2]));
 const schema = z.object({ pass: z.string().catch('').default('') });
 type Ring = z.infer<typeof schema>;
 const read = (raw: string | null): Ring => {
@@ -122,10 +127,12 @@ export function useVault() {
     [opened, ready],
   );
   const filed = Object.keys(opened?.index ?? {}),
-    photos = filed
-      .filter((id) => id.startsWith(filePage))
-      .map((id) => id.slice(filePage.length)),
-    sights = photos.filter((file) => sightPhotos.has(file)).length;
+    photos = new Set(
+      filed
+        .filter((id) => id.startsWith(filePage))
+        .map((id) => id.slice(filePage.length)),
+    ),
+    some = (files: string[]) => files.some((f) => photos.has(f));
   return {
     /** Whether the site has such pictures at all. */
     possible: sealed.size > 0,
@@ -135,9 +142,11 @@ export function useVault() {
       : now?.pass === pass
         ? now.phase
         : ('load' as const),
-    tasks: filed.length - photos.length,
-    stashes: photos.length - sights,
-    sights,
+    tasks: filed.length - photos.size,
+    stashes: stashFiles.filter((f) => photos.has(f)).length,
+    sights: [...sightPhotos].filter((f) => photos.has(f)).length,
+    exits: exitFiles.filter(some).length,
+    keys: keyFiles.filter(some).length,
     has: (task: string) =>
       !!opened &&
       Object.hasOwn(opened.index, task) &&

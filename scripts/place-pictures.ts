@@ -1,6 +1,7 @@
 /**
- * Adds the pictures that the English wiki has of the hidden stashes and the
- * landmarks to the encrypted ones of the tasks. Run by hand, never while building:
+ * Adds the pictures that the English wiki has of the hidden stashes, the
+ * landmarks, the exits and the doors of keys to the encrypted ones of the tasks.
+ * Run by hand, never while building:
  *
  *   WIKI_PASS=… node scripts/place-pictures.ts
  *
@@ -10,6 +11,8 @@
  */
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import exits from '../src/v2/data/exit-pictures.json' with { type: 'json' };
+import doors from '../src/v2/data/key-pictures.json' with { type: 'json' };
 import sights from '../src/v2/data/landmark-pictures.json' with { type: 'json' };
 import stashes from '../src/v2/data/stash-pictures.json' with { type: 'json' };
 import {
@@ -34,7 +37,11 @@ const stashFiles = Object.values(stashes)
     .flat()
     .map((row) => String(row[2])),
   sightFiles = Object.values(sights).flatMap((m) => Object.values(m).flat()),
-  files = new Set([...stashFiles, ...sightFiles]);
+  exitFiles = Object.values(exits).flatMap((m) =>
+    Object.values(m as Record<string, string[]>).flat(),
+  ),
+  doorFiles = Object.values(doors).flat(2),
+  files = new Set([...stashFiles, ...sightFiles, ...exitFiles, ...doorFiles]);
 for (const [page, name] of Object.entries(index))
   if (page.startsWith(filePage) && !files.delete(page.slice(filePage.length))) {
     await rm(join(target, name + '.bin'), { force: true });

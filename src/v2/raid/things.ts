@@ -5,6 +5,7 @@ import { useHours } from './useHours';
 import { isDark, isOpen } from '../logic/time';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
+import { keyPhotos, switchPhotos, type Photos } from '../data/photos';
 import { gates } from '../data/gates';
 import { isExact, landmarks, sightPhoto } from '../data/landmarks';
 import type { LayerName } from '../data/usePrefs';
@@ -61,6 +62,7 @@ export interface Thing {
   urgent?: boolean;
   /** It was put into the raid by hand. */
   chosen?: boolean;
+  photos?: Photos;
   /** What is written on a key in the inventory. */
   short?: string;
   /** The player has this key. */
@@ -228,6 +230,7 @@ export function keysOf(
       ],
       tasks,
       urgent,
+      photos: keyPhotos(id, spots.length),
     };
   });
 }
@@ -273,6 +276,7 @@ function listed(
       spots: [l],
       lines: [l.does + '。'],
       urgent: !!l.opens && l.opens === exit,
+      photos: switchPhotos(map, l.title),
     })),
     ...map.loot.map((l): Thing => ({
       id: 'loot/' + l.title,

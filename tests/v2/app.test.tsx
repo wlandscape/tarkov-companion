@@ -2401,6 +2401,81 @@ it('shows the photo of a stash instead of the drawing, in room kept for it', asy
   screen.getByRole('img', { name: '隠しバレルの見た目のイラスト' });
 });
 
+it('shows all photos of an exit, in room kept for them', async () => {
+  const pass = 'four-friends-only',
+    names = ['ZB013 Grate.png', 'ZB013 Switch.png', 'ZB-013 Building.png'];
+  const salt = crypto.getRandomValues(new Uint8Array(saltSize)),
+    key = await keyOf(pass, salt);
+  const files = new Map([
+    [
+      '/index.bin',
+      await sealIndex(
+        key,
+        salt,
+        Object.fromEntries(names.map((n, i) => ['File:' + n, 'a' + i])),
+      ),
+    ],
+  ]);
+  vault.sealed.set('index', '/index.bin');
+  for (const [i, name] of names.entries()) {
+    vault.sealed.set('a' + i, `/a${i}.bin`);
+    files.set(
+      `/a${i}.bin`,
+      await sealPictures(key, [
+        { note: '', page: '/' + name, by: 'U' + i, data: new Uint8Array([i]) },
+      ]),
+    );
+  }
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => 'blob:photo' }),
+  );
+  localStorage.setItem('tarkov-companion.app2.pass', JSON.stringify({ pass }));
+  let lost = true;
+  const data = raw(),
+    before = vi.mocked(fetch).getMockImplementation()!;
+  data.maps.maps[customs]!.extracts!.push({
+    name: 'ZB-1013',
+    faction: 'pmc',
+    position: { x: 40, y: 0, z: 40 },
+  });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const file = files.get(String(input));
+    if (file && lost && String(input) === '/a2.bin')
+      return new Response('', { status: 500 });
+    if (file) return new Response(file);
+    return String(input).endsWith('/maps')
+      ? Response.json({ data: data.maps })
+      : before(input, init);
+  });
+  await open();
+  await ready();
+  const mark = () =>
+    document.querySelector<HTMLElement>('.mark-box[aria-label^="ZB-1013"]');
+  await waitFor(() => expect(mark()).not.toBeNull());
+  fireEvent.click(mark()!);
+  const card = within(screen.getByRole('region', { name: '選択した地点' }));
+  const room = () =>
+    document.querySelectorAll('.card .shot-room, .card .shot').length;
+  // One large and two small ones, before, without and with the pictures.
+  expect(room()).toBe(3);
+  await card.findByText('写真を読み込めませんでした。', {}, { timeout: 5000 });
+  expect(room()).toBe(3);
+  lost = false;
+  fireEvent.click(card.getByRole('button', { name: 'もう一度読み込む' }));
+  await card.findByRole('button', { name: '写真を大きく表示する' });
+  expect(room()).toBe(3);
+  fireEvent.click(
+    card.getByRole('button', {
+      name: '写真2を大きく表示する：スイッチの場所',
+    }),
+  );
+  const large = within(await screen.findByRole('dialog'));
+  large.getByText('投稿者：U1');
+  fireEvent.click(large.getByRole('button', { name: '次の画像' }));
+  large.getByText('投稿者：U2');
+});
+
 it('shows pictures from the cloud to everybody who has the link', async () => {
   const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345',
     sheet = '1SheetSheetSheetSheetSheet_0123456789';

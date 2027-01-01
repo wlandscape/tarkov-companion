@@ -1,6 +1,12 @@
 import { stashNames } from '../data/normalize';
 import pictures from '../data/stash-pictures.json';
-import { fileAt, useSeen, WikiLink, WikiPhoto } from '../pictures/WikiShots';
+import {
+  fileAt,
+  useSeen,
+  wiki,
+  WikiLink,
+  WikiPhoto,
+} from '../pictures/WikiShots';
 import type { Stash } from '../types';
 
 const table = pictures as Record<string, (string | number)[][]>;
@@ -140,7 +146,7 @@ export function StashLook({ map, stash }: { map: string; stash: Stash }) {
           <span>収納：{size}マス</span>
         </figcaption>
       </figure>
-      <WikiLink page={photo ? fileAt(photo) : page}>
+      <WikiLink page={wiki + (photo ? fileAt(photo) : page)}>
         {photo ? 'この場所の写真を見る' : '実物の写真を見る'}
       </WikiLink>
     </>
