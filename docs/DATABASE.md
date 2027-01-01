@@ -6,7 +6,7 @@
 
 ## 本人と友人のアカウントを準備する
 
-1. Supabase の Authentication で Email 認証を維持し、Sign In / Providers の Allow new users to sign up を OFF に保つ。匿名ログインも無効にする。Realtime の公開チャンネルを他で使わないなら、設定で private のみ許可することを推奨する。
+1. Supabase の Authentication で Email 認証を維持し、Sign In / Providers の Allow new users to sign up を OFF に保つ。匿名ログインも無効にする。Realtime の公開チャンネルを他で使わないなら、設定で private のみ許可することを推奨する。新バージョンのルームを有効にする場合は公開チャンネルを使うため、[公開手順](DEPLOYMENT.md#新バージョンのルーム) を先に確認する。
 2. 管理者が Authentication → Users → Add user → Create new user で必要な人だけを追加。メールと本人に安全に渡せるパスワードを設定し、メール確認済みの状態にする。MCP の OAuth とは別である。秘密情報をチャットや Git に記載しない。
 3. 管理者はアプリにログインし、ヘッダーの盾「利用者管理」で友人のメールと UUID を Users の表示と照合して「利用承認」を押す。知らない登録者は承認しない。管理者の追加・自己変更はアプリからは不可。
 4. 友人はログインし、承認待ちなら「承認状態を再確認」。本人が「ルーム」から既存の部屋を開き、「招待コードをコピー」で取得して個別に渡す。友人は「ルーム」で表示名・色・コードを入力して参加。PvP / PvE とマップを合わせる。

@@ -10,7 +10,7 @@
 | 本家 main への Push・マージ、main からの手動実行 | 同じ検証と公開前検査       | 成功した実行の dist のみ配信 |
 | 別ブランチからの手動実行、Fork での実行          | 通常検証のみ               | 実行しない                   |
 
-`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 10 枚と IBM Plex Sans JP のフォントだけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。
+`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 10 枚と IBM Plex Sans JP のフォントだけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。
 
 検証ジョブのリポジトリ権限は読み取り専用。PR のコードを `pull_request_target` で実行しない。公開前には `npm run check:access` で照合先・一般登録・匿名ログイン・メール認証と匿名アクセス拒否を読み取り確認する。公開設定で再ビルドし、`npm run check:dist` でファイル構成、CSP の接続先、アプリの公開設定を確認する。配信専用ジョブだけに Pages 書き込みと OIDC の権限を渡す。SQL 適用、アカウント変更、利用者提供の地図の配布は行わない。
 
@@ -21,6 +21,18 @@
 3. Settings → Environments → github-pages の配信元をブランチ `main` に限定し、Settings → Pages → Source を GitHub Actions にする。[GitHub のカスタムワークフロー](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) も参照。
 4. [Actions 履歴](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象のコミット、verify と deploy を確認する。変数だけを更新した場合は Run workflow から最新の main を選択する。HTTPS で本体、JS、CSS、ライセンス、ログイン画面を確認する。
 5. [main の保護ルール](https://github.com/wlandscape/tarkov-companion/rules/30988317) で PR と最新の main に対する `verify` の成功を必須にする。承認数は 0、例外なし。Settings → General → Pull Requests の Allow auto-merge を有効にし、[PR ごとに方式を選ぶ](../CONTRIBUTING.md#auto-merge)。手動・自動ともに統合後の配信手順は同じ。
+
+## 新バージョンのルーム
+
+[ルーム](SECURITY.md#新バージョンのルーム) は初期状態では動かない。使う場合は、公開サイトと共有サーバーの持ち主が次の順に設定する。DB と RLS の変更は不要。
+
+1. 共有サーバーのメッセージの中継を、ログインなしの新バージョンにも使うことに同意する。
+2. Supabase の Realtime → Settings で、Allow public access が有効か確認する。無効にしている場合 ([DB の推奨設定](DATABASE.md)) は、有効にしてよいか判断する。有効にしても、現行バージョンの private チャンネルの認可は変わらない。
+3. Settings → Secrets and variables → Actions → Variables に `V2_ROOMS` を `on` で登録する。秘密の値ではない。
+4. Actions で最新の main を手動実行する。`check:dist` が、許可した接続が中継だけであることを確認する。
+5. 2 つのブラウザで `/v2/` の「仲間」からルームを作り、招待リンクで参加できることを確認する。
+
+止めるときは `V2_ROOMS` を削除して再実行する。無料プランの目安は、同時接続 200、1 秒あたり 100 件、月 200 万件のメッセージで、現行バージョンの更新通知と合わせて数えられる ([Supabase の制限](https://supabase.com/docs/guides/realtime/limits))。
 
 ## 障害時
 
