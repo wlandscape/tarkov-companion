@@ -23,13 +23,7 @@ import type { Fix, Mode, Progress } from '../types/raid';
 import { keyLayer } from './data/keys';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
-import {
-  judging,
-  usePrefs,
-  type LayerName,
-  type Prefs,
-  type View,
-} from './data/usePrefs';
+import { judging, usePrefs, type LayerName, type View } from './data/usePrefs';
 import { codesOf, colorsOf } from './logic/codes';
 import { kappaTasks } from './logic/kappa';
 import { belongsTo, rankMaps, touches } from './logic/plan';
@@ -37,7 +31,6 @@ import {
   goalDone,
   openPrerequisites,
   progressOf,
-  revertProgress,
   setProgress,
   taskIndex,
   type Patch,
@@ -52,6 +45,7 @@ import {
   without,
   type Guests,
 } from './logic/team';
+import { revert, same, takeBack } from './logic/undo';
 import { assess, statesOf, type State } from './logic/unlock';
 import { colorsFor, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
@@ -193,7 +187,11 @@ function useModel(session: Session) {
     room.share(on ? fix : null);
     return store.position(fix, on);
   };
-  const { prefs, change: setPrefs } = usePrefs(mode, account?.userId);
+  const {
+    prefs,
+    change: setPrefs,
+    latest: latestPrefs,
+  } = usePrefs(mode, account?.userId);
   const { view } = prefs;
   const setView = useCallback(
     (part: Partial<View>) =>
@@ -412,29 +410,48 @@ function useModel(session: Session) {
     [],
   );
   const change = useCallback(
-    (
-      patch: Patch,
-      text?: string,
-      undo?: Patch,
-      /** What else comes back with the records. */
-      back?: Partial<Prefs>,
-    ) => {
+    (patch: Patch) => {
       const { raidMap, exit } = store.get().book;
       const ok = store.change(patch);
       // The records have room for one map only.
       if (ok && raidMap && raidMap !== store.get().book.raidMap)
         setPrefs((now) => ({ exits: { ...now.exits, [raidMap]: exit } }));
-      if (ok && text)
-        notify(
-          text,
-          undo &&
-            (() => {
-              if (store.change(undo) && back) setPrefs(back);
-            }),
-        );
       return ok;
     },
-    [store, notify, setPrefs],
+    [store, setPrefs],
+  );
+  /** Runs something that changes the records, the settings or both, and offers
+   *  to take exactly that back. Whatever was done since then stays, so it does
+   *  not matter in which order things are undone. Says whether it did
+   *  anything. */
+  const act = useCallback(
+    (text: string, run: () => void) => {
+      const book = store.current(),
+        prefs = latestPrefs();
+      run();
+      const { book: then } = store.get(),
+        set = latestPrefs();
+      const wrote = !same(book, then),
+        turned = !same(prefs, set);
+      if (!wrote && !turned) return false;
+      notify(text, () => {
+        const now = store.current();
+        if (book.start !== null && then.start === null && now.start !== null)
+          return notify(
+            '次のレイドを開始しているため、前のレイドには戻せません。',
+          );
+        const back = revert(book, then),
+          before = latestPrefs();
+        if (same(back(now), now) && same(takeBack(prefs, set, before), before))
+          return notify(
+            'その後の操作で変更されているため、戻すものはありません。',
+          );
+        if (wrote && !store.change(back)) return;
+        if (turned) setPrefs((now) => takeBack(prefs, set, now));
+      });
+      return true;
+    },
+    [store, latestPrefs, notify, setPrefs],
   );
   /** The exit chosen for a map, which stays when another map gets one. */
   const exitOn = (b: Book, mapId: string) =>
@@ -462,9 +479,8 @@ function useModel(session: Session) {
 
   /** Changes a status and completes the earlier tasks it depends on. */
   function setStatus(task: Task, status: Progress['status']) {
-    const before = book,
-      earlier =
-        status === 'open' ? [] : openPrerequisites(index, book, task.id);
+    const earlier =
+      status === 'open' ? [] : openPrerequisites(index, book, task.id);
     const patch = setProgress({
       ...Object.fromEntries(
         earlier.map((id) => [id, { status: 'done', chosen: false } as const]),
@@ -490,7 +506,7 @@ function useModel(session: Session) {
       ).length;
       if (opened) text += '新たに' + opened + '件が受注可能になりました。';
     }
-    change(patch, text, revertProgress(before, [task.id, ...earlier]));
+    act(text, () => change(patch));
   }
   const choose = (tasks: Task[], chosen: boolean) =>
     change(
@@ -788,6 +804,7 @@ function useModel(session: Session) {
     notify,
     dismiss,
     change,
+    act,
     exitOn,
     setExit,
     reveal,

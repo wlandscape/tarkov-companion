@@ -247,6 +247,28 @@ it('takes back what was chosen on the map, and hides a kind from its mark', asyn
   });
   expect(mark('Crossroads')).not.toBeNull();
 });
+it('takes back the older of two changes and keeps the newer one', async () => {
+  await open();
+  await ready();
+  const exit = () =>
+    document.querySelector('.leaflet-marker-pane [aria-label^="Crossroads"]');
+  fireEvent.click(exit()!);
+  press('この種類を隠す');
+  expect(exit()).toBeNull();
+  press('表示');
+  const other = screen.getByLabelText<HTMLInputElement>('ほかのタスク'),
+    was = other.checked;
+  fireEvent.click(other);
+  fireEvent.click(
+    screen.getAllByRole('checkbox', { name: /レイドに追加/ })[0]!,
+  );
+  const taken = () =>
+    document.querySelectorAll('.pick[aria-checked="true"]').length;
+  expect(taken()).toBe(1);
+  press(/^元に戻す：「脱出地点」/);
+  expect(exit()).not.toBeNull();
+  expect([other.checked, taken()]).toEqual([!was, 1]);
+});
 it('takes pins and the start off the map from their cards', async () => {
   const pin = {
     id: 'p',
@@ -456,10 +478,10 @@ it('shows every floor of a building beside the map', async () => {
     }),
   );
   await waitFor(() => expect(titles()).toHaveLength(5));
-  for (const left of [5, 0]) {
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(titles()).toHaveLength(left);
-  }
+  // The card would lie on the floors that it has opened.
+  expect(screen.queryByRole('region', { name: '選択した地点' })).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(titles()).toEqual([]);
 });
 it('closes what is below the ground and brings it back', async () => {
   localStorage[localKey('prefs', 'regular')] = JSON.stringify({
@@ -1209,7 +1231,7 @@ it('links every task to its wiki page wherever tasks are listed', async () => {
   const page = 'https://wikiwiki.jp/eft/Prapor/first%20name';
   const links = () =>
     screen
-      .getAllByRole('link', { name: 'first nameをwikiwiki.jpで開く' })
+      .getAllByRole('link', { name: 'Wiki：first name' })
       .map((a) => (a as HTMLAnchorElement).href);
   await open();
   await ready();

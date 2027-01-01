@@ -7,6 +7,50 @@ interface Box {
 export const overlap = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** What lies on something or under it, and the thing itself. Its name covers
+ *  others as well, so it can have more than one box. */
+export function piled(
+  ids: string[],
+  id: string,
+  boxOf: (id: string) => Box,
+  boxes = [boxOf(id)],
+): string[] {
+  const size = (b: Box) => (b.right - b.left) * (b.bottom - b.top);
+  return ids.filter((other) => {
+    if (other === id) return true;
+    const b = boxOf(other);
+    return boxes.some((a) => {
+      const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left),
+        tall = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      return (
+        wide > 0 && tall > 0 && wide * tall >= 0.3 * Math.min(size(a), size(b))
+      );
+    });
+  });
+}
+/**
+ * The thing next to a point, as small ones are hard to hit. Each of them has
+ * the room up to the middle between it and its neighbours.
+ */
+export function nearest(
+  boxes: [id: string, box: Box][],
+  { x, y }: { x: number; y: number },
+  reach = 8,
+): string | undefined {
+  let found: string | undefined,
+    least = reach;
+  for (const [id, { left, right, top, bottom }] of boxes) {
+    // Something hidden has no size.
+    if (right <= left) continue;
+    const far = Math.hypot(
+      Math.max(left - x, 0, x - right),
+      Math.max(top - y, 0, y - bottom),
+    );
+    if (far <= least) [found, least] = [id, far];
+  }
+  return found;
+}
+
 /**
  * Finds a free place for each label: centered, below, or above its point.
  * Labels that fit nowhere are hidden until the map is zoomed in.

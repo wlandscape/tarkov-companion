@@ -342,7 +342,7 @@ export const savedPrefs = (mode: Mode, owner?: string) =>
 export function usePrefs(mode: Mode, owner?: string) {
   const [saved] = useState(() => savedPrefs(mode, owner));
   const prefs = useSyncExternalStore(saved.subscribe, saved.get);
-  return { prefs, change: saved.change };
+  return { prefs, change: saved.change, latest: saved.latest };
 }
 /** Level 1 without any loyalty is what a player has who entered nothing. */
 export const judging = ({ judge, player: p }: Prefs) =>

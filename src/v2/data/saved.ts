@@ -27,6 +27,11 @@ export class Saved<T extends object> {
     }
   }
   get = () => this.now;
+  /** What is stored right now, also if another tab has just changed it. */
+  latest = () => {
+    if (this.pull()) this.tell();
+    return this.now;
+  };
   subscribe = (listener: () => void) => {
     if (!this.listeners.size) window.addEventListener('storage', this.follow);
     this.listeners.add(listener);

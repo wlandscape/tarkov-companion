@@ -13,11 +13,8 @@ interface Part {
   unit: string;
   /** Ticked when the dialog opens. */
   first: boolean;
-  book?: [clear: Patch, undo: Patch];
-  prefs?: [
-    clear: (now: Prefs) => Partial<Prefs>,
-    undo: (now: Prefs) => Partial<Prefs>,
-  ];
+  book?: Patch;
+  prefs?: (now: Prefs) => Partial<Prefs>;
 }
 const isKey = (id: string) => id.startsWith('key/');
 const join = (...lists: string[][]) => [...new Set(lists.flat())];
@@ -46,27 +43,14 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
   const maps = Object.keys(prefs.spots).filter((mapId) => here({ mapId }));
   const spots = (keys: boolean): Part['prefs'] => {
     const mine = (id: string) => isKey(id) === keys;
-    return [
-      (now) => ({
-        spots: Object.fromEntries(
-          Object.entries(now.spots).map(([m, ids]) => [
-            m,
-            maps.includes(m) ? ids.filter((id) => !mine(id)) : ids,
-          ]),
-        ),
-      }),
-      (now) => ({
-        spots: {
-          ...now.spots,
-          ...Object.fromEntries(
-            maps.map((m) => [
-              m,
-              join(now.spots[m] ?? [], prefs.spots[m]!.filter(mine)),
-            ]),
-          ),
-        },
-      }),
-    ];
+    return (now) => ({
+      spots: Object.fromEntries(
+        Object.entries(now.spots).map(([m, ids]) => [
+          m,
+          maps.includes(m) ? ids.filter((id) => !mine(id)) : ids,
+        ]),
+      ),
+    });
   };
   const placed = maps.flatMap((m) => prefs.spots[m]!);
 
@@ -98,27 +82,19 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
       count: tasks.length + theirs.length,
       unit: '件',
       first: raid,
-      book: [
-        setProgress(
-          Object.fromEntries(tasks.map((id) => [id, { chosen: false }])),
-        ),
-        setProgress(
-          Object.fromEntries(tasks.map((id) => [id, { chosen: true }])),
-        ),
-      ],
-      prefs: [
-        (now) => ({
-          team: now.team
-            .map((m) => ({
-              ...m,
-              plans: Object.fromEntries(
-                Object.entries(m.plans).filter(([mapId]) => !here({ mapId })),
-              ),
-            }))
-            .filter((m) => Object.keys(m.plans).length),
-        }),
-        () => ({ team: prefs.team }),
-      ],
+      book: setProgress(
+        Object.fromEntries(tasks.map((id) => [id, { chosen: false }])),
+      ),
+      prefs: (now) => ({
+        team: now.team
+          .map((m) => ({
+            ...m,
+            plans: Object.fromEntries(
+              Object.entries(m.plans).filter(([mapId]) => !here({ mapId })),
+            ),
+          }))
+          .filter((m) => Object.keys(m.plans).length),
+      }),
     },
     {
       id: 'places',
@@ -142,25 +118,16 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
       count: ticks.length,
       unit: '件',
       first: raid,
-      book: [
-        (b) => ({
-          ...b,
-          checklist: b.checklist
-            .filter(
-              (c) =>
-                !ticks.includes(c.name) ||
-                pack.own.some((o) => o.name === c.name),
-            )
-            .map((c) => (ticks.includes(c.name) ? { ...c, done: false } : c)),
-        }),
-        (b) => ({
-          ...b,
-          checklist: [
-            ...b.checklist.filter((c) => !ticks.includes(c.name)),
-            ...ticks.map((name) => ({ name, done: true })),
-          ],
-        }),
-      ],
+      book: (b) => ({
+        ...b,
+        checklist: b.checklist
+          .filter(
+            (c) =>
+              !ticks.includes(c.name) ||
+              pack.own.some((o) => o.name === c.name),
+          )
+          .map((c) => (ticks.includes(c.name) ? { ...c, done: false } : c)),
+      }),
     },
     {
       id: 'exit',
@@ -168,25 +135,13 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
       count: exits.length + Number(!!start),
       unit: 'か所',
       first: raid,
-      book: [
-        (b) => (forget.includes(b.raidMap) ? { ...b, exit: '' } : b),
-        (b) =>
-          forget.includes(b.raidMap) && b.raidMap === book.raidMap
-            ? { ...b, exit: book.exit }
-            : b,
-      ],
-      prefs: [
-        (now) => ({
-          exits: Object.fromEntries(
-            Object.entries(now.exits).filter(([id]) => !forget.includes(id)),
-          ),
-          ...(start && { start: null }),
-        }),
-        (now) => ({
-          exits: { ...prefs.exits, ...now.exits },
-          ...(start && { start }),
-        }),
-      ],
+      book: (b) => (forget.includes(b.raidMap) ? { ...b, exit: '' } : b),
+      prefs: (now) => ({
+        exits: Object.fromEntries(
+          Object.entries(now.exits).filter(([id]) => !forget.includes(id)),
+        ),
+        ...(start && { start: null }),
+      }),
     },
     {
       id: 'drawn',
@@ -194,24 +149,11 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
       count: routes.length + pins.length,
       unit: '件',
       first: false,
-      book: [
-        (b) => ({
-          ...b,
-          routes: b.routes.filter((r) => !routes.some((x) => x.id === r.id)),
-          pins: b.pins.filter((p) => !pins.some((x) => x.id === p.id)),
-        }),
-        (b) => ({
-          ...b,
-          routes: [
-            ...b.routes,
-            ...routes.filter((r) => !b.routes.some((x) => x.id === r.id)),
-          ],
-          pins: [
-            ...b.pins,
-            ...pins.filter((p) => !b.pins.some((x) => x.id === p.id)),
-          ],
-        }),
-      ],
+      book: (b) => ({
+        ...b,
+        routes: b.routes.filter((r) => !routes.some((x) => x.id === r.id)),
+        pins: b.pins.filter((p) => !pins.some((x) => x.id === p.id)),
+      }),
     },
     {
       id: 'keys',
@@ -220,10 +162,7 @@ function useParts(all: boolean, from: 'raid' | 'keys'): Part[] {
       unit: '本',
       // They are a record of the player's things and not part of a plan.
       first: !raid,
-      prefs: [
-        (now) => ({ keys: now.keys.filter((id) => !keys.includes(id)) }),
-        (now) => ({ keys: join(now.keys, keys) }),
-      ],
+      prefs: (now) => ({ keys: now.keys.filter((id) => !keys.includes(id)) }),
     },
   ];
 }
@@ -236,29 +175,22 @@ export function ClearDialog({
   from: 'raid' | 'keys';
   close: () => void;
 }) {
-  const { map, change, setPrefs, notify, live } = useApp();
+  const { map, change, act, setPrefs, live } = useApp();
   const [all, setAll] = useState(false),
     [turned, turn] = useState<Record<string, boolean>>({});
   const parts = useParts(all, from).filter((p) => p.count),
     chosen = parts.filter((p) => turned[p.id] ?? p.first);
   function clear() {
-    const books = chosen.flatMap((p) => (p.book ? [p.book] : [])),
-      prefs = chosen.flatMap((p) => (p.prefs ? [p.prefs] : []));
-    const run = (i: 0 | 1) => {
-      if (
-        books.length &&
-        !change((b) => books.reduce((b, patches) => patches[i](b), b))
-      )
-        return false;
-      for (const p of prefs) setPrefs(p[i]);
-      return true;
-    };
-    if (run(0))
-      notify(
-        chosen.map((p) => p.name + p.count + p.unit).join('、') +
-          'をクリアしました。',
-        () => void run(1),
-      );
+    act(
+      chosen.map((p) => p.name + p.count + p.unit).join('、') +
+        'をクリアしました。',
+      () => {
+        const books = chosen.flatMap((p) => p.book ?? []);
+        if (books.length && !change((b) => books.reduce((b, p) => p(b), b)))
+          return;
+        for (const { prefs } of chosen) if (prefs) setPrefs(prefs);
+      },
+    );
     close();
   }
   return (

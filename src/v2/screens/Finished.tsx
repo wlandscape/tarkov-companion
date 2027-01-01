@@ -9,7 +9,7 @@ import {
   leave,
   type Said,
 } from '../logic/finished';
-import { progressOf, revertProgress, setProgress } from '../logic/progress';
+import { progressOf, setProgress } from '../logic/progress';
 import type { Task } from '../types';
 import { Profile } from '../ui/Profile';
 import {
@@ -26,7 +26,7 @@ import { useSearch } from '../ui/useSearch';
 export function Finished() {
   const app = useApp();
   const { catalog, traders, codes, index, book, player, prefs, setPrefs } = app;
-  const { mode, change } = app;
+  const { mode, change, act } = app;
   const { finish: kept, enrolled } = prefs,
     { all } = kept;
   const [query, type] = useState(''),
@@ -120,34 +120,27 @@ export function Finished() {
       ]),
     );
     ask(false);
-    const ok = change(
-      setProgress(values),
-      ids.length + '件のタスクを完了にしました。',
-      revertProgress(book, ids),
-      { finish: kept, enrolled },
-    );
-    // From now on, what is new is more likely open than finished.
-    if (ok)
-      setPrefs((now) => ({
-        finish: {
-          ...now.finish,
-          all: false,
-          left: [...said.left],
-          extra: [],
-        },
-        enrolled: ids,
-      }));
+    act(ids.length + '件のタスクを完了にしました。', () => {
+      // From now on, what is new is more likely open than finished.
+      if (change(setProgress(values)))
+        setPrefs((now) => ({
+          finish: {
+            ...now.finish,
+            all: false,
+            left: [...said.left],
+            extra: [],
+          },
+          enrolled: ids,
+        }));
+    });
   }
   function takeBack() {
-    change(
-      setProgress(
-        Object.fromEntries(old.map((id) => [id, { status: 'open' }])),
-      ),
-      old.length + '件のタスクを未受注に戻しました。',
-      revertProgress(book, old),
-      { enrolled },
-    );
-    setPrefs({ enrolled: [] });
+    act(old.length + '件のタスクを未受注に戻しました。', () => {
+      const open = Object.fromEntries(
+        old.map((id) => [id, { status: 'open' } as const]),
+      );
+      if (change(setProgress(open))) setPrefs({ enrolled: [] });
+    });
   }
 
   const rows = (list: Task[]) => (

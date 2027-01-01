@@ -3,6 +3,7 @@ import { Crosshair, Expand, Minus, Plus } from 'lucide-react';
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,7 +17,16 @@ import type { Frame, Turned } from './drawings';
 import { boardOf, type Layout, type Panel, type Placed } from './panels';
 import { frameOf, type Projection } from './projection';
 import { glider } from './glide';
-import { layLabels, layNames, nameAt, overlap, spread } from './labels';
+import { wayFor, type Seats, type Side } from './beside';
+import {
+  layLabels,
+  layNames,
+  nameAt,
+  nearest,
+  overlap,
+  piled,
+  spread,
+} from './labels';
 import { drawTerrain, type Gap } from './terrain';
 
 export interface Mark extends Placed {
@@ -137,6 +147,10 @@ export interface Place {
   open: boolean;
   press: () => void;
 }
+interface View {
+  center: L.LatLng;
+  zoom: number;
+}
 interface Props {
   map: MapInfo;
   projection: Projection;
@@ -163,12 +177,27 @@ interface Props {
   lines: Line[];
   areas: Area[];
   hot: string;
-  focus: { points: (Point & { floor?: string })[]; at: number } | null;
+  /** The mark whose card is open. */
+  card: string;
+  /** Is told which marks lie on each other where that one is. */
+  pile: (ids: string[]) => void;
+  /** The two places for the card, if there is room for a mark beside them. */
+  seats: () => Seats | null;
+  /** Is told on which side the card does not hide its mark. */
+  sit: (side: Side | '') => void;
+  focus: {
+    points: (Point & { floor?: string })[];
+    at: number;
+    /** A card opens there. */
+    card?: string;
+  } | null;
   /** Size of the marks in percent. */
   size: number;
   aiming: boolean;
-  /** Pressing a mark puts the new thing there instead of opening the mark. */
-  placing: boolean;
+  /** Pressing a mark puts the new thing there instead of opening the mark. A
+   *  stop takes its name as well. Any other point goes exactly where it is
+   *  put, so the names of the marks are not in its way. */
+  placing: 'stop' | 'point' | '';
   brightness: number;
   contrast: number;
   /** The floor and the name are known when the press was on a mark. */
@@ -424,6 +453,10 @@ export function MapCanvas({
   lines,
   areas,
   hot,
+  card,
+  pile,
+  seats,
+  sit,
   focus,
   size,
   aiming,
@@ -441,13 +474,17 @@ export function MapCanvas({
     pending = useRef<Point[] | null>(null),
     base = useRef(0),
     fitted = useRef(false),
+    /** Where the map was before it made way for a card, and where it is going. */
+    aside = useRef<L.LatLng | null>(null),
+    flight = useRef<View | null>(null),
+    /** The side of the card, and the last place that was looked up. */
+    sat = useRef<Side>('right'),
+    visited = useRef(0),
     /** The button on the map that had the keyboard. */
     returned = useRef(''),
     /** What was in view before the floors of a building were opened. */
     glide = useRef<ReturnType<typeof glider>>(null),
-    before = useRef<{ center: L.LatLng; zoom: number; fitted: boolean } | null>(
-      null,
-    );
+    before = useRef<(View & { fitted: boolean }) | null>(null);
   const [cursor, point] = useState(''),
     [scale, measure] = useState({ width: 0, meters: 100 }),
     [broken, fail] = useState<Blob | string | null>(null);
@@ -520,12 +557,35 @@ export function MapCanvas({
       ? all.extend([-area.bottom, area.left]).extend([-area.top, area.right])
       : all;
   };
+  /** Whether the map may move by itself. */
+  const calm = () =>
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  /** Goes there, and remembers where that is until the map has arrived. */
+  const fly = (center: L.LatLng, zoom: number) => {
+    const m = leaflet.current!;
+    m.setView(center, zoom, { animate: calm(), duration: 0.2 });
+    // A short way is over at once.
+    const there =
+      m.getZoom() === zoom &&
+      m.project(m.getCenter(), zoom).distanceTo(m.project(center, zoom)) < 1;
+    flight.current = there ? null : { center, zoom };
+  };
+  /** Where the map has to be to show all of this. Leaflet keeps it to itself. */
+  const aim = (bounds: L.LatLngBounds, maxZoom: number) =>
+    (
+      leaflet.current as unknown as {
+        _getBoundsCenterZoom(bounds: L.LatLngBounds, o: object): View;
+      }
+    )._getBoundsCenterZoom(bounds, { maxZoom, ...margins() });
   const fit = (animate = true) => {
     const m = leaflet.current;
     if (!m || !m.getSize().x) return false;
     glide.current?.end();
-    m.fitBounds(bounds(), { animate, maxZoom: 2.5, ...margins() });
-    base.current = m.getZoom();
+    aside.current = null;
+    const { center, zoom } = aim(bounds(), 2.5);
+    if (animate) fly(center, zoom);
+    else m.setView(center, zoom, { animate });
+    base.current = zoom;
     fitted.current = true;
     return true;
   };
@@ -538,12 +598,20 @@ export function MapCanvas({
     pending.current = m.getSize().x ? null : points;
     if (!spots.length || pending.current) return;
     fitted.current = false;
+    aside.current = null;
     glide.current?.end();
     const near = Math.min(2.5, base.current + 1.25),
-      animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
-        .matches;
+      animate = calm();
     const [first, ...more] = spots.map((p) => at(board.forward(seat(p))));
-    if (more.length)
+    const room = focus?.card && !more.length ? seats() : null;
+    if (room) {
+      // In the middle of what the card leaves free.
+      const zoom = Math.max(m.getZoom(), near),
+        middle = box.current!.getBoundingClientRect(),
+        by = (room.left[1] + room.end) / 2 - (middle.left + middle.right) / 2,
+        center = m.unproject(m.project(first!, zoom).subtract([by, 0]), zoom);
+      fly(center, zoom);
+    } else if (more.length)
       m.fitBounds(L.latLngBounds([first!, ...more]), {
         ...margins(),
         maxZoom: Math.max(m.getZoom(), near),
@@ -556,24 +624,92 @@ export function MapCanvas({
         duration: 0.2,
       });
   });
+  /** Where the map is, or is going to be in a moment. */
+  const view = (): View =>
+    flight.current ?? {
+      center: leaflet.current!.getCenter(),
+      zoom: leaflet.current!.getZoom(),
+    };
+  /** Puts the card beside its mark, and moves the map if that is not enough.
+   *  Once the card is closed, the map is where it was. If it is to go somewhere
+   *  else, it goes there at once in the right way. */
+  const makeWay = useEffectEvent((next?: View) => {
+    const m = leaflet.current!,
+      mark = marks.find((mark) => mark.id === card),
+      room = card ? seats() : null;
+    // The way to a place that is looked up leaves room for the card.
+    if (focus?.card && focus.at !== visited.current) {
+      sat.current = 'left';
+      return sit(room ? 'left' : '');
+    }
+    if (!mark || !room) {
+      if (card) sit('');
+      const back =
+        next ?? (aside.current && { ...view(), center: aside.current });
+      aside.current = null;
+      if (back) fly(back.center, back.zoom);
+      return;
+    }
+    const { center, zoom } = next ?? view(),
+      home = next ? center : (aside.current ?? center),
+      frame = box.current!.getBoundingClientRect(),
+      // Some marks are moved away from each other.
+      body = drawn.current
+        .get(card)
+        ?.marker.getElement()
+        ?.querySelector<HTMLElement>('.mark');
+    const x =
+      (frame.left + frame.right) / 2 +
+      m.project(at(board.forward(mark)), zoom).x -
+      m.project(home, zoom).x +
+      (parseFloat(body?.style.left ?? '') || 0);
+    const { side, by } = wayFor(x, room, sat.current);
+    sat.current = side;
+    sit(side);
+    const to = m.unproject(m.project(home, zoom).subtract([by, 0]), zoom);
+    if (
+      next ||
+      Math.abs(m.project(to, zoom).x - m.project(center, zoom).x) >= 1
+    ) {
+      glide.current?.end();
+      fly(to, zoom);
+    }
+    aside.current = by ? home : null;
+  });
   const zoomBy = (step: number) => {
     fitted.current = false;
+    aside.current = null;
     glide.current?.by(step);
   };
-  const place = useEffectEvent((e: L.LeafletMouseEvent) => {
-    const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
-    if (p) click(p);
-  });
+  /** Where a mark is on the screen, without its name. */
+  const boxOf = (id: string) =>
+    drawn.current
+      .get(id)!
+      .marker.getElement()!
+      .querySelector('.mark')!
+      .getBoundingClientRect();
   const press = useEffectEvent((id: string) => {
     const mark = latest.current.get(id);
     if (!placing) mark?.pick?.();
-    else if (mark && mark.look !== 'stop')
+    else if (mark && (placing === 'point' || mark.look !== 'stop'))
       click({
         x: mark.x,
         y: mark.y,
         floor: mark.floor,
         title: mark.name ?? mark.title,
       });
+  });
+  const place = useEffectEvent((e: L.LeafletMouseEvent) => {
+    const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat }),
+      { clientX: x, clientY: y } = e.originalEvent;
+    const near =
+      !placing &&
+      nearest(
+        [...drawn.current.keys()].map((id) => [id, boxOf(id)]),
+        { x, y },
+      );
+    if (near) press(near);
+    else if (p) click(p);
   });
   const track = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
@@ -613,11 +749,18 @@ export function MapCanvas({
     m.on('click', place);
     const moved = () => {
       fitted.current = false;
+      aside.current = null;
     };
     m.on('dragstart', moved);
+    m.on('moveend', () => {
+      flight.current = null;
+    });
     box.current!.addEventListener('wheel', moved, { passive: true });
     box.current!.addEventListener('touchmove', moved, { passive: true });
-    box.current!.addEventListener('keydown', moved);
+    // The keys that move the map, not those that open or close something.
+    box.current!.addEventListener('keydown', ({ key }) => {
+      if (/^(Arrow|[-+=])/.test(key)) moved();
+    });
     m.on('mousemove', track);
     m.on('mouseout', () => point(''));
     m.on('zoomend', () => rule(m));
@@ -627,7 +770,10 @@ export function MapCanvas({
       // A map that was mounted while hidden is framed when it first appears.
       // Until it is moved by hand, it also follows the size of its space.
       if (!done || fitted.current) done = fitFirst();
-      if (pending.current) go(pending.current);
+      const late = pending.current;
+      if (late) go(late);
+      // The list of what is needed can grow while a card is open.
+      if (late || fitted.current || aside.current) makeWay();
     });
     resize.observe(box.current!);
     const markers = drawn.current;
@@ -989,6 +1135,13 @@ export function MapCanvas({
       leads.clearLayers();
       const all = marks.map((mark) => {
         const { x, y } = m.latLngToContainerPoint(at(board.forward(mark)));
+        // Where a mark goes does not depend on whether it is open. Otherwise
+        // it would jump away when it is pressed.
+        const seat =
+          mark.look === 'signal'
+            ? 9
+            : (order[mark.look as keyof typeof order] ?? 0) / 100 +
+              (mark.chosen ? 3 : 0);
         const box = drawn.current.get(mark.id)?.marker.getElement(),
           el = box?.querySelector<HTMLElement>('.mark-name');
         return {
@@ -1010,11 +1163,8 @@ export function MapCanvas({
           height: el?.offsetHeight || undefined,
           firm: mark.look === 'exit' || mark.look === 'signal' || mark.firm,
           soft: mark.look === 'rest' || mark.look === 'stash',
-          rank:
-            mark.selected || mark.look === 'signal'
-              ? 9
-              : (order[mark.look as keyof typeof order] ?? 0) / 100 +
-                (mark.chosen ? 3 : 0),
+          seat,
+          rank: mark.selected ? 9 : seat,
         };
       });
       const frame = container.getBoundingClientRect();
@@ -1048,7 +1198,7 @@ export function MapCanvas({
         .concat(buttons);
       const codes = all
         .filter((a) => coded(a.mark) && a.box)
-        .sort((a, b) => b.rank - a.rank)
+        .sort((a, b) => b.seat - a.seat)
         .map((a) => {
           const body = a.box!.querySelector<HTMLElement>('.mark')!;
           body.classList.remove('crowded');
@@ -1062,8 +1212,10 @@ export function MapCanvas({
             height: (a.mark.people?.length ? 40 : 26) * scale,
           };
         });
-      spread(codes, fixed).forEach((to, i) => {
+      spread(codes, fixed).forEach((free, i) => {
         const { a, body, width, height } = codes[i]!;
+        // The open one lies above all others, so it needs no room.
+        const to = free ?? (a.mark.selected ? { x: 0, y: 0 } : null);
         body.classList.toggle('crowded', !to && !a.mark.tiles);
         body.style.left = (to?.x ?? 0) + 'px';
         body.style.top = (to?.y ?? 0) + 'px';
@@ -1169,6 +1321,45 @@ export function MapCanvas({
     };
   }, [marks, projection, board, map, size, side, buildings, titles]);
 
+  useLayoutEffect(() => makeWay(), [card, side]);
+  // Whatever lies below another mark cannot be pressed, so the card lists it.
+  const heap = useRef({ zoom: 0, ids: [] as string[] });
+  const tell = useEffectEvent((ids: string[]) => pile(ids));
+  const under = useEffectEvent((ids: string[]) => {
+    const name = drawn.current
+      .get(card)!
+      .marker.getElement()!
+      .querySelector('.mark-name');
+    return piled(ids, card, boxOf, [
+      boxOf(card),
+      ...(name ? [name.getBoundingClientRect()] : []),
+    ]);
+  });
+  useEffect(() => {
+    const m = leaflet.current!;
+    const look = () => {
+      const { zoom, ids } = heap.current;
+      const there = marks.filter((mark) => drawn.current.has(mark.id));
+      // The list stays the same while the player goes through it.
+      const kept = there
+        .map((mark) => mark.id)
+        .filter((id) => ids.includes(id));
+      const same = zoom === m.getZoom() && kept.includes(card);
+      const next = same
+        ? kept
+        : there.some((mark) => mark.id === card)
+          ? under(there.map((mark) => mark.id))
+          : [];
+      heap.current = { zoom: m.getZoom(), ids: next };
+      tell(next);
+    };
+    look();
+    m.on('moveend', look);
+    return () => {
+      m.off('moveend', look);
+    };
+  }, [marks, card, board, map, size]);
+
   useEffect(() => {
     for (const { marker } of drawn.current.values()) {
       const el = marker.getElement();
@@ -1177,7 +1368,9 @@ export function MapCanvas({
   }, [hot, marks, projection, map]);
 
   useEffect(() => {
-    if (fitted.current) fitFirst();
+    if (!fitted.current) return;
+    fitFirst();
+    makeWay();
   }, [side]);
 
   // The floors of a building come into view together with the building. Once
@@ -1187,12 +1380,11 @@ export function MapCanvas({
     const m = leaflet.current!;
     if (!m.getSize().x) return;
     glide.current?.end();
-    const animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
-      .matches;
     if (figure && opened) {
+      const now = view();
       before.current ??= {
-        center: m.getCenter(),
-        zoom: m.getZoom(),
+        center: aside.current ?? now.center,
+        zoom: now.zoom,
         fitted: fitted.current,
       };
       fitted.current = false;
@@ -1206,17 +1398,12 @@ export function MapCanvas({
         loss =
           m.getBoundsZoom(own, false, room) -
           m.getBoundsZoom(both, false, room);
-      m.fitBounds(loss > 0.2 ? own : both, {
-        ...margins(),
-        maxZoom: 4,
-        animate,
-        duration: 0.2,
-      });
+      makeWay(aim(loss > 0.2 ? own : both, 4));
     } else if (before.current) {
-      const { center, zoom, fitted: whole } = before.current;
+      const was = before.current;
       before.current = null;
-      if (whole) fit();
-      else m.setView(center, zoom, { animate, duration: 0.2 });
+      fitted.current = was.fitted;
+      makeWay(was.fitted ? aim(bounds(), 2.5) : was);
     }
   });
   useEffect(() => turnTo(), [opened, projection, map]);
@@ -1224,10 +1411,13 @@ export function MapCanvas({
   const side_by_side = !!(layout?.ground || layout?.steady);
   useEffect(() => {
     fitFirst();
+    makeWay();
   }, [side_by_side]);
 
   useEffect(() => {
-    if (focus) go(focus.points);
+    if (!focus) return;
+    go(focus.points);
+    visited.current = focus.at;
   }, [focus, projection, map]);
 
   return (
@@ -1237,6 +1427,7 @@ export function MapCanvas({
         // Leaflet adds its own classes here. One that changes would drop them.
         className="canvas"
         data-aiming={aiming || undefined}
+        data-placing={placing || undefined}
         role="application"
         aria-label={map.name + 'の地図'}
         style={

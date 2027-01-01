@@ -300,6 +300,16 @@ export class BookStore {
     return true;
   };
 
+  /** The records right now, also if another tab has just changed them. */
+  current = () => {
+    try {
+      const book = this.latest();
+      if (this.state.ready && !same(book, this.state.book)) this.readLocal();
+    } catch {
+      // The next change says what is wrong.
+    }
+    return this.state.book;
+  };
   /** Another tab may have saved something this one has not heard of yet. */
   private latest() {
     const raw = this.options.remote ? null : localStorage.getItem(this.key);

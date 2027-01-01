@@ -17,7 +17,6 @@ import {
 } from '../../src/v2/logic/plan';
 import {
   openPrerequisites,
-  revertProgress,
   setCount,
   setProgress,
   taskIndex,
@@ -25,6 +24,7 @@ import {
 import type { MapInfo } from '../../src/v2/types';
 import { wikiPage } from '../../src/v2/data/places';
 import { freeName, suggestStops, untangle } from '../../src/v2/logic/route';
+import { revert } from '../../src/v2/logic/undo';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import {
   drawingAt,
@@ -32,7 +32,14 @@ import {
   frameIn,
   withFloor,
 } from '../../src/v2/map/drawings';
-import { layLabels, layNames, spread } from '../../src/v2/map/labels';
+import { wayFor } from '../../src/v2/map/beside';
+import {
+  layLabels,
+  layNames,
+  nearest,
+  piled,
+  spread,
+} from '../../src/v2/map/labels';
 import { turned } from '../../src/v2/map/projection';
 import {
   catalog,
@@ -262,7 +269,7 @@ it('finds earlier tasks and restores them after an undo', () => {
     first: { status: 'done' },
     second: { status: 'done' },
   })(before);
-  expect(revertProgress(before, earlier)(after)).toEqual(before);
+  expect(revert(before, after)(after)).toEqual(before);
 });
 it('counts what is left for the Kappa container', () => {
   const view = kappaView(data, blank(), newPlayer)!;
@@ -488,6 +495,57 @@ it('moves codes apart, away from exits, and shrinks those without room', () => {
   // The one in the middle moves, not the one that has room behind it.
   const row = [0, 30, 60].map((x) => ({ ...mark, x }));
   expect(spread(row).map((to) => to!.y)).toEqual([0, -26, 0]);
+});
+it('takes the nearest mark beside a point, and nothing that is far away', () => {
+  const box = (left: number, size = 10) => ({
+    ...{ left, right: left + size },
+    ...{ top: 0, bottom: 10 },
+  });
+  const boxes: [string, ReturnType<typeof box>][] = [
+    ['exit', box(0)],
+    ['stash', box(16)],
+    ['hidden', box(13, 0)],
+  ];
+  const at = (x: number, y = 5) => nearest(boxes, { x, y });
+  expect([at(12), at(14), at(20)]).toEqual(['exit', 'stash', 'stash']);
+  expect([at(34), at(35), at(5, 19)]).toEqual(['stash', undefined, undefined]);
+});
+it('lists what lies on each other, by the smaller of the two', () => {
+  const boxes = {
+    code: { left: 0, right: 40, top: 0, bottom: 24 },
+    under: { left: 30, right: 40, top: 4, bottom: 14 },
+    touching: { left: 38, right: 48, top: 0, bottom: 10 },
+    away: { left: 60, right: 70, top: 0, bottom: 10 },
+  };
+  const list = (...names: (typeof boxes.code)[]) =>
+    piled(
+      Object.keys(boxes),
+      'code',
+      (id) => boxes[id as keyof typeof boxes],
+      names.length ? names : undefined,
+    );
+  expect(list()).toEqual(['code', 'under']);
+  // Its name lies on another one.
+  const name = { left: 42, right: 90, top: 0, bottom: 20 };
+  expect(list(boxes.code, name)).toEqual(['code', 'under', 'touching', 'away']);
+});
+it('puts a card where it does not hide its mark', () => {
+  const room = {
+    left: [60, 460] as [number, number],
+    right: [500, 900] as [number, number],
+    ...{ start: 80, end: 880 },
+  };
+  // It stays where it is as long as the mark is beside it.
+  expect(wayFor(700, room, 'left')).toEqual({ side: 'left', by: 0 });
+  expect(wayFor(200, room, 'left')).toEqual({ side: 'right', by: 0 });
+  // In the middle the map makes way, no further than needed.
+  const small = { ...room, right: [400, 840] as [number, number] };
+  expect(wayFor(440, small, 'right')).toEqual({ side: 'left', by: 42 });
+  expect(wayFor(390, small, 'left')).toEqual({ side: 'right', by: -12 });
+  // There is no room beside the card, so the map stays.
+  expect(wayFor(440, { ...small, start: 420, end: 470 }, 'left')).toEqual({
+    ...{ side: 'left', by: 0 },
+  });
 });
 it('numbers pins and routes without using a name twice', () => {
   const named = (...names: string[]) => names.map((name) => ({ name }));

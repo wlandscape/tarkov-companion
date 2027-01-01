@@ -274,7 +274,8 @@ export function TaskMarks({ task }: { task: Task }) {
 export function WikiLink({ task }: { task: Task }) {
   const url = task.wiki ?? task.wikiEn;
   if (!url) return null;
-  const site = task.wiki ? 'wikiwiki.jp' : '英語版Wiki';
+  const site = task.wiki ? 'wikiwiki.jp' : '英語版Wiki',
+    text = task.wiki ? 'Wiki' : '英語版Wiki';
   return (
     <a
       className="wiki"
@@ -282,9 +283,10 @@ export function WikiLink({ task }: { task: Task }) {
       target="_blank"
       rel="noreferrer"
       title={site + 'で「' + task.name + '」を開く'}
-      aria-label={task.name + 'を' + site + 'で開く'}
+      // Begins with what is written there, for people who say it.
+      aria-label={text + '：' + task.name}
     >
-      {task.wiki ? 'Wiki' : '英語版Wiki'}
+      {text}
       <ExternalLink />
     </a>
   );

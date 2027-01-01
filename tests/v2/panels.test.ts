@@ -242,6 +242,15 @@ it('draws what is below the ground to the right of the map', () => {
         expect(again.y).toBeCloseTo(p.y);
         for (const other of layout.panels.slice(i + 1))
           expect(apart(panel.to, other.to)).toBe(true);
+        // Whatever is put on it is drawn on it, and not only on the map.
+        const { left, right, top, bottom } = panel.to;
+        for (let n = 0; n < 100; n++) {
+          const put = board.inverse({
+            x: left + ((right - left) * ((n % 10) + 0.5)) / 10,
+            y: top + ((bottom - top) * (Math.floor(n / 10) + 0.5)) / 10,
+          });
+          expect(!put || isOn(panel, projection.forward(put))).toBe(true);
+        }
       });
       // Between its parts there is nothing to put a pin on.
       const { left, top } = layout.whole;

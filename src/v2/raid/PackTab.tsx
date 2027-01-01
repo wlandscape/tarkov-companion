@@ -91,7 +91,7 @@ export function usePack() {
 }
 
 export function PackTab() {
-  const { change, book, chosen, setPrefs, mates, catalog } = useApp();
+  const { change, act, chosen, setPrefs, mates, catalog } = useApp();
   const { rows, packed, own, theirs, others, bring, keys } = usePack();
   const exit = useExit();
   const doors = useMemo(() => doorsOf(catalog), [catalog]);
@@ -292,17 +292,14 @@ export function PackTab() {
                 type="button"
                 className="quiet square"
                 aria-label={c.name + 'を削除する'}
-                onClick={() => {
-                  const before = book.checklist;
-                  change(
-                    (b) => ({
+                onClick={() =>
+                  act('「' + c.name + '」を削除しました。', () =>
+                    change((b) => ({
                       ...b,
                       checklist: b.checklist.filter((v) => v.name !== c.name),
-                    }),
-                    '「' + c.name + '」を削除しました。',
-                    (b) => ({ ...b, checklist: before }),
-                  );
-                }}
+                    })),
+                  )
+                }
               >
                 <Trash2 />
               </button>

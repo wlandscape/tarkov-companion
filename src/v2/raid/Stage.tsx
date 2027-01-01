@@ -12,7 +12,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { neutral } from '../../features/map/preferences';
 import { project } from '../../features/map/world';
 import type { Point } from '../../types/domain';
@@ -28,12 +38,14 @@ import { useApp, type Tool } from '../context';
 import { layerGroups, layerNames, type Kind } from '../data/usePrefs';
 import { dangerTiles, signalLooks } from '../map/glyphs';
 import { signalNames, signalSchema } from '../room/person';
+import type { Seats, Side } from '../map/beside';
 import { MapCanvas, type Place } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { freeName, putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
 import { PhotoSet, PlacePhoto } from '../pictures/WikiShots';
 import {
+  Code,
   Dialog,
   Icon as Sketch,
   Names,
@@ -117,7 +129,29 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     [listedInRaid, toggleInRaid] = useState(false),
     [spot, supplement] = useState<(Point & { floor: string }) | null>(null),
     [shown, note] = useState(0);
-  const [opened, enter] = useState('');
+  const [pile, stack] = useReducer(
+    (now: string[], next: string[]) =>
+      now.join() === next.join() ? now : next,
+    [],
+  );
+  const dock = useRef<HTMLDivElement>(null),
+    [side, sit] = useState<Side | ''>('');
+  const seats = (): Seats | null => {
+    const all = dock.current?.getBoundingClientRect();
+    // Beside the buttons at the top left, and as wide as the styles say.
+    const left = (all?.left ?? 0) + 52,
+      right = all?.right ?? 0,
+      wide = 400;
+    return right - left - wide < 80
+      ? null
+      : {
+          left: [left, left + wide],
+          right: [right - wide, right],
+          start: left + 12,
+          end: right - 20,
+        };
+  };
+  const [opened, unfold] = useState('');
   const { focus, ask } = app;
   const press = useCallback(
     (id: string, task = '') => {
@@ -127,6 +161,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     },
     [card, ask],
   );
+  const enter = useCallback((id: string) => {
+    unfold(id);
+    // The card would lie on the floors.
+    if (id) open('');
+  }, []);
   const stage = useStage(card, press, opened, enter);
   const { map, floor, info, sheet } = stage;
   // In a raid the map needs the room, so the list stays closed until asked for.
@@ -303,14 +342,24 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         lines={stage.lines}
         areas={stage.areas}
         hot={app.hot || (info?.task?.id ?? '')}
+        card={card}
+        pile={stack}
+        seats={seats}
+        sit={sit}
         focus={focus}
         size={prefs.size * (book.start ? 1.2 : 1)}
         aiming={tool.kind !== 'pan'}
-        placing={tool.kind !== 'pan' && tool.kind !== 'align'}
+        placing={
+          tool.kind === 'pan' || tool.kind === 'align'
+            ? ''
+            : tool.kind === 'route'
+              ? 'stop'
+              : 'point'
+        }
         brightness={prefs.brightness}
         contrast={prefs.contrast}
         click={click}
-        side={layers ? 264 : 0}
+        side={layers ? 280 : 0}
         locate={mine ? () => app.show(mine, 'me') : undefined}
       />
       {sheet && focus && !aligning && lost && (
@@ -409,11 +458,15 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       )}
       {aligning && <Align floor={floor || '1F'} />}
       {!aligning && (
-        <div className="dock">
+        <div className="dock" ref={dock}>
           {info && (
             <Card
-              key={card}
+              id={card}
+              side={side}
               info={info}
+              pile={
+                <Pile ids={pile} of={stage.infos} card={card} press={press} />
+              }
               building={stage.buildingAt(info.spot)}
               close={() => open('')}
               editPin={editPin}
@@ -509,14 +562,70 @@ function useTake() {
   };
 }
 
+/** The marks that lie on each other, to get to the ones below. */
+function Pile({
+  ids,
+  of,
+  card,
+  press,
+}: {
+  ids: string[];
+  of: Map<string, Info>;
+  card: string;
+  press: (id: string, task?: string) => void;
+}) {
+  const rows = ids.flatMap((id) => {
+    const info = of.get(id);
+    return info ? [{ id, info }] : [];
+  });
+  const list = useRef<HTMLUListElement>(null);
+  // The row of the open mark is in view, also if it is the last one.
+  useLayoutEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!row) return;
+    const box = list.current!,
+      top = row.offsetTop - box.offsetTop;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + row.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = top + row.offsetHeight - box.clientHeight;
+  }, [card, rows.length]);
+  if (rows.length < 2 || !ids.includes(card)) return null;
+  return (
+    <section className="pile">
+      <h4>重なっているアイコン（{rows.length}）</h4>
+      <ul ref={list}>
+        {rows.map(({ id, info: { spot, task, layer } }) => (
+          <li key={id}>
+            <button
+              type="button"
+              aria-pressed={id === card}
+              onClick={() => id !== card && press(id, task?.id)}
+            >
+              {task ? <Code task={task} /> : layer && <Sign layer={layer} />}
+              <span>{spot.title}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Card({
+  id,
+  side,
   info,
+  pile,
   building,
   close,
   editPin,
   addStop,
 }: {
+  id: string;
+  /** Where it does not hide the place that it is about. */
+  side: Side | '';
   info: Info;
+  pile: ReactNode;
   /** The building around it whose floors can be shown. */
   building?: Place;
   close: () => void;
@@ -532,6 +641,11 @@ function Card({
     shown = useShown(),
     { setTool } = useApp();
   const current = useExit();
+  // Another mark is read from its beginning.
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    box.current!.scrollTop = 0;
+  }, [id]);
   const { spot, task, exit, pin, mark, stash, choice } = info;
   const chosen = task && progressOf(plan, task.id).chosen,
     key = choice?.startsWith('key/') ? choice.slice(4) : '';
@@ -542,7 +656,11 @@ function Card({
     )
     .map((c) => c.name);
   return (
-    <section className="card" aria-label="選択した地点">
+    <section
+      className={('card ' + side).trim()}
+      aria-label="選択した地点"
+      ref={box}
+    >
       <div className="card-head">
         <h3>{spot.title}</h3>
         <button
@@ -554,155 +672,158 @@ function Card({
           <X />
         </button>
       </div>
-      {info.lines.filter(Boolean).map((l) => (
-        <p key={l}>{l}</p>
-      ))}
-      {task && !!mates.needs.get(task.id)?.length && (
-        <p>
-          対象：
-          <Names
-            of={mates.needs.get(task.id)}
-            own={planned.has(task.id) && !guests.has(task.id)}
-          />
-        </p>
-      )}
-      {spot.place && <p>場所：{spot.place}</p>}
-      {choice && crewSpots.has(choice) && (
-        <p>
-          行きたい人：
-          <Names of={crewSpots.get(choice)} own={ownSpots.has(choice)} />
-        </p>
-      )}
-      {exit && !!going.length && (
-        <p>
-          ここから脱出する人：
-          <Names of={going} own={exit === current} />
-        </p>
-      )}
-      {exit && shut(exit) && (
-        <p className="warning">この湧き地点からは使えません。</p>
-      )}
-      {exit && <HowTo exit={exit} />}
-      {!!info.needed?.length && <NeededBy tasks={info.needed} />}
-      {stash && <StashLook map={map!.key} stash={stash} />}
-      {spot.photo && <PlacePhoto file={spot.photo} name={spot.title} />}
-      {info.photos && <PhotoSet of={info.photos} name={spot.title} />}
-      {!stash &&
-        (spot.floor || (spot.altitude !== undefined && !spot.photo)) && (
-          <p className="note">
-            {[
-              (spot.storey ?? spot.floor) &&
-                '階：' + (spot.storey ?? spot.floor),
-              spot.altitude !== undefined &&
-                !spot.photo &&
-                '高さ：' + spot.altitude.toFixed(1) + ' m',
-            ]
-              .filter(Boolean)
-              .join('　')}
+      {pile}
+      <Fragment key={id}>
+        {info.lines.filter(Boolean).map((l) => (
+          <p key={l}>{l}</p>
+        ))}
+        {task && !!mates.needs.get(task.id)?.length && (
+          <p>
+            対象：
+            <Names
+              of={mates.needs.get(task.id)}
+              own={planned.has(task.id) && !guests.has(task.id)}
+            />
           </p>
         )}
-      {task && <PictureLink task={task} />}
-      {info.subject && <Shots on={info.subject} name={spot.title} />}
-      <div className="row">
-        {exit && (
-          <button
-            type="button"
-            className={exit === current ? undefined : 'primary'}
-            onClick={() => {
-              setExit(exit === current ? '' : exit.title, map!);
-              close();
-            }}
-          >
-            {exit === current
-              ? 'この脱出地点の選択を解除する'
-              : 'この脱出地点を使う'}
-          </button>
+        {spot.place && <p>場所：{spot.place}</p>}
+        {choice && crewSpots.has(choice) && (
+          <p>
+            行きたい人：
+            <Names of={crewSpots.get(choice)} own={ownSpots.has(choice)} />
+          </p>
         )}
-        {task && (
-          <button
-            type="button"
-            className={chosen ? undefined : 'primary'}
-            onClick={() => put([task], !holds(task.id))}
-          >
-            {holds(task.id) ? 'レイドから外す' : 'レイドに追加する'}
-          </button>
+        {exit && !!going.length && (
+          <p>
+            ここから脱出する人：
+            <Names of={going} own={exit === current} />
+          </p>
         )}
-        {key && <OwnKey id={key} name={spot.title} />}
-        {choice && (
-          <button
-            type="button"
-            className={ownSpots.has(choice) || key ? undefined : 'primary'}
-            onClick={() => putSpots([choice], !ownSpots.has(choice))}
-          >
-            {key
-              ? ownSpots.has(choice)
-                ? '持ち物から外す'
-                : '持ち物に入れる'
-              : ownSpots.has(choice)
-                ? 'レイドから外す'
-                : 'レイドに追加する'}
-          </button>
+        {exit && shut(exit) && (
+          <p className="warning">この湧き地点からは使えません。</p>
         )}
-        {key && <KeyLink id={key} name={spot.title} />}
-        {pin && (
-          <button type="button" onClick={() => editPin(pin)}>
-            ピンを編集する
-          </button>
-        )}
-        {mark === 'start' && (
-          <button
-            type="button"
-            onClick={() => {
-              setTool({ kind: 'start' });
-              close();
-            }}
-          >
-            湧いた地点を変更する
-          </button>
-        )}
-        {taking && (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              take(info);
-              close();
-            }}
-          >
-            <Trash2 />
-            {taking}
-          </button>
-        )}
-        {building && !building.open && (
-          <button type="button" onClick={building.press}>
-            {building.name}の詳細図を表示
-          </button>
-        )}
-        {addStop && !info.stop && (
-          <button type="button" onClick={addStop}>
-            ルートに追加する
-          </button>
-        )}
-        {task && (
-          <button type="button" onClick={() => go('tasks/' + task.id)}>
-            タスクの詳細を見る
-          </button>
-        )}
-        {task && <WikiLink task={task} />}
-        {info.layer && (
-          <button
-            type="button"
-            title="同じ種類のアイコンを、地図にまとめて表示しないようにします"
-            onClick={() => {
-              shown.hide(info.layer!);
-              close();
-            }}
-          >
-            <EyeOff />
-            この種類を隠す
-          </button>
-        )}
-      </div>
+        {exit && <HowTo exit={exit} />}
+        {!!info.needed?.length && <NeededBy tasks={info.needed} />}
+        {stash && <StashLook map={map!.key} stash={stash} />}
+        {spot.photo && <PlacePhoto file={spot.photo} name={spot.title} />}
+        {info.photos && <PhotoSet of={info.photos} name={spot.title} />}
+        {!stash &&
+          (spot.floor || (spot.altitude !== undefined && !spot.photo)) && (
+            <p className="note">
+              {[
+                (spot.storey ?? spot.floor) &&
+                  '階：' + (spot.storey ?? spot.floor),
+                spot.altitude !== undefined &&
+                  !spot.photo &&
+                  '高さ：' + spot.altitude.toFixed(1) + ' m',
+              ]
+                .filter(Boolean)
+                .join('　')}
+            </p>
+          )}
+        {task && <PictureLink task={task} />}
+        {info.subject && <Shots on={info.subject} name={spot.title} />}
+        <div className="row">
+          {exit && (
+            <button
+              type="button"
+              className={exit === current ? undefined : 'primary'}
+              onClick={() => {
+                setExit(exit === current ? '' : exit.title, map!);
+                close();
+              }}
+            >
+              {exit === current
+                ? 'この脱出地点の選択を解除する'
+                : 'この脱出地点を使う'}
+            </button>
+          )}
+          {task && (
+            <button
+              type="button"
+              className={chosen ? undefined : 'primary'}
+              onClick={() => put([task], !holds(task.id))}
+            >
+              {holds(task.id) ? 'レイドから外す' : 'レイドに追加する'}
+            </button>
+          )}
+          {key && <OwnKey id={key} name={spot.title} />}
+          {choice && (
+            <button
+              type="button"
+              className={ownSpots.has(choice) || key ? undefined : 'primary'}
+              onClick={() => putSpots([choice], !ownSpots.has(choice))}
+            >
+              {key
+                ? ownSpots.has(choice)
+                  ? '持ち物から外す'
+                  : '持ち物に入れる'
+                : ownSpots.has(choice)
+                  ? 'レイドから外す'
+                  : 'レイドに追加する'}
+            </button>
+          )}
+          {key && <KeyLink id={key} name={spot.title} />}
+          {pin && (
+            <button type="button" onClick={() => editPin(pin)}>
+              ピンを編集する
+            </button>
+          )}
+          {mark === 'start' && (
+            <button
+              type="button"
+              onClick={() => {
+                setTool({ kind: 'start' });
+                close();
+              }}
+            >
+              湧いた地点を変更する
+            </button>
+          )}
+          {taking && (
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                take(info);
+                close();
+              }}
+            >
+              <Trash2 />
+              {taking}
+            </button>
+          )}
+          {building && !building.open && (
+            <button type="button" onClick={building.press}>
+              {building.name}の詳細図を表示
+            </button>
+          )}
+          {addStop && !info.stop && (
+            <button type="button" onClick={addStop}>
+              ルートに追加する
+            </button>
+          )}
+          {task && (
+            <button type="button" onClick={() => go('tasks/' + task.id)}>
+              タスクの詳細を見る
+            </button>
+          )}
+          {task && <WikiLink task={task} />}
+          {info.layer && (
+            <button
+              type="button"
+              title="同じ種類のアイコンを、地図にまとめて表示しないようにします"
+              onClick={() => {
+                shown.hide(info.layer!);
+                close();
+              }}
+            >
+              <EyeOff />
+              この種類を隠す
+            </button>
+          )}
+        </div>
+      </Fragment>
     </section>
   );
 }
@@ -1158,7 +1279,7 @@ function SpotForm({
   task: string;
   close: () => void;
 }) {
-  const { change, map, index } = useApp();
+  const { change, act, map, index } = useApp();
   return (
     <Dialog title="タスクの地点を追加" close={close}>
       <form
@@ -1168,27 +1289,22 @@ function SpotForm({
           const f = new FormData(e.currentTarget),
             at = Date.now();
           if (
-            change(
-              (b) =>
-                b.manual.some((m) => m.at === at)
-                  ? b
-                  : {
-                      ...b,
-                      manual: [
-                        ...b.manual,
-                        {
-                          ...point,
-                          mapId: map!.id,
-                          taskId: task,
-                          source: String(f.get('source')).trim(),
-                          certainty:
-                            f.get('certainty') === '候補' ? '候補' : '確認済',
-                          at,
-                        },
-                      ],
-                    },
-              '「' + index.get(task)?.name + '」の地点を追加しました。',
-              (b) => ({ ...b, manual: b.manual.filter((m) => m.at !== at) }),
+            act('「' + index.get(task)?.name + '」の地点を追加しました。', () =>
+              change((b) => ({
+                ...b,
+                manual: [
+                  ...b.manual.filter((m) => m.at !== at),
+                  {
+                    ...point,
+                    mapId: map!.id,
+                    taskId: task,
+                    source: String(f.get('source')).trim(),
+                    certainty:
+                      f.get('certainty') === '候補' ? '候補' : '確認済',
+                    at,
+                  },
+                ],
+              })),
             )
           )
             close();

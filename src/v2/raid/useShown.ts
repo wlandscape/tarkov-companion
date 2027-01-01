@@ -70,7 +70,7 @@ const join = (...lists: string[][]) => [...new Set(lists.flat())];
 
 /** Which marks the map shows, and how to change that. */
 export function useShown() {
-  const { prefs, setPrefs, plan, notify, forget } = useApp();
+  const { prefs, setPrefs, plan, act, forget } = useApp();
   const choices = useChoices(),
     present = usePresent(),
     things = useThings(),
@@ -265,21 +265,20 @@ export function useShown() {
     },
     /** Takes everything like one mark off the map. */
     hide: (l: LayerName) => {
-      const { hidden, muted, only, rest } = prefs,
-        kind = l === 'scav' ? undefined : kindOf[l];
+      const kind = l === 'scav' ? undefined : kindOf[l];
       drop(l);
-      setPrefs(
-        l === 'rest'
-          ? { rest: false }
-          : kind
-            ? change(kind, 'none')
-            : (now) => ({ hidden: join(now.hidden, [l]) }),
-      );
-      notify(
+      act(
         '「' +
           (kind ? kinds[kind].name : layerNames[l]) +
           '」を地図に表示しないようにしました。',
-        () => setPrefs({ hidden, muted, only, rest }),
+        () =>
+          setPrefs(
+            l === 'rest'
+              ? { rest: false }
+              : kind
+                ? change(kind, 'none')
+                : (now) => ({ hidden: join(now.hidden, [l]) }),
+          ),
       );
     },
   };
