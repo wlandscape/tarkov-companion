@@ -1,8 +1,10 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadEnv, mergeConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { readMode } from './src/services/supabase/settings.ts';
 import { pictureHosts, sheetHost } from './src/v2/pictures/hosts.ts';
+import { trackerHost } from './src/v2/data/trackerHost.ts';
 import current from './vite.config.ts';
 
 /**
@@ -35,7 +37,7 @@ export default defineConfig((env) => {
             const closed = html.replace(
               /(https:\/\/json\.tarkov\.dev)[^;]*;/,
               '$1 ' +
-                sheetHost +
+                [sheetHost, trackerHost].join(' ') +
                 (server ? ' ' + server.url.replace(/^http/, 'ws') : '') +
                 ';',
             );
@@ -49,6 +51,34 @@ export default defineConfig((env) => {
               throw new Error('CSP not found.');
             return styled;
           },
+        },
+      },
+      {
+        // The copy for times without a connection has to know its files.
+        name: 'v2-offline',
+        writeBundle(_: unknown, bundle: object) {
+          const names = Object.keys(bundle).flatMap((n) =>
+            n.startsWith('v2/assets/') ? n.slice(3) : [],
+          );
+          // Fonts come in hundreds of parts, and pictures are large. Both are
+          // kept once they have been shown.
+          const first = (n: string) => /\.(js|css|svg)$/.test(n);
+          const html = readFileSync('dist/v2/index.html', 'utf8');
+          const page = /assets\/index-[\w-]+\.js/.exec(html)![0];
+          writeFileSync(
+            'dist/v2/sw.js',
+            '// ' +
+              createHash('sha256').update(html).digest('hex').slice(0, 16) +
+              '\n' +
+              readFileSync('src/v2/offline/worker.js', 'utf8').replace(
+                '__V2_FILES__',
+                JSON.stringify({
+                  page,
+                  files: names.filter(first),
+                  others: names.filter((n) => !first(n)),
+                }),
+              ),
+          );
         },
       },
       {

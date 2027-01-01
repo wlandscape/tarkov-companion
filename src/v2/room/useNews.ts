@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Catalog } from '../types';
 import type { Crewmate } from './crew';
+import { signalNames } from './person';
 
 /** Tells in a few words what the others in the room have changed. */
 export function useNews(
@@ -27,6 +28,17 @@ export function useNews(
       // Whoever comes back may have changed a lot. That is not news.
       if (!was.online || !c.online) continue;
       const old = was.person;
+      for (const s of person.signals)
+        if (!old.signals.some((o) => o.id === s.id))
+          notify(
+            c.name +
+              '：' +
+              signalNames[s.kind] +
+              '（' +
+              (s.mapId === mapId ? '' : title(s.mapId) + ' ') +
+              s.floor +
+              '）',
+          );
       if (person.raid && !old.raid)
         notify(
           c.name + 'が' + title(person.raid.mapId) + 'のレイドを開始しました。',

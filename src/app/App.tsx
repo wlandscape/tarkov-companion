@@ -21,6 +21,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
+import { NewVersion } from './NewVersion';
 import type { Runtime } from './runtime';
 import { useWorkspace } from './useWorkspace';
 import { useCatalog } from './useCatalog';
@@ -523,6 +524,7 @@ function Dashboard({ account, runtime, remote, join, mode, setMode }: Props) {
           <option value="pve">PvE</option>
         </select>
         <div className="spacer" />
+        <NewVersion />
         {sharing && (
           <button
             className="shareFlag"

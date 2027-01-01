@@ -348,7 +348,7 @@ legend,
   justify-items: start;
 }
 .stack > *,
-.page section > :not(button, .button, .segmented, .link),
+.page section > :not(button, .button, .segmented, .link, dialog),
 .page form > :not(button) {
   width: 100%;
 }
@@ -1590,8 +1590,8 @@ summary {
   background: var(--ground);
   font: inherit;
 }
-.canvas.aiming,
-.canvas.aiming .leaflet-interactive {
+.canvas[data-aiming],
+.canvas[data-aiming] .leaflet-interactive {
   cursor: crosshair;
 }
 .canvas .leaflet-image-layer {
@@ -1794,6 +1794,36 @@ summary {
 .mark-friend,
 .mark-me {
   border-radius: 50%;
+}
+/* News for half a minute: a dark disc, and a ring that catches the eye. */
+.mark-signal {
+  z-index: 1;
+  border-width: 3px;
+  border-radius: 50%;
+  background: var(--ground);
+}
+/* The colour tells whose name it is where many stand close together. */
+.mark-signal .mark-name {
+  color: var(--mark);
+}
+.mark-signal::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--mark);
+  border-radius: 50%;
+  animation: call 1.2s ease-out 5;
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes call {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
 }
 .mark-me {
   background: var(--mark);
@@ -2806,6 +2836,12 @@ dialog::backdrop {
 }
 .dialog-foot .danger:not(:only-child):first-child {
   margin-inline-end: auto;
+}
+dialog .facts {
+  margin-block: 12px;
+}
+dialog .facts > div {
+  grid-template-columns: 11em 1fr;
 }
 dialog .group {
   padding-inline: 0;

@@ -97,7 +97,7 @@ function Outside() {
       </form>
       <p className="note">
         仲間に表示される内容：{shownItems}
-        。ルーム内で置くピンは初期設定で共有されます。ルートと現在地は、共有を選んだものだけです。
+        。ルーム内で置くピンは、初めから共有されます。ほかのピン、ルート、現在地、レイドに追加していない受注中のタスクは、参加したあとに共有を選んだものだけです。
       </p>
       <p className="note">{privacy}</p>
     </>
@@ -123,8 +123,11 @@ function Waiting() {
 }
 
 function Inside() {
-  const { live, room, crew, name, setName, notify, mode, locate, state } =
-    useApp();
+  const { live, room, crew, name, setName, notify, mode, book } = useApp();
+  const ids = [...book.pins, ...book.routes].map((x) => x.id),
+    sent = ids.filter((id) => live.shown.includes(id)),
+    pins = book.pins.map((p) => p.id),
+    hiddenPins = pins.filter((id) => !live.shown.includes(id));
   const link = location.origin + location.pathname + '#/room/' + live.code;
   const others = live.people.filter((p) => !crew.some((c) => c.id === p.id));
   return (
@@ -177,11 +180,8 @@ function Inside() {
             <Swatch turn={live.turn} />
             {name}
             <small>自分</small>
-            {live.sharing && (
-              <button
-                type="button"
-                onClick={() => void locate(state.fix, false)}
-              >
+            {(live.sharing || live.elsewhere) && (
+              <button type="button" onClick={room.hide}>
                 現在地の共有を停止
               </button>
             )}
@@ -241,8 +241,53 @@ function Inside() {
       <section>
         <h2>共有する内容</h2>
         <p className="note">常に表示：{shownItems}。</p>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={live.held}
+            onChange={(e) => room.showHeld(e.target.checked)}
+          />
+          レイドに追加していない受注中のタスクも共有する
+        </label>
         <p className="note">
-          ピンは編集画面、ルートは「ルート」タブで共有を切り替えます。ルーム内で置くピンは初期設定で共有されます。地図の「現在地」で位置を置き、「現在地を仲間と共有」を押すと、指定から90秒間だけ共有できます。「停止」でいつでも解除できます。
+          オンにすると、仲間が同じタスクを開いたときに「受注中」として自分の名前が表示されます。初期設定はオフで、退出するとオフに戻ります。
+        </p>
+        <p className="note">
+          ピンとルートは、このルームで選んだものだけを共有します。ほかのルームでは選び直してください。ルーム内で置くピンは、初めから共有されます。個別の切り替えは、ピンの編集画面と「ルート」タブで行います。
+        </p>
+        <p className="row">
+          <span className="grow">
+            共有中のピンとルート：{sent.length}/{ids.length}件
+          </span>
+          {hiddenPins.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                room.show(hiddenPins, true);
+                notify(hiddenPins.length + '個のピンを共有しました。', () =>
+                  room.show(hiddenPins, false),
+                );
+              }}
+            >
+              ピンをすべて共有する
+            </button>
+          )}
+          {sent.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                room.show(sent, false);
+                notify('ピンとルートの共有を止めました。', () =>
+                  room.show(sent, true),
+                );
+              }}
+            >
+              すべて共有しない
+            </button>
+          )}
+        </p>
+        <p className="note">
+          地図の「現在地」で位置を置き、「現在地を仲間と共有」を押すと、指定から90秒間だけ共有できます。「停止」でいつでも解除できます。
         </p>
       </section>
       <section>
@@ -422,7 +467,7 @@ export function Enter({ code: text }: { code: string }) {
       >
         <p>参加すると、次の内容がルームの全員に表示されます。{shownItems}。</p>
         <p>
-          共有設定のピンとルートも表示されます。参加中に置くピンは初期設定で共有され、現在地は自分で共有を選んだ場合だけ表示されます。
+          参加中に置くピンは、初めから共有されます。これまでに置いたピン、ルート、現在地、レイドに追加していない受注中のタスクは、参加したあとに共有を選んだ場合だけ表示されます。
         </p>
         <p className="note">{privacy}</p>
         {live.code && <p role="alert">今のルームからは退出します。</p>}

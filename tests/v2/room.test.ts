@@ -23,6 +23,7 @@ const person = (name: string, more: Partial<Person> = {}): Person => ({
   pictures: [],
   routes: [],
   fix: null,
+  signals: [],
   ...more,
 });
 
@@ -232,6 +233,8 @@ it('keeps the plans over a reload, but never a position', async () => {
     expect(b.get().people).toHaveLength(1);
     expect(b.get().people[0]!.online).toBe(true);
   });
+  // What the disk did not keep is told again.
+  await soon(() => expect(again.get().people[0]!.person.fix?.x).toBe(1));
 });
 it('hears from a third player what an absent one has planned', async () => {
   const { dial } = relay(),
@@ -277,6 +280,176 @@ it('stays in the room while another tab of the same browser is open', async () =
   expect(before).toBeGreaterThan(0);
   await soon(() => expect(sent.length).toBeGreaterThan(1));
   await soon(() => expect(b.get().people[0]!.online).toBe(true));
+});
+it('keeps a shared position while another tab of the same player is used', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    own = disk();
+  const first = player(dial, code, 'A', {}, own);
+  const c = player(dial, code, 'C');
+  await soon(() => expect(names(c)).toEqual(['A']));
+  await soon(() => expect(first.get().live).toBe(true));
+  const place = () => c.get().people[0]!.person.fix,
+    map = () => c.get().people[0]!.person.mapId;
+  const fix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
+  first.share(fix);
+  await soon(() => expect(place()?.x).toBe(1));
+  // A tab that opens later learns of it and does not take it back.
+  const second = new RoomStore(dial, () => own);
+  const close = second.start();
+  second.tell(person('A'));
+  await soon(() => expect(second.get().live).toBe(true));
+  await soon(() => expect(second.get().elsewhere).toBe(true));
+  expect(second.get().sharing).toBe(false);
+  const seen: unknown[] = [];
+  const stop = c.subscribe(() =>
+    seen.push(place() && place()!.at - fix.at < 100),
+  );
+  second.tell(person('A', { mapId: 'other' }));
+  await soon(() => expect(map()).toBe('other'));
+  // Nothing was lost in between, and the time was not extended.
+  expect(new Set(seen)).toEqual(new Set([true]));
+  stop();
+  // Ending it in any of them ends it for good.
+  first.share(null);
+  await soon(() => expect(place()).toBeNull());
+  await soon(() => expect(second.get().elsewhere).toBe(false));
+  second.tell(person('A', { mapId: 'third' }));
+  await soon(() => expect(map()).toBe('third'));
+  expect(place()).toBeNull();
+  first.share({ ...fix, at: Date.now() });
+  await soon(() => expect(second.get().elsewhere).toBe(true));
+  second.hide();
+  await soon(() =>
+    expect([place(), first.get().sharing]).toEqual([null, false]),
+  );
+  // The tab that shares it is closed: the other one withdraws it.
+  second.share({ ...fix, at: Date.now() });
+  await soon(() => expect(place()).not.toBeNull());
+  await soon(() => expect(first.get().elsewhere).toBe(true));
+  (second as unknown as { put: (f: null, l: boolean) => void }).put(null, true);
+  close();
+  await soon(() => expect(place()).toBeNull());
+  expect(c.get().people[0]!.online).toBe(true);
+});
+it('gives a room only what was chosen for it', async () => {
+  const { dial } = relay(),
+    a = player(dial, newCode(), 'A');
+  a.show(['pin', 'route'], true);
+  a.showHeld(true);
+  expect(JSON.parse(a.disk.kept.get(key)!)).toMatchObject({
+    shown: ['pin', 'route'],
+  });
+  a.show(['pin'], false);
+  expect(a.get().shown).toEqual(['route']);
+  // It lasts over a reload, and ends with the room.
+  const again = new RoomStore(dial, () => a.disk);
+  stops.push(again.start());
+  expect(again.get()).toMatchObject({ shown: ['route'], held: true });
+  again.open(newCode());
+  expect(again.get()).toMatchObject({ shown: [], held: false });
+  // Another tab has changed it.
+  const kept = JSON.parse(a.disk.kept.get(key)!) as object;
+  a.disk.kept.set(key, JSON.stringify({ ...kept, shown: ['pin'] }));
+  window.dispatchEvent(new StorageEvent('storage', { key }));
+  expect(again.get().shown).toEqual(['pin']);
+  // What an older version has stored tells nothing about a room.
+  a.disk.kept.set(key, JSON.stringify({ ...kept, shown: undefined }));
+  const old = new RoomStore(dial, () => a.disk);
+  stops.push(old.start());
+  expect(old.get().shown).toEqual([]);
+});
+it('shows a signal for half a minute, in this room only', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    own = disk();
+  const a = player(dial, code, 'A', {}, own);
+  const b = player(dial, code, 'B');
+  await soon(() => expect(names(b)).toEqual(['A']));
+  await soon(() => expect(a.get().live).toBe(true));
+  const signal = (age = 0) => ({
+    id: crypto.randomUUID(),
+    kind: 'enemy' as const,
+    x: 1,
+    y: 2,
+    mapId: customs,
+    floor: '2F',
+    at: Date.now() - age,
+  });
+  const seen = (s: RoomStore) => s.get().people[0]!.person.signals;
+  const first = signal();
+  a.signal(first);
+  expect(a.get().signals).toEqual([first]);
+  await soon(() =>
+    expect(seen(b)).toMatchObject([{ id: first.id, floor: '2F' }]),
+  );
+  // It needs no shared position, and takes part in none.
+  expect([a.get().sharing, b.get().people[0]!.person.fix]).toEqual([
+    false,
+    null,
+  ]);
+  // A second tab of the same player keeps it and its time.
+  const second = new RoomStore(dial, () => own);
+  stops.push(second.start());
+  second.tell(person('A', { mapId: 'other' }));
+  await soon(() => expect(second.get().signals).toEqual([first]));
+  await soon(() => expect(b.get().people[0]!.person.mapId).toBe('other'));
+  expect(Math.abs(seen(b)[0]!.at - first.at)).toBeLessThan(100);
+  second.unsignal(first.id);
+  await soon(() => expect([seen(b), a.get().signals]).toEqual([[], []]));
+  // One that is nearly over ends for both, also for somebody who joins late.
+  a.signal(signal(28500));
+  await soon(() => expect(seen(b)).toHaveLength(1));
+  const late = player(dial, code, 'C');
+  await soon(() => expect(names(late)).toContain('A'));
+  await soon(() => expect([a.get().signals, seen(b)]).toEqual([[], []]));
+  await soon(() =>
+    expect(late.get().people.flatMap((p) => p.person.signals)).toEqual([]),
+  );
+  // Neither the disk nor the next room gets one.
+  a.signal(signal());
+  await soon(() => expect(seen(b)).toHaveLength(1));
+  expect(b.disk.kept.get(key)).not.toContain('enemy');
+  a.open(newCode());
+  expect(a.get().signals).toEqual([]);
+  await soon(() => expect(names(b)).not.toContain('A'));
+});
+it('gives nothing more time because a message was slow', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    b = player(dial, code, 'B');
+  await soon(() => expect(b.get().live).toBe(true));
+  const cipher = await cipherOf(code),
+    line = dial(cipher.topic, { ready: () => {}, text: () => {} });
+  const id = crypto.randomUUID(),
+    at = Date.now() - 20000;
+  const say = async (sent: number, body: object) =>
+    line.send(await cipher.seal({ id, now: sent, ...body }));
+  const signal = {
+    id: crypto.randomUUID(),
+    kind: 'danger',
+    x: 1,
+    y: 2,
+    mapId: customs,
+    floor: '1F',
+    at,
+  };
+  // It was under way for four seconds.
+  await say(Date.now() - 4000, {
+    kind: 'tell',
+    people: [
+      {
+        id,
+        at,
+        since: at,
+        person: person('A', { signals: [signal] as never }),
+      },
+    ],
+  });
+  const seen = () => b.get().people[0]?.person.signals[0]?.at ?? 0;
+  await soon(() => expect(seen() - at).toBeGreaterThan(3900));
+  await say(Date.now(), { kind: 'here', have: {} });
+  await soon(() => expect(Math.abs(seen() - at)).toBeLessThan(200));
 });
 it('trusts no message and moves times to the own clock', async () => {
   const { dial } = relay(),

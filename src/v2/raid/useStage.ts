@@ -11,7 +11,8 @@ import { useApp } from '../context';
 import { frameIn, gapsOf, useDrawing } from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
-import { exitTiles, hues, looks } from '../map/glyphs';
+import { exitTiles, hues, looks, signalLooks } from '../map/glyphs';
+import { signalLifetime, signalNames } from '../room/person';
 import { onLevel } from '../map/levels';
 import { useFloor } from './useFloor';
 import { northAt, spun } from '../map/projection';
@@ -54,6 +55,8 @@ export interface Info {
   pin?: Pin;
   /** What the player has marked by hand besides pins. */
   mark?: 'start' | 'me';
+  /** Id of an own signal. */
+  signal?: string;
   /** What switches it on and off. */
   layer?: LayerName;
   /** A stop of the own route. */
@@ -76,7 +79,7 @@ export function useStage(
   const { map, plan: book, prefs, state, catalog, picked, pictures } = app;
   const { planned, codes, colors, shownFor, mates, guests, initials, name } =
     app;
-  const { routeId, change, setPrefs, focus, crew } = app;
+  const { routeId, change, setPrefs, focus, crew, live } = app;
   const { verdicts, found } = app;
   const aligning = app.tool.kind === 'align';
   const now = useNow(5000);
@@ -502,6 +505,46 @@ export function useStage(
           mark: 'start',
         },
       );
+    // Signals are short news, so no switch and no floor hides them.
+    for (const { who, own, list } of [
+      { who: '自分', own: true, list: live.signals },
+      ...crew.map((c) => ({
+        who: c.name,
+        own: false,
+        list: c.person.signals,
+      })),
+    ])
+      for (const s of list) {
+        if (s.mapId !== map.id) continue;
+        const [glyph, color] = signalLooks[s.kind],
+          title = signalNames[s.kind];
+        add(
+          {
+            id: 'signal/' + s.id,
+            look: 'signal',
+            glyph,
+            color,
+            x: s.x,
+            y: s.y,
+            title: own ? title : who + '：' + title,
+            named: true,
+            level: s.floor === '1F' ? undefined : s.floor,
+            badge: true,
+          },
+          {
+            spot: { ...s, title },
+            lines: [
+              who +
+                'の合図（' +
+                new Date(s.at).toLocaleTimeString('ja-JP') +
+                '）。置いてから' +
+                signalLifetime / 1000 +
+                '秒で消えます。',
+            ],
+            signal: own ? s.id : undefined,
+          },
+        );
+      }
     const members = [
       { name: '自分', userId: '', color: state.color, book, fix: state.fix },
       ...state.friends,
@@ -659,6 +702,7 @@ export function useStage(
     taken,
     seen,
     crew,
+    live.signals,
     change,
     setPrefs,
     aligning,

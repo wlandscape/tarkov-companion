@@ -24,7 +24,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
   const { map, book, plan, state, change, catalog, planned, codes } = app;
   const { setTool, turn, show } = app;
-  const { routeId, openRoute, together, seen } = app;
+  const { routeId, openRoute, together, seen, isShared, live, room } = app;
   const [editing, edit] = useState(false),
     [withFriends, include] = useState(false);
   const exit = useExit(),
@@ -252,8 +252,12 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 <label className="inline">
                   <input
                     type="checkbox"
-                    checked={route.shared}
-                    onChange={(e) => save({ shared: e.target.checked })}
+                    checked={isShared(route)}
+                    onChange={(e) =>
+                      live.code
+                        ? room.show([route.id], e.target.checked)
+                        : save({ shared: e.target.checked })
+                    }
                   />
                   このルートを仲間と共有する
                 </label>
@@ -410,10 +414,10 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 {p.name}
                 {p.floor !== '1F' && <small>{p.floor}</small>}
                 {p.note && <small>{p.note}</small>}
-                {(p.shared || p.temporary) && (
+                {(isShared(p) || p.temporary) && (
                   <small>
                     {[
-                      p.shared && '仲間と共有中',
+                      isShared(p) && '仲間と共有中',
                       p.temporary && 'レイド終了時に削除',
                     ]
                       .filter(Boolean)

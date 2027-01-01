@@ -1396,7 +1396,6 @@ async function friend(code: string, more: object = {}) {
       pins: [],
       routes: [],
       pictures: [],
-      fix: null,
       ...next,
     });
   say(more);
@@ -1428,6 +1427,24 @@ it('offers no room where no server is set up', async () => {
   );
 });
 it('sends only a manually shared position and withdraws it without deleting the local marker', async () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify({
+    ...blank(),
+    pins: [
+      {
+        id: crypto.randomUUID(),
+        x: 1,
+        y: 2,
+        mapId: customs,
+        floor: '1F',
+        name: '前のピン',
+        color: 'amber',
+        icon: 'pin',
+        note: '',
+        shared: true,
+        temporary: false,
+      },
+    ],
+  });
   await open(relay.dial);
   await ready();
   await visit('#/friends');
@@ -1481,11 +1498,39 @@ it('sends only a manually shared position and withdraws it without deleting the 
     await visit('#/friends');
     const bobFix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
     bob.share(bobFix);
-    bob.say({ fix: bobFix });
     fireEvent.click(
       await screen.findByRole('button', { name: 'Bobの現在地を見る' }),
     );
     await waitFor(() => expect(location.hash).toBe('#/raid'));
+    // A pin that an older version has marked as shared is not sent unasked.
+    await visit('#/friends');
+    const pins = () => bob.get().people[0]!.person.pins;
+    expect(pins()).toEqual([]);
+    press('ピンをすべて共有する');
+    await waitFor(() => expect(pins()).toHaveLength(1));
+    // The next room gets nothing that was chosen for this one.
+    press('退出する');
+    press('ルームを作る');
+    const next = await friend(
+      screen
+        .getByLabelText<HTMLInputElement>('招待リンク')
+        .value.split('/')
+        .at(-1)!,
+    );
+    try {
+      await waitFor(() => expect(next.get().people).toHaveLength(1));
+      expect(next.get().people[0]!.person.pins).toEqual([]);
+      press('ピンをすべて共有する');
+      await waitFor(() =>
+        expect(next.get().people[0]!.person.pins).toHaveLength(1),
+      );
+      press('すべて共有しない');
+      await waitFor(() =>
+        expect(next.get().people[0]!.person.pins).toHaveLength(0),
+      );
+    } finally {
+      next.leave();
+    }
   } finally {
     bob.leave();
   }
@@ -1538,6 +1583,26 @@ it('shares tasks, places and the exit in a room, and takes nothing over unasked'
   await waitFor(() =>
     expect(bob.get().people[0]!.person.exit.title).toBe('Crossroads'),
   );
+  // Accepted tasks that are not in the raid stay private until that is chosen.
+  const theirs = () => bob.get().people[0]!.person;
+  const first = () => screen.getByLabelText('first nameをレイドに追加する');
+  await visit('#/tasks/first');
+  fireEvent.click(await screen.findByRole('button', { name: '受注中' }));
+  await visit('#/raid');
+  fireEvent.click(first());
+  await waitFor(() => expect(theirs().tasks).toEqual({}));
+  expect([saved().progress.first!.status, theirs().held]).toEqual([
+    'active',
+    [],
+  ]);
+  await visit('#/friends');
+  const also = () => screen.getByLabelText(/受注中のタスクも共有する/);
+  fireEvent.click(also());
+  await waitFor(() => expect(theirs().held).toEqual(['first']));
+  fireEvent.click(also());
+  await waitFor(() => expect(theirs().held).toEqual([]));
+  await visit('#/raid');
+  fireEvent.click(first());
   // Both raids can run on the same clock.
   bob.say({ raid: { mapId: customs, start: Date.now() - 60000, minutes: 35 } });
   fireEvent.click(
@@ -1930,4 +1995,45 @@ it('shows pictures from the cloud to everybody who has the link', async () => {
   // A file that is not shared says what to do.
   fireEvent.error(shot);
   expect(screen.getByText(/リンクを知っている全員/)).toBeTruthy();
+});
+
+it('takes over the progress of TarkovTracker once it is agreed to, and back', async () => {
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  const token = 'x'.repeat(20);
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).includes('tracker')
+      ? Response.json({
+          data: {
+            playerLevel: 12,
+            tasksProgress: [{ id: 'hunt', complete: true }],
+            taskObjectivesProgress: [{ id: 'bring', count: 2 }],
+          },
+        })
+      : before(input, init),
+  );
+  await open();
+  await ready();
+  await visit('#/settings');
+  const field = screen.getByLabelText<HTMLInputElement>('APIトークン');
+  const read = async (text: string) => {
+    fireEvent.change(field, { target: { value: text } });
+    await act(async () => press('読み込む'));
+  };
+  await read('PVE_' + 'x'.repeat(20));
+  expect(
+    screen.getByText(/^tarkovtracker.orgのトークンは使えません/),
+  ).toBeTruthy();
+  await read(token);
+  expect(field.value).toBe('');
+  const dialog = document.querySelector<HTMLElement>('dialog')!;
+  expect(dialog.textContent).toContain('完了にするタスク1件');
+  expect(dialog.textContent).toContain('1から12に変更');
+  fireEvent.click(within(dialog).getByRole('button', { name: '取り込む' }));
+  expect(saved().progress.hunt?.status).toBe('done');
+  expect(saved().progress.first?.counts).toEqual({ bring: 2 });
+  press(/^元に戻す：TarkovTracker/);
+  expect(saved().progress.hunt).toBeUndefined();
+  expect(saved().progress.first).toBeUndefined();
+  expect(JSON.stringify({ ...localStorage })).not.toContain(token);
+  expect(document.body.innerHTML).not.toContain(token);
 });

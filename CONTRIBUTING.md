@@ -31,7 +31,7 @@ git switch --no-track -c feature/map-controls upstream/main
 
 1. [仕様](docs/SPECIFICATION.md)、[設計](docs/ARCHITECTURE.md)、[開発ルール](AGENTS.md) を読み、`npm ci` で依存を再現します。
 2. `npm run dev` で確認し、必要な回帰テストと [進捗](docs/PROGRESS.md) を更新します。位置は手動指定のみです。
-3. `npm run verify` を実行し、変更した画面の操作結果と未検証の範囲を記録します。テストは [検証方法](docs/TEST_REPORT.md) を参照してください。
+3. `npm run verify` を実行し、画面を変えた場合は `npm run test:browser` も実行して、変更した画面の操作結果と未検証の範囲を記録します。テストは [検証方法](docs/TEST_REPORT.md) を参照してください。
 4. `git status -sb`、`git diff`、`git add` で対象ファイルを選択し、`git diff --cached` を確認してコミットします。個人画像、バックアップ、環境ファイル、トークン、ユーザー情報を含めないでください。
 
 ## 3. Pull Request と公開
