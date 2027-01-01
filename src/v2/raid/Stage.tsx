@@ -32,7 +32,13 @@ import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
-import { Dialog, Icon as Sketch, PictureLink, WikiLink } from '../ui/parts';
+import {
+  Dialog,
+  Icon as Sketch,
+  Names,
+  PictureLink,
+  WikiLink,
+} from '../ui/parts';
 import { go } from '../ui/route';
 import { clock, useNow } from '../ui/useNow';
 import { dangerNames, type Danger } from '../types';
@@ -45,7 +51,7 @@ import { Quick } from './Quick';
 import { Sign } from './Sign';
 import { usePresent } from './things';
 import { kinds, useShown } from './useShown';
-import { useExit, useShut, useStart } from './choice';
+import { exitOf, useExit, useShut, useStart } from './choice';
 import { StashLook } from './StashLook';
 import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
@@ -477,6 +483,7 @@ function Card({
 }) {
   const { plan, map, setExit, put, holds, ownSpots, crewSpots, putSpots } =
     useApp();
+  const { crew, mates, guests, planned } = useApp();
   const shut = useShut(),
     take = useTake(),
     taking = takes(info),
@@ -486,6 +493,12 @@ function Card({
   const { spot, task, exit, pin, mark, stash, choice } = info;
   const chosen = task && progressOf(plan, task.id).chosen,
     key = choice?.startsWith('key/') ? choice.slice(4) : '';
+  const going = crew
+    .filter(
+      ({ person: { exit: e } }) =>
+        exit && e.mapId === map!.id && exitOf(map!, e.title) === exit,
+    )
+    .map((c) => c.name);
   return (
     <section className="card" aria-label="選択した地点">
       <div className="card-head">
@@ -502,9 +515,27 @@ function Card({
       {info.lines.filter(Boolean).map((l) => (
         <p key={l}>{l}</p>
       ))}
+      {task && !!mates.needs.get(task.id)?.length && (
+        <p>
+          対象：
+          <Names
+            of={mates.needs.get(task.id)}
+            own={planned.has(task.id) && !guests.has(task.id)}
+          />
+        </p>
+      )}
       {spot.place && <p>場所：{spot.place}</p>}
       {choice && crewSpots.has(choice) && (
-        <p>追加した仲間：{crewSpots.get(choice)!.join('、')}</p>
+        <p>
+          行きたい人：
+          <Names of={crewSpots.get(choice)} own={ownSpots.has(choice)} />
+        </p>
+      )}
+      {exit && !!going.length && (
+        <p>
+          ここから脱出する人：
+          <Names of={going} own={exit === current} />
+        </p>
       )}
       {exit && shut(exit) && (
         <p className="warning">この湧き地点からは使えません。</p>

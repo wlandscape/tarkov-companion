@@ -348,8 +348,10 @@ function listed(
   ];
 }
 
-export function useThings() {
-  const { catalog, map, plan, planned, prefs, spots, ownKeys } = useApp();
+/** With `shown`, only the chosen places of whoever is shown count as chosen. */
+export function useThings(shown = false) {
+  const { catalog, map, plan, planned, prefs, ownKeys, ...app } = useApp(),
+    spots = shown ? app.shownSpots : app.spots;
   const { faction } = prefs.player,
     exit = useExit()?.title,
     { begun, fixed } = useHours(),

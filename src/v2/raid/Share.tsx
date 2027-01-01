@@ -27,11 +27,13 @@ export function Share({ close }: { close: () => void }) {
   const needs = (t: Task, who: string) => mates.needs.get(t.id)?.includes(who);
   const people = [
     { name, at, tasks: tasks((t) => progressOf(book, t.id).chosen) },
-    ...mates.names.map((n) => ({
-      name: n,
-      at: team.find((m) => m.name === n)!.plans[map.id]!.at,
-      tasks: tasks((t) => needs(t, n)),
-    })),
+    ...mates.names.flatMap((n) => {
+      // Somebody who only goes to a place has no tasks to pass on.
+      const plan = team.find((m) => m.name === n)?.plans[map.id];
+      return plan
+        ? [{ name: n, at: plan.at, tasks: tasks((t) => needs(t, n)) }]
+        : [];
+    }),
   ];
   const loose = tasks((t) => needs(t, ''));
   if (loose.length) people.push({ name: '', at: 0, tasks: loose });

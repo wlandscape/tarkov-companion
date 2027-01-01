@@ -17,7 +17,7 @@ import { PinForm } from '../raid/PinForm';
 import { RouteTab } from '../raid/RouteTab';
 import { Stage } from '../raid/Stage';
 import { TaskTab } from '../raid/TaskTab';
-import { Segmented } from '../ui/parts';
+import { PersonFilter, Segmented } from '../ui/parts';
 
 const names = {
   live: '進行',
@@ -121,6 +121,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
       </div>
       <div className="plan">
         {live ? <RaidHead /> : <MapPicker />}
+        <PersonFilter />
         <div className="tabs" role="tablist" aria-label="レイドの計画">
           {tabs.map(([key, n], i) => (
             <button

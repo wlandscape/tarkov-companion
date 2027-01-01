@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Runtime } from '../app/runtime';
 import { AccessGate, type Account } from '../features/auth/Access';
 import type { Remote } from '../repositories/room';
+import type { MarkerColor } from '../types/domain';
 import type { Mode } from '../types/raid';
 import { Provider, useApp } from './context';
 import { DataAge } from './ui/DataAge';
@@ -78,7 +79,7 @@ function Session({
   account?: Account;
   dial: Dial | null;
 }) {
-  const { mode, name, moved, change } = useSite(account?.userId),
+  const { mode, name, color, moved, change } = useSite(account?.userId),
     [remote, openRoom] = useState<Remote | null>(null),
     [room] = useState(() => new RoomStore(dial));
   useEffect(() => room.start(), [room]);
@@ -89,6 +90,8 @@ function Session({
     setMode: (next: Mode) => change({ mode: next }),
     name,
     setName: (next: string) => change({ name: next }),
+    color,
+    setColor: (next: MarkerColor) => change({ color: next }),
     remote,
     openRoom,
     room,
@@ -230,7 +233,8 @@ function Shell({ moved }: { moved: boolean }) {
         {screen === 'room' && <Enter code={part} />}
         {screen === 'pictures' && <TakeShots part={part} />}
         {screen === 'pass' && <TakePass part={part} />}
-        {current === 'friends' && (account ? <Friends /> : <Room />)}
+        {current === 'friends' &&
+          (account ? <Friends /> : <Room part={part} />)}
         {current === 'settings' && <Settings part={part} />}
       </main>
       <Toasts />

@@ -5,7 +5,7 @@ import { Segmented, TraderTag } from './parts';
 import { judging } from '../data/usePrefs';
 
 /** Level, faction and loyalty. Stored on this device and never shared. */
-export function Profile() {
+export function Profile({ short = false }: { short?: boolean }) {
   const { prefs, setPrefs, player, catalog } = useApp();
   const own = prefs.player;
   const set = (part: Partial<Player>) =>
@@ -70,7 +70,7 @@ export function Profile() {
           </div>
         ))}
       </div>
-      {fence && (
+      {fence && !short && (
         <label className="inline">
           Fenceの信頼度（Scavカルマ）
           <input
@@ -88,20 +88,26 @@ export function Profile() {
           />
         </label>
       )}
-      <label className="inline">
-        <input
-          type="checkbox"
-          checked={judging(prefs)}
-          onChange={(e) => setPrefs({ judge: e.target.checked, known: true })}
-        />
-        受注可能なタスクと未解放のタスクを分けて表示する
-      </label>
-      <p className="note">
-        オフにすると、受注中と完了以外のタスクはすべて「未受注」と表示されます。
-      </p>
-      <p className="note">
-        LLはトレーダーのロイヤリティレベルです。受注中または完了にしたタスクから分かるレベルとLLは、自動で反映されます。入力した内容はこのブラウザだけに保存され、仲間には共有されません。
-      </p>
+      {!short && (
+        <>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={judging(prefs)}
+              onChange={(e) =>
+                setPrefs({ judge: e.target.checked, known: true })
+              }
+            />
+            受注可能なタスクと未解放のタスクを分けて表示する
+          </label>
+          <p className="note">
+            オフにすると、受注中と完了以外のタスクはすべて「未受注」と表示されます。
+          </p>
+          <p className="note">
+            LLはトレーダーのロイヤリティレベルです。受注中または完了にしたタスクから分かるレベルとLLは、自動で反映されます。入力した内容はこのブラウザだけに保存され、仲間には共有されません。
+          </p>
+        </>
+      )}
     </div>
   );
 }

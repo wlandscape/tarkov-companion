@@ -18,7 +18,7 @@ export interface Mate {
 export const mateLimit = 3;
 export const named = (team: Mate[]) => team.filter((m) => m.name);
 
-const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Who needs which task on a map. Names come in the same order everywhere. */
 export function needsOn(team: Mate[], mapId: string) {

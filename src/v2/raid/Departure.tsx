@@ -31,7 +31,6 @@ import {
   Counter,
   Dialog,
   People,
-  PersonFilter,
   Segmented,
   TraderTag,
   WikiLink,
@@ -291,7 +290,6 @@ export function Running() {
   );
   return (
     <>
-      <PersonFilter />
       {!tasks.length && !spots.size && (
         <p className="note lead">
           このマップで進めるタスクは追加されていません。「タスク」タブから追加できます。

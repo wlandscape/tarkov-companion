@@ -383,8 +383,17 @@ function Row({
   /** Roubles on the flea market. */
   price?: number;
 }) {
-  const { map, prefs, show, openMap, warm, putSpots, notify, crewSpots } =
-    useApp();
+  const {
+    map,
+    prefs,
+    show,
+    openMap,
+    warm,
+    putSpots,
+    notify,
+    crewSpots,
+    ownSpots,
+  } = useApp();
   const { id, thing, maps } = entry,
     packed = !!prefs.spots[at.id]?.includes(thing.id),
     follow = useFollow();
@@ -412,7 +421,7 @@ function Row({
         >
           <span className="grow">
             {thing.title}
-            <Names of={crewSpots.get(thing.id)} />
+            <Names of={crewSpots.get(thing.id)} own={ownSpots.has(thing.id)} />
             <span className="where">
               {[
                 wide && maps.map((m) => m.name).join('、'),

@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { markerColorOptions, type MarkerColor } from '../../types/domain';
 import { bookKey } from '../../repositories/book';
 import type { Mode } from '../../types/raid';
 import { Saved } from './saved';
@@ -16,6 +17,8 @@ const schema = z.object({
   mode: z.enum(['regular', 'pve']).optional(),
   /** How the own team calls this player. Only leaves with a shared link. */
   name: z.string().default(''),
+  /** The color by which the others in a room know this player. */
+  color: z.enum(markerColorOptions).optional().catch(undefined),
 });
 type Site = z.infer<typeof schema>;
 
@@ -42,6 +45,7 @@ export function useSite(owner?: string) {
   return {
     mode,
     name: site.name,
+    color: site.color as MarkerColor | undefined,
     change: saved.change,
     /** PvP came first before, so its records may be missed. */
     moved: !site.mode && has('regular', owner) && !has('pve', owner),

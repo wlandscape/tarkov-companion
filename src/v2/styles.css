@@ -1138,28 +1138,59 @@ svg.sketch.sketch {
   border: 0;
   background: var(--button);
 }
-.guest.mine {
-  background: var(--text);
-  color: var(--on-accent);
-}
 .people {
   white-space: nowrap;
 }
-.people .guest {
-  margin-inline: 0 8px;
+.people .who {
+  margin-inline-end: 8px;
+}
+/* A person: the same letter and color in lists, in tables and on the map. */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--soft);
+  font-size: var(--small);
+  font-weight: 400;
+}
+.who > b {
+  flex: none;
+}
+.who > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.who > b,
+.mark-people > b {
+  min-width: 16px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
 }
 .person-filter {
-  padding: 8px 16px 2px;
+  padding: 8px 16px 0;
 }
 .person-filter .segmented {
   display: flex;
 }
 .person-filter .segmented button {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  padding-inline: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Only the names of the others give way. */
+.person-filter .segmented button:nth-child(-n + 2) {
+  flex-shrink: 0;
 }
 .person h3 small {
   margin-inline-start: 8px;
@@ -1922,21 +1953,22 @@ summary {
   white-space: nowrap;
 }
 .mark > .mark-people {
+  display: flex;
+  gap: 1px;
   top: calc(100% - 1px);
   left: auto;
   right: -7px;
-  padding: 1px 3px;
+  padding: 0;
   outline: 1px solid var(--ground);
-  background: var(--button);
-  color: var(--text);
-  letter-spacing: 0.04em;
-}
-.mark > .mark-people.mine {
-  background: var(--text);
-  color: var(--on-accent);
+  background: var(--ground);
 }
 .crowded > .mark-people {
   display: none;
+}
+/* The name of an exit begins below it. */
+.mark-exit > .mark-people {
+  top: auto;
+  bottom: calc(100% - 7px);
 }
 .mark.dim {
   opacity: 0.55;
@@ -2665,6 +2697,190 @@ summary {
   min-height: 32px;
 }
 
+/* Tasks from before this site */
+.finish {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 0;
+}
+.finish > :not(dialog) {
+  flex: none;
+  width: min(100%, 1200px);
+  margin-inline: auto;
+}
+.finish > section {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.finish > section > .search,
+.finish-body {
+  width: 100%;
+}
+.finish summary small {
+  margin-inline-start: 8px;
+  color: var(--soft);
+  font-weight: 400;
+}
+.finish-body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.finish-traders {
+  position: sticky;
+  top: 0;
+  display: grid;
+}
+.finish-traders button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  text-align: start;
+}
+.finish-traders button[aria-pressed='true'] {
+  border-inline-start-color: var(--accent);
+  background: var(--raised);
+}
+.finish-traders small {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.finish-traders small b {
+  margin-inline-end: 8px;
+  color: var(--text);
+}
+.finish-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  column-gap: 24px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.finish-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+}
+.finish-list label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+}
+.finish-list .trader {
+  margin-inline-start: 8px;
+}
+.finish-body .row {
+  margin-bottom: 8px;
+}
+.finish-list small {
+  color: var(--text);
+  white-space: nowrap;
+}
+.finish-list .done small {
+  color: var(--soft);
+}
+.finish-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: auto;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+}
+
+/* Who has done what, and who wants to go where */
+.room-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.page.wide {
+  width: min(100%, 1200px);
+}
+.page.room.wide {
+  gap: 16px;
+}
+.crew-filters {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.crew-filters > .search,
+.crew-filters > .fields {
+  width: 100%;
+}
+.crew {
+  table-layout: fixed;
+}
+.crew thead th:first-child {
+  width: 40%;
+}
+.inline:has(small) {
+  align-items: flex-start;
+}
+.inline small {
+  display: block;
+  color: var(--soft);
+}
+.crew thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground);
+}
+.crew :is(th, td) small {
+  display: block;
+  color: var(--soft);
+}
+.crew th a {
+  color: var(--text);
+  text-decoration: none;
+}
+.crew th a:hover {
+  text-decoration: underline;
+}
+.crew .plain {
+  gap: 0;
+  min-height: 0;
+  padding-block: 0;
+}
+.crew .plain small {
+  display: inline;
+  margin-inline-start: 8px;
+}
+.crew td svg {
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+.stand-done {
+  color: var(--done);
+}
+.stand-open,
+.stand-hidden {
+  color: var(--faint);
+}
+
 /* Reading pages */
 .page,
 .kappa {
@@ -2859,6 +3075,10 @@ dialog .segmented + .note {
   gap: 8px;
   width: min(400px, calc(100vw - 24px));
   pointer-events: none;
+}
+/* The button along the bottom stays free. */
+.shell:has(.finish-foot) .toasts {
+  bottom: 76px;
 }
 .toast {
   display: flex;

@@ -47,6 +47,8 @@ export interface RoomState {
   shown: string[];
   /** This room may also see accepted tasks that are not in the raid. */
   held: boolean;
+  /** This room may also see which tasks are finished. */
+  finished: boolean;
   /** Own signals that are still standing. */
   signals: Signal[];
   problem: '' | 'full' | 'size';
@@ -60,6 +62,7 @@ const none: RoomState = {
   elsewhere: false,
   shown: [],
   held: false,
+  finished: false,
   signals: [],
   problem: '',
 };
@@ -71,6 +74,7 @@ const savedSchema = z.object({
   people: z.array(z.unknown()).catch([]),
   shown: z.array(z.string()).catch([]),
   held: z.boolean().catch(false),
+  finished: z.boolean().catch(false),
 });
 
 /** What the tabs of one player tell each other, as it is not stored. */
@@ -216,10 +220,14 @@ export class RoomStore {
         this.shut();
         if (next) this.enter(next);
       } else if (next) {
-        const { shown, held } = next,
+        const { shown, held, finished } = next,
           now = this.state;
-        if (held !== now.held || shown.join() !== now.shown.join())
-          this.emit({ shown, held });
+        if (
+          held !== now.held ||
+          finished !== now.finished ||
+          shown.join() !== now.shown.join()
+        )
+          this.emit({ shown, held, finished });
       }
     };
     const saved = this.read();
@@ -260,6 +268,7 @@ export class RoomStore {
           since: this.since,
           shown: this.state.shown,
           held: this.state.held,
+          finished: this.state.finished,
           people: [...this.others.values()].map((e) => ({
             ...e,
             // A copy without these is an older one, so that they come again.
@@ -273,8 +282,9 @@ export class RoomStore {
     }
   }
 
-  /** Enters a room, or makes one if the code is new. */
-  open = (code: string) => {
+  /** Enters a room, or makes one if the code is new. Accepted and finished
+   *  tasks are only sent along if the player agreed to that. */
+  open = (code: string, tasks = false) => {
     if (code === this.state.code) return;
     this.leave();
     this.enter({
@@ -283,7 +293,8 @@ export class RoomStore {
       since: Date.now(),
       people: [],
       shown: [],
-      held: false,
+      held: tasks,
+      finished: tasks,
     });
     this.save();
   };
@@ -299,8 +310,8 @@ export class RoomStore {
         return e && now - e.at < keep ? [[e.id, { ...e, heard: 0 }]] : [];
       }),
     );
-    const { code, shown, held } = saved;
-    this.state = { ...none, code, shown, held };
+    const { code, shown, held, finished } = saved;
+    this.state = { ...none, code, shown, held, finished };
     this.emit();
     this.meet();
     void cipherOf(saved.code).then((cipher) => {
@@ -391,6 +402,13 @@ export class RoomStore {
   showHeld = (held: boolean) => {
     if (!this.state.code) return;
     this.emit({ held });
+    this.save();
+  };
+
+  /** Chooses whether finished tasks are sent. */
+  showFinished = (finished: boolean) => {
+    if (!this.state.code) return;
+    this.emit({ finished });
     this.save();
   };
 

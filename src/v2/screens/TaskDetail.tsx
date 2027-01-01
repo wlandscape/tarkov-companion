@@ -7,7 +7,15 @@ import { Sketches, sketchesOf } from '../pictures/Sketches';
 import { GoalLine } from '../raid/GoalLine';
 import { useRemove } from '../raid/useRemove';
 import type { Task } from '../types';
-import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
+import {
+  Code,
+  PictureLink,
+  Segmented,
+  StateTag,
+  TraderTag,
+  Who,
+} from '../ui/parts';
+import { standOf, standText } from '../room/crew';
 import { go } from '../ui/route';
 
 export function TaskDetail({ task }: { task: Task }) {
@@ -25,7 +33,9 @@ export function TaskDetail({ task }: { task: Task }) {
     task.goals.some((g) => g.maps.includes(m.id)),
   );
   const manual = book.manual.filter((m) => m.taskId === task.id);
-  const holders = state.friends.flatMap((m) => {
+  /** In a room without accounts, everybody is listed with what they show. */
+  const { crew } = app;
+  const holders = (crew.length ? [] : state.friends).flatMap((m) => {
     const p = progressOf(m.book, task.id);
     return p.status === 'open' && !p.chosen
       ? []
@@ -184,6 +194,21 @@ export function TaskDetail({ task }: { task: Task }) {
           データにない地点を地図で追加する
         </button>
       </section>
+      {crew.length > 0 && (
+        <section>
+          <h2>仲間の状況</h2>
+          <ul>
+            {crew.map((c) => {
+              const stand = standOf(c, task.id);
+              return (
+                <li key={c.id} className={'stand-' + stand}>
+                  <Who name={c.name} /> {standText[stand]}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {holders.length > 0 && (
         <section>
           <h2>仲間の状況</h2>

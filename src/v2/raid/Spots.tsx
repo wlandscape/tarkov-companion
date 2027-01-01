@@ -16,7 +16,7 @@ const Sign = ({ thing }: { thing: Thing }) => (
 );
 
 function Name({ choice }: { choice: Choice }) {
-  const { show, crewSpots } = useApp();
+  const { show, crewSpots, ownSpots } = useApp();
   return (
     <button
       type="button"
@@ -24,7 +24,7 @@ function Name({ choice }: { choice: Choice }) {
       onClick={() => show(choice.spots, choice.thing!.layers[0], true)}
     >
       {choice.title}
-      <Names of={crewSpots.get(choice.id)} />
+      <Names of={crewSpots.get(choice.id)} own={ownSpots.has(choice.id)} />
       {choice.note && <small>{choice.note}</small>}
     </button>
   );
@@ -71,8 +71,8 @@ const stashesOf = (choices: Choice[]) => choices.flatMap((c) => c.stash ?? []);
 
 /** Places, keys and enemies of the raid, below its tasks. */
 export function ChosenSpots() {
-  const { putSpots, ownSpots, warm } = useApp();
-  const choices = useChoices(),
+  const { putSpots, ownSpots, shownSpots, warm } = useApp();
+  const choices = useChoices().filter((c) => shownSpots.has(c.id)),
     things = choices.filter((c) => c.thing),
     stashes = stashesOf(choices);
   if (!choices.length) return null;
@@ -120,8 +120,8 @@ export function ChosenSpots() {
 
 /** The same in a raid, to tick off. */
 export function LiveSpots() {
-  const { seen: done, crewSeen, setPrefs } = useApp();
-  const choices = useChoices(),
+  const { seen: done, crewSeen, shownSpots, setPrefs } = useApp();
+  const choices = useChoices().filter((c) => shownSpots.has(c.id)),
     stashes = stashesOf(choices);
   if (!choices.length) return null;
   const seen = (c: Choice) => done.has(c.id);

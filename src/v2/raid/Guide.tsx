@@ -157,7 +157,7 @@ function Things({
           const text = (
             <>
               {t.title}
-              <Names of={crewSpots.get(t.id)} />
+              <Names of={crewSpots.get(t.id)} own={ownSpots.has(t.id)} />
               {(t.look === 'foe' || t.look === 'hazard') && (
                 <b className="terms">
                   {t.look === 'foe'
