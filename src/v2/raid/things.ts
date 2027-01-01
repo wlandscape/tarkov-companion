@@ -143,21 +143,23 @@ export function keysOf(
       [, uses] = keyFacts[id] ?? [],
       tasks = [...(needs.get(title) ?? [])].sort(
         (a, b) => Number(planned.has(b.id)) - Number(planned.has(a.id)),
-      );
+      ),
+      // Only a task in the raid makes a key one to bring.
+      urgent = tasks.some((t) => planned.has(t.id));
     return {
       id: 'key/' + id,
-      layers: [...(tasks.length ? (['keyTask'] as const) : []), keyLayer(id)],
+      layers: [...(urgent ? (['keyTask'] as const) : []), keyLayer(id)],
       own: owned.has(id),
       look: 'key',
-      tiles: keyTiles(tasks.length > 0, worth),
-      color: tasks.length
+      tiles: keyTiles(urgent, worth),
+      color: urgent
         ? hues.plain
         : { rare: hues.item, good: hues.money, low: hues.quiet }[worth],
       title,
       short,
       spots,
       lines: [
-        (tasks.length ? 'タスクに必要な鍵' : '') +
+        (urgent ? 'タスクに必要な鍵' : tasks.length ? 'タスクに使う鍵' : '') +
           (tasks.length && worth !== 'low' ? '、' : '') +
           (tasks.length && worth === 'low' ? '' : worths[worth]),
         ...(inside ? ['扉の先：' + inside + '。'] : []),
@@ -166,7 +168,7 @@ export function keysOf(
           .join('、'),
       ],
       tasks,
-      urgent: tasks.some((t) => planned.has(t.id)),
+      urgent,
     };
   });
 }

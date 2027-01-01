@@ -373,6 +373,24 @@ it('shows the marks of the chosen floor and keeps the exits', async () => {
   floor('1F');
   expect(mark('P232 first name')).toBeTruthy();
 });
+it('shows the keys for the tasks in the raid, and no others', async () => {
+  await open();
+  await ready();
+  const marks = () =>
+    document.querySelectorAll('.leaflet-marker-pane .mark-key').length;
+  press('表示');
+  expect(marks()).toBe(0);
+  expect(screen.queryByLabelText('タスクに必要な鍵')).toBeNull();
+  fireEvent.click(await ready());
+  await waitFor(() => expect(marks()).toBe(1));
+  fireEvent.click(screen.getByLabelText('タスクに必要な鍵'));
+  expect(marks()).toBe(0);
+  fireEvent.click(screen.getByLabelText('タスクに必要な鍵'));
+  expect(marks()).toBe(1);
+  // The task has moved to the list of added ones.
+  fireEvent.click(await ready());
+  await waitFor(() => expect(marks()).toBe(0));
+});
 it('switches each kind of mark, their names and the exits in the list', async () => {
   await open();
   await ready();
@@ -390,7 +408,6 @@ it('switches each kind of mark, their names and the exits in the list', async ()
     'PMCの脱出地点',
     '漁る場所',
     '隠しスタッシュ',
-    'タスクに必要な鍵',
   ]);
   expect(marks('rest')).toBe(0);
   fireEvent.click(screen.getByLabelText('ほかのタスク'));
@@ -1043,8 +1060,8 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
   tab();
   // By class and not by tasks: the chosen ones are listed above the map.
   expect(rows()).toEqual(['マークの刻まれた鍵', '寮の鍵 A']);
-  // Rare keys stay off the map until the player has them.
-  expect(marks()).toBe(1);
+  // Keys stay off the map until a task in the raid or the player has them.
+  expect(marks()).toBe(0);
   // By the text on the key, by what lies behind the door, and by its English name.
   for (const words of ['dorm mrk', '武器ケース', 'room 314', '３１４号室']) {
     search('nothing');
@@ -1065,12 +1082,12 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     )!;
   expect(row('レアな鍵').textContent).toContain('なし');
   press('マークの刻まれた鍵を持っている');
-  expect(marks()).toBe(2);
-  fireEvent.click(screen.getByLabelText('レアな鍵'));
   expect(marks()).toBe(1);
+  fireEvent.click(screen.getByLabelText('レアな鍵'));
+  expect(marks()).toBe(0);
   press('マークの刻まれた鍵を持っている');
   press('マークの刻まれた鍵を持っている');
-  expect(marks()).toBe(2);
+  expect(marks()).toBe(1);
   expect(layers().hidden).not.toContain('keyRare');
   expect(layers().hidden).toContain('keyRest');
   press('マークの刻まれた鍵を持ち物に入れる');

@@ -426,8 +426,10 @@ export function useStage(
     const held = (t: Thing, layer: string) =>
       t.look !== 'key' || layer === 'keyTask' || t.own || shown('keyRest');
     for (const t of things) {
+      // Keys for the tasks in the raid have a switch of their own.
+      const wanted = t.urgent && (t.look !== 'key' || shown('keyTask'));
       if (
-        !t.urgent &&
+        !wanted &&
         !t.chosen &&
         !asked(...t.spots) &&
         (narrow.has(t.look) || !t.layers.some((l) => shown(l) && held(t, l)))
