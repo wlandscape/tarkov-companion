@@ -1,6 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { floors, type Mode } from '../../types/raid';
+import { mapIdOf } from './factory';
+import { factoryNight } from './fixes';
+import { Saved } from './saved';
 import { localKey } from './store';
 
 const adjustment = z.object({
@@ -10,17 +13,39 @@ const adjustment = z.object({
   degrees: z.number(),
 });
 export const layerNames = {
-  exit: 'PMC の脱出地点',
-  scav: 'Scav の脱出地点',
-  transit: '別マップへの移動地点',
-  lock: '鍵のかかった扉',
-  boss: 'ボスの出現候補',
-  hazard: '地雷と狙撃の危険地帯',
+  task: '追加したタスク',
+  active: '受注中のタスク',
+  rest: 'ほかのタスク',
+  exit: 'PMCの脱出地点',
+  scav: 'Scavの脱出地点',
+  transit: '別マップへの移動',
+  lever: 'インタラクト',
+  loot: '漁る場所',
+  stash: '隠しスタッシュ',
+  keyTask: 'タスクに必要な鍵',
+  keyRare: 'レアな鍵',
+  keyGood: 'うまい鍵',
+  keyLow: '優先度が低い鍵',
+  keyRest: '持っていない鍵',
+  sure: '確定で湧く敵',
+  boss: '確率で湧くボス',
+  hazard: '危険地帯',
+  closed: '通れない場所',
+  route: 'ルート',
+  me: '現在地',
   pin: 'ピン',
-  friend: '仲間の位置とタスク',
+  friend: '仲間の位置・タスク',
   place: '地名',
 } as const;
 export type LayerName = keyof typeof layerNames;
+export const layerGroups: [string, LayerName[]][] = [
+  ['タスク', ['task', 'active', 'rest']],
+  ['脱出と移動', ['exit', 'scav', 'transit', 'lever']],
+  ['探索', ['loot', 'stash']],
+  ['鍵', ['keyTask', 'keyRare', 'keyGood', 'keyLow', 'keyRest']],
+  ['敵と危険', ['sure', 'boss', 'hazard', 'closed']],
+  ['目印', ['route', 'me', 'pin', 'friend', 'place']],
+];
 
 const player = z.object({
   level: z.number().int().min(1).max(79),
@@ -28,11 +53,52 @@ const player = z.object({
   ll: z.record(z.string(), z.number().int().min(1).max(4)),
   rep: z.record(z.string(), z.number()),
 });
+/** Anything unknown falls back on its own, so no other setting is lost. */
+const text = z.string().catch('').default('');
+const flag = z.boolean().catch(false).default(false);
+const view = z.object({
+  /** Tab beside the map, and the topic in the one about the map. */
+  tab: text,
+  topic: text,
+  /** Whose tasks are shown, and which route. */
+  person: text,
+  route: text,
+  /** The tasks beside the map. */
+  trader: text,
+  state: text,
+  kappa: flag,
+  /** The screen with all tasks. */
+  tasks: z
+    .object({
+      view: text,
+      trader: text,
+      map: text,
+      kind: text,
+      kappa: flag,
+      /** Only what is still missing for Kappa. */
+      missing: flag,
+    })
+    .prefault({}),
+  /** The list of keys. */
+  keys: z
+    .object({
+      /** A map, "all", or empty for the open one. */
+      map: text,
+      kind: text,
+      order: text,
+      own: flag,
+    })
+    .prefault({}),
+});
+export type View = z.infer<typeof view>;
+const firstView = view.parse({});
 const schema = z.object({
   mapId: z.string(),
   /** Empty means every floor. */
   floor: z.string(),
   hidden: z.array(z.string()),
+  /** Which set of layers the list above knows about. */
+  layered: z.number().default(1),
   adjustments: z.record(z.string(), adjustment),
   customMaps: z.array(z.string()),
   brightness: z.number().min(40).max(180),
@@ -43,23 +109,126 @@ const schema = z.object({
   /** Checklist names written by hand, to tell them from generated ones. */
   typed: z.array(z.string()).max(500),
   room: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** The plan is folded away on a wide screen. Added after the first release. */
+  folded: z.boolean().default(false),
+  /** Whether the bar with the needed things is unfolded. */
+  needs: z.boolean().default(true),
+  /** Whether the list of map layers stays open on a wide screen. */
+  layers: z.boolean().default(true),
+  /** Tasks that are neither chosen nor held. Undefined: what a filter found. */
+  rest: z.boolean().optional(),
+  /** Names beside every mark, and the size of the marks in percent. */
+  labels: z.boolean().default(false),
+  size: z.number().min(70).max(170).default(100),
+  /** Quarter turns to the right, by map. */
+  turns: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
+  /** Exits besides the chosen one stay on the map. */
+  otherExits: z.boolean().default(false),
+  /** Places, keys and enemies that were put into the raid, by map. */
+  spots: z.record(z.string(), z.array(z.string())).default({}),
+  /** Exits chosen for other maps than the one that the records name. */
+  exits: z.record(z.string(), z.string()).default({}),
+  /** Item ids of the keys that the player has. */
+  keys: z.array(z.string()).default([]),
+  /** The ones of `spots` that are done in the running raid. */
+  seen: z.array(z.string()).default([]),
+  /** Hides the others of their kind. Undefined: only in a raid. */
+  alone: z.boolean().optional(),
+  /** Where the running raid began, as the player marked it on the map. */
+  start: z
+    .object({
+      mapId: z.string(),
+      x: z.number(),
+      y: z.number(),
+      floor: z.string(),
+    })
+    .nullable()
+    .default(null),
+  /** Judges which tasks can be taken. Undefined: once something is entered. */
+  judge: z.boolean().optional(),
+  /** Plans of up to three teammates, by map. They come from shared links. */
+  team: z
+    .array(
+      z.object({
+        name: z.string(),
+        plans: z.record(
+          z.string(),
+          z.object({ tasks: z.array(z.string()), at: z.number() }),
+        ),
+      }),
+    )
+    .default([]),
+  /** Goals of teammates' tasks that are done, by task. Not own progress. */
+  guests: z.record(z.string(), z.array(z.string())).default({}),
+  /** What was open and narrowed to on each screen. */
+  view: view.catch(firstView).default(firstView),
 });
 export type Prefs = z.infer<typeof schema>;
+/** Shown only when asked for. What is left is enough to plan most raids. */
+const rare: LayerName[] = [
+  'active',
+  'scav',
+  'transit',
+  'lever',
+  // The classes of keys only show what the player has, without this one.
+  'keyRest',
+  'sure',
+  'boss',
+  'hazard',
+  'closed',
+  'place',
+];
+/** What goes away together with the records of a mode. */
+export const noPlans = {
+  typed: [],
+  spots: {},
+  exits: {},
+  keys: [],
+  seen: [],
+  start: null,
+  team: [],
+  guests: {},
+} satisfies Partial<Prefs>;
 export const defaultPrefs: Prefs = {
   mapId: '',
   floor: '',
-  hidden: ['scav', 'lock', 'boss', 'hazard'],
+  hidden: [...rare],
+  layered: 2,
   adjustments: {},
   customMaps: [],
   brightness: 100,
   contrast: 100,
   player: { level: 1, faction: '', ll: {}, rep: {} },
   known: false,
-  typed: [],
+  ...noPlans,
   room: null,
+  folded: false,
+  needs: true,
+  layers: true,
+  labels: false,
+  size: 100,
+  turns: {},
+  otherExits: false,
+  view: firstView,
 };
 
-function read(key: string, old: string): Prefs {
+/** The first release had other layers, and Factory twice. What was hidden then
+ *  stays hidden. */
+function renewed(old: Prefs): Prefs {
+  const late = (key: string) => key.startsWith(factoryNight);
+  const prefs = {
+    ...old,
+    mapId: mapIdOf(old.mapId),
+    customMaps: old.customMaps.filter((id) => !late(id)),
+    adjustments: Object.fromEntries(
+      Object.entries(old.adjustments).filter(([key]) => !late(key)),
+    ),
+  };
+  if (prefs.layered > 1) return prefs;
+  const kept = prefs.hidden.filter((l) => l !== 'lock');
+  return { ...prefs, layered: 2, hidden: [...new Set([...kept, ...rare])] };
+}
+function read(raw: string | null, old: string): Prefs {
   const parse = (raw: string | null) => {
     try {
       return JSON.parse(raw ?? '') as unknown;
@@ -67,8 +236,8 @@ function read(key: string, old: string): Prefs {
       return undefined;
     }
   };
-  const own = schema.safeParse(parse(localStorage.getItem(key)));
-  if (own.success) return own.data;
+  const own = schema.safeParse(parse(raw));
+  if (own.success) return renewed(own.data);
   // Take over only the picture settings of the current site.
   const before = schema
     .pick({
@@ -79,29 +248,26 @@ function read(key: string, old: string): Prefs {
       contrast: true,
     })
     .safeParse(parse(localStorage.getItem(old)));
-  return { ...defaultPrefs, ...(before.success ? before.data : {}) };
+  return renewed({
+    ...defaultPrefs,
+    ...(before.success ? before.data : {}),
+  });
 }
+export const savedPrefs = (mode: Mode, owner?: string) =>
+  new Saved<Prefs>(
+    localKey('prefs', mode, owner),
+    (raw) => read(raw, 'companion.prefs.' + (owner ?? 'local') + '.' + mode),
+    ['mapId', 'floor', 'folded', 'needs', 'view'],
+  );
 export function usePrefs(mode: Mode, owner?: string) {
-  const key = localKey('prefs', mode, owner);
-  const [prefs, set] = useState(() =>
-    read(key, 'companion.prefs.' + (owner ?? 'local') + '.' + mode),
-  );
-  const change = useCallback(
-    (part: Partial<Prefs> | ((now: Prefs) => Partial<Prefs>)) =>
-      set((now) => {
-        const next = {
-          ...now,
-          ...(typeof part === 'function' ? part(now) : part),
-        };
-        try {
-          localStorage.setItem(key, JSON.stringify(next));
-        } catch {
-          // The settings stay in memory for this visit.
-        }
-        return next;
-      }),
-    [key],
-  );
-  return { prefs, change };
+  const [saved] = useState(() => savedPrefs(mode, owner));
+  const prefs = useSyncExternalStore(saved.subscribe, saved.get);
+  return { prefs, change: saved.change };
 }
+/** Level 1 without any loyalty is what a player has who entered nothing. */
+export const judging = ({ judge, player: p }: Prefs) =>
+  judge ??
+  (p.level > 1 ||
+    p.faction !== '' ||
+    Object.keys(p.ll).length + Object.keys(p.rep).length > 0);
 export const isFloor = (f: string) => floors.includes(f);

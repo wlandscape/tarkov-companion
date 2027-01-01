@@ -1,0 +1,411 @@
+import { Copy, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { markerColors } from '../../types/domain';
+import { useApp } from '../context';
+import { cleanName, nameLength } from '../data/useSite';
+import { choicesOf, choiceText, thingsOn } from '../raid/things';
+import type { Crewmate } from '../room/crew';
+import { newCode, readCode } from '../room/cipher';
+import { roomLimit } from '../room/store';
+import { Code, Dialog } from '../ui/parts';
+import { go } from '../ui/route';
+import { clock, useNow } from '../ui/useNow';
+
+const shownItems =
+  '追加したタスクと達成状況、回る地点と鍵、脱出地点、場所の画像のリンク、開いているマップ、レイドの残り時間';
+
+function NameField({ problem }: { problem?: string }) {
+  const { name } = useApp();
+  return (
+    <label className="name-field">
+      自分の名前
+      <input
+        name="name"
+        required
+        pattern=".*\S.*"
+        maxLength={nameLength}
+        placeholder="例：momo"
+        autoComplete="off"
+        defaultValue={name}
+      />
+      <small>仲間の画面に表示される名前です（{nameLength}文字まで）。</small>
+      {problem && <small role="alert">{problem}</small>}
+    </label>
+  );
+}
+
+/** Live sharing with up to three others, without an account. */
+export function Room() {
+  const { live } = useApp();
+  return (
+    <section className="page room">
+      <h1>仲間</h1>
+      {live.code ? <Inside /> : <Outside />}
+    </section>
+  );
+}
+
+const privacy =
+  '招待リンクを知っている人は、だれでも参加できます。やり取りする内容は暗号化し、サーバーには保存しません。';
+
+function Outside() {
+  const { room, live, setName } = useApp();
+  const [wrong, fail] = useState(false),
+    [link, paste] = useState('');
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const name = cleanName(
+      String(new FormData(e.currentTarget).get('name') ?? ''),
+    );
+    const code = link.trim() ? readCode(link) : newCode();
+    fail(!code);
+    if (!name || !code) return;
+    setName(name);
+    room.open(code);
+  };
+  return (
+    <>
+      <p>
+        ルームに入ると、仲間の計画が自分の地図と一覧に自動で表示されます。最大
+        {roomLimit}人で使えます。ログインは不要です。
+      </p>
+      {live.problem === 'full' && (
+        <p role="alert">このルームは満員です（{roomLimit}人まで）。</p>
+      )}
+      <form onSubmit={submit}>
+        <NameField />
+        <label>
+          招待リンク
+          <input
+            autoComplete="off"
+            placeholder="新しく作る場合は、空欄のままにします"
+            value={link}
+            onChange={(e) => {
+              paste(e.target.value);
+              fail(false);
+            }}
+          />
+          {wrong && (
+            <small role="alert">
+              招待リンクを読み取れません。もう一度コピーして貼り付けてください。
+            </small>
+          )}
+        </label>
+        <button className="primary">
+          {link.trim() ? '参加する' : 'ルームを作る'}
+        </button>
+      </form>
+      <p className="note">
+        仲間に表示される内容：{shownItems}
+        。ピン、ルート、現在地は、共有を選んだものだけです。
+      </p>
+      <p className="note">{privacy}</p>
+    </>
+  );
+}
+
+/** Shown until the connection is there. The store keeps trying by itself. */
+function Waiting() {
+  const [late, turn] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => turn(true), 10000);
+    return () => clearTimeout(timer);
+  }, []);
+  return late ? (
+    <p role="alert">
+      サーバーに接続できません。自動で接続し直しています。接続できない状態が続く場合は、ルームから退出して、「レイド」画面の「仲間に共有する」からリンクを送ってください。
+    </p>
+  ) : (
+    <p role="status">
+      接続しています。接続できない間の変更は、つながったときに反映されます。
+    </p>
+  );
+}
+
+function Inside() {
+  const { live, room, crew, name, setName, notify, mode } = useApp();
+  const link = location.origin + location.pathname + '#/room/' + live.code;
+  const others = live.people.filter((p) => !crew.some((c) => c.id === p.id));
+  return (
+    <>
+      {!live.live && <Waiting />}
+      {live.problem === 'size' && (
+        <p role="alert">
+          データが大きすぎるため、ピンとルートを仲間に送れません。共有する数を減らしてください。
+        </p>
+      )}
+      <section>
+        <h2>招待</h2>
+        <div className="row">
+          <input
+            readOnly
+            className="grow"
+            aria-label="招待リンク"
+            value={link}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            type="button"
+            className={live.people.length ? undefined : 'primary'}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(link);
+                notify('招待リンクをコピーしました。');
+              } catch {
+                notify(
+                  'コピーできませんでした。招待リンクを選択してコピーしてください。',
+                );
+              }
+            }}
+          >
+            <Copy />
+            コピーする
+          </button>
+        </div>
+        <p className="note">{privacy}</p>
+      </section>
+      <section>
+        <h2>
+          メンバー{' '}
+          <small>
+            {live.people.filter((p) => p.online).length + 1}/{roomLimit}人
+          </small>
+        </h2>
+        <article className="friend">
+          <h3>
+            <Swatch turn={live.turn} />
+            {name}
+            <small>自分</small>
+          </h3>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const next = cleanName(
+                String(new FormData(e.currentTarget).get('name') ?? ''),
+              );
+              if (!next) return;
+              setName(next);
+              notify('名前を「' + next + '」に変更しました。');
+            }}
+          >
+            <input
+              name="name"
+              aria-label="自分の名前"
+              required
+              maxLength={nameLength}
+              autoComplete="off"
+              key={name}
+              defaultValue={name}
+            />
+            <button>名前を変更する</button>
+          </form>
+          {live.people.some((p) => p.person.name === name) && (
+            <p role="alert">
+              同じ名前のメンバーがいます。見分けられるように、どちらかの名前を変更してください。
+            </p>
+          )}
+        </article>
+        {crew.map((c) => (
+          <Member key={c.id} mate={c} />
+        ))}
+        {others.map((p) => (
+          <article className="friend" key={p.id}>
+            <h3>
+              {p.person.name}
+              <small>{p.online ? '接続中' : '離席中'}</small>
+            </h3>
+            <p className="note">
+              {p.person.mode === mode
+                ? '表示できる仲間の人数を超えています。'
+                : (p.person.mode === 'pve' ? 'PvE' : 'PvP') +
+                  'を表示しているため、計画は地図に表示していません。'}
+            </p>
+          </article>
+        ))}
+        {!live.people.length && (
+          <p className="note">
+            ほかのメンバーはいません。招待リンクを送ってください。
+          </p>
+        )}
+      </section>
+      <section>
+        <h2>共有する内容</h2>
+        <p className="note">常に表示：{shownItems}。</p>
+        <p className="note">
+          選んだものだけ：ピンは編集画面、ルートは「ルート」タブ、現在地は地図の「現在地」で共有を切り替えます。新しく追加するピンは、共有する設定になっています。
+        </p>
+      </section>
+      <section>
+        <h2>ルームからの退出</h2>
+        <p className="note">
+          自分の記録はこのブラウザに残ります。仲間の画面からは、自分の計画が消えます。
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            room.leave();
+            notify('ルームから退出しました。');
+          }}
+        >
+          退出する
+        </button>
+      </section>
+    </>
+  );
+}
+
+const Swatch = ({ turn }: { turn: number }) => {
+  const list = Object.values(markerColors);
+  return (
+    <span
+      className="swatch"
+      style={{ background: list[turn % list.length]!.hex }}
+    />
+  );
+};
+
+/** What one of the others is about to do, and how to go along. */
+function Member({ mate }: { mate: Crewmate }) {
+  const { catalog, map, openMap, room, book, setExit, exitOn, index } =
+    useApp();
+  const now = useNow(15000);
+  const { person, online } = mate;
+  const at = catalog.maps.find((m) => m.id === person.mapId),
+    raid = person.raid,
+    left = raid && raid.start + raid.minutes * 60000 - now;
+  const spots = at ? (person.spots[at.id] ?? []) : [];
+  const places = at
+    ? choiceText(
+        choicesOf(at, thingsOn(at, new Map(), new Set()), new Set(spots)),
+      )
+    : '';
+  const exit = at && person.exit.mapId === at.id ? person.exit.title : '',
+    own = at ? exitOn(book, at.id) : '';
+  const tasks = at ? (mate.mate.plans[at.id]?.tasks ?? []) : [];
+  return (
+    <article className="friend">
+      <h3>
+        <span
+          className="swatch"
+          style={{ background: markerColors[mate.color].hex }}
+        />
+        {mate.name}
+        <small>{online ? '接続中' : '離席中'}</small>
+        {!online && (
+          <button
+            type="button"
+            className="quiet square"
+            aria-label={mate.name + 'を一覧から外す'}
+            title="一覧から外す"
+            onClick={() => room.drop(mate.id)}
+          >
+            <X />
+          </button>
+        )}
+      </h3>
+      {at && (
+        <p>
+          <b>{at.name}</b>
+          {left !== null &&
+            raid!.mapId === at.id &&
+            (left > 0
+              ? '（レイド中、残り' + clock(left) + '）'
+              : '（レイド中）')}
+        </p>
+      )}
+      <p>
+        脱出地点：<b>{exit || '未定'}</b>
+      </p>
+      {places && <p>回る地点：{places}</p>}
+      {tasks.length > 0 ? (
+        <ul className="links">
+          {tasks.map((id) => {
+            const task = index.get(id)!;
+            return (
+              <li key={id}>
+                <a href={'#/tasks/' + id}>
+                  <Code task={task} />
+                  <span className="grow">{task.name}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="note">このマップのタスクは追加していません。</p>
+      )}
+      {at && (at !== map || (exit && exit !== own)) && (
+        <div className="row">
+          {at !== map && (
+            <button
+              type="button"
+              onClick={() => {
+                openMap(at.id);
+                go('raid');
+              }}
+            >
+              {at.name}を開く
+            </button>
+          )}
+          {at === map && exit && exit !== own && (
+            <button type="button" onClick={() => setExit(exit, at)}>
+              同じ脱出地点にする
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** Opened by an invitation link. Nothing is sent before the press. */
+export function Enter({ code: text }: { code: string }) {
+  const { room, live, setName } = useApp();
+  const close = () => go('raid', true);
+  const code = readCode(text);
+  const inside = code && code === live.code;
+  if (!code || !room.possible || inside)
+    return (
+      <Dialog title="ルームへの参加" close={close}>
+        <p>
+          {inside
+            ? 'このルームには参加済みです。'
+            : code
+              ? 'このサイトでは、ルームを利用できません。'
+              : '招待リンクを読み取れません。もう一度送ってもらってください。'}
+        </p>
+        <div className="dialog-foot">
+          <button type="button" className="primary" onClick={close}>
+            閉じる
+          </button>
+        </div>
+      </Dialog>
+    );
+  return (
+    <Dialog title="ルームへの参加" close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const name = cleanName(
+            String(new FormData(e.currentTarget).get('name') ?? ''),
+          );
+          if (!name) return;
+          setName(name);
+          room.open(code);
+          close();
+        }}
+      >
+        <p>参加すると、次の内容がルームの全員に表示されます。{shownItems}。</p>
+        {live.code && <p role="alert">今のルームからは退出します。</p>}
+        <NameField />
+        <div className="dialog-foot">
+          <button type="button" onClick={close}>
+            参加しない
+          </button>
+          <button className="primary">参加する</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

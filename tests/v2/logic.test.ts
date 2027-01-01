@@ -1,11 +1,13 @@
+import { floorAt, floorsOf, withFloors } from '../../src/v2/map/levels';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { project } from '../../src/features/map/world';
 import { blank, emptyProgress, type Book } from '../../src/types/raid';
+import table from '../../src/v2/data/codes.json';
 import { normalize } from '../../src/v2/data/normalize';
+import { codeIn, codesOf, placesOf } from '../../src/v2/logic/codes';
 import { kappaTasks, kappaView } from '../../src/v2/logic/kappa';
 import {
-  letter,
   pack,
   packNames,
   rankMaps,
@@ -20,10 +22,11 @@ import {
   setProgress,
   taskIndex,
 } from '../../src/v2/logic/progress';
-import { suggestStops } from '../../src/v2/logic/route';
+import { wikiPage } from '../../src/v2/data/places';
+import { suggestStops, untangle } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
-import { layLabels } from '../../src/v2/map/labels';
+import { layLabels, layNames, spread } from '../../src/v2/map/labels';
 import { turned } from '../../src/v2/map/projection';
 import {
   catalog,
@@ -80,12 +83,49 @@ it('explains why a task is locked and which ones are close', () => {
   expect(state(blank(), 'first').state).toBe('ready');
   const second = state(withDone('first'), 'second');
   expect(second).toMatchObject({ state: 'locked', soon: true });
-  expect(second.reasons[0]!.text).toBe('レベル 3 にする');
+  expect(second.reasons[0]!.text).toBe('プレイヤーレベル3に到達する');
   expect(
     state(withDone('first'), 'second', { ...newPlayer, level: 3 }).state,
   ).toBe('ready');
   expect(state(blank(), 'high').soon).toBeUndefined();
   expect(state(blank(), 'third').reasons[0]).toMatchObject({ task: 'second' });
+});
+it('judges nothing when it is told not to', () => {
+  const book = setProgress({ third: { status: 'active' } })(withDone('first'));
+  const { verdicts } = assess(data, book, newPlayer, false);
+  expect(
+    ['first', 'second', 'third', 'high'].map((id) => verdicts.get(id)),
+  ).toEqual([
+    { state: 'done', reasons: [] },
+    { state: 'open', reasons: [] },
+    { state: 'active', reasons: [] },
+    { state: 'open', reasons: [] },
+  ]);
+});
+it('tells the floor from the altitude, as the room numbers in the game do', () => {
+  const at = (key: string, x: number, altitude: number, z: number) =>
+    floorAt(key, project({ x, y: altitude, z }));
+  // Health resort, east wing 206 and 306, and a hill far away from it.
+  expect(at('shoreline', -285.8, 0.1, -92.9)).toBe('2F');
+  expect(at('shoreline', -285.8, 3.0, -92.9)).toBe('3F');
+  expect(at('shoreline', -333.8, -2.7, -80)).toBe('1F');
+  expect(at('shoreline', -214.3, -1, -361.8)).toBeUndefined();
+  expect(at('customs', 107, -4.7, -43.6)).toBe('B1');
+  expect(at('night-factory', 17.8, 8.7, 39.9)).toBe('3F');
+  expect(at('woods', 0, 30, 0)).toBeUndefined();
+});
+it('gives floors to places but keeps ground exits on every floor', () => {
+  const found = withFloors(data),
+    map = found.maps[0]!;
+  expect(
+    found.tasks.find((t) => t.id === 'first')!.goals[0]!.spots[0]!.floor,
+  ).toBe('1F');
+  expect(map.exits.map((e) => e.floor)).toEqual([undefined, undefined]);
+  expect(floorsOf('customs')).toEqual(['B1', '1F', '2F', '3F', '4F']);
+  // The saved catalog itself stays as it was downloaded.
+  expect(
+    data.tasks.find((t) => t.id === 'first')!.goals[0]!.spots[0]!.floor,
+  ).toBeUndefined();
 });
 it('raises the level from held tasks instead of asking again', () => {
   const held = setProgress({ high: { status: 'active' } })(withDone('first'));
@@ -123,6 +163,7 @@ it('ranks maps and collects what to carry for the chosen tasks', () => {
     '金のネックレス ×3',
     'ボルト ×5',
   ]);
+  expect(rows[0]!.title).toBe('寮の鍵 A（2種のいずれか）');
   const half = setCount(task('first'), task('first').goals[0]!, 2)(book);
   expect(pack([task('first')], customs, half).map((r) => r.label)).toContain(
     '金のネックレス',
@@ -151,14 +192,26 @@ it('lists open spots only and marks alternatives as candidates', () => {
   ).toEqual([true, true]);
   const done = setCount(task('second'), task('second').goals[0]!, 1)(blank());
   expect(spotsOn(task('second'), customs, done)).toEqual([]);
-  expect([letter(0), letter(25), letter(26)]).toEqual(['A', 'Z', 'AA']);
+});
+it('leaves no crossing in the way from the start to the exit', () => {
+  const at = (x: number, y = 0) => ({ x, y });
+  // The nearest stop first would pass the start again on the way to 7.
+  expect(untangle([at(11), at(12), at(7)], at(10), at(20))).toEqual([
+    at(7),
+    at(11),
+    at(12),
+  ]);
+  // Without an exit that way is the shorter one.
+  const stops = [at(11), at(12), at(7)];
+  expect(untangle(stops, at(10))).toEqual(stops);
+  expect(untangle([], at(0), at(1))).toEqual([]);
 });
 it('orders stops, takes one of several candidates and ends at the exit', () => {
   const exit = data.maps[0]!.exits.find((e) => e.title === 'Crossroads')!;
   const stops = suggestStops(
     ['first', 'second'].map((id) => ({ task: task(id), book: blank() })),
     customs,
-    null,
+    spotsOn(task('first'), customs, blank())[0]!,
     exit,
   );
   expect(stops.map((s) => s.name)).toEqual([
@@ -167,7 +220,7 @@ it('orders stops, takes one of several candidates and ends at the exit', () => {
     '脱出 Crossroads',
   ]);
   expect(stops[1]).toMatchObject({ x: project({ x: 100, y: 0, z: 0 }).x });
-  expect(suggestStops([], customs, null, exit)).toEqual([]);
+  expect(suggestStops([], customs, { x: 0, y: 0 }, exit)).toEqual([]);
 });
 
 it('finds earlier tasks and restores them after an undo', () => {
@@ -255,4 +308,118 @@ it('moves or hides names that would cover a mark', () => {
     [{ x: 100, y: 100 }],
   );
   expect(shift).not.toBe(0);
+});
+const sidesOf = (...args: Parameters<typeof layNames>) =>
+  layNames(...args).map((seat) => seat && seat.side);
+
+it('puts names on the free side of a mark, the important ones first', () => {
+  const mark = (x: number, y = 0) => ({ x, y, half: 12, width: 80 });
+  const marks = [mark(0), mark(60), mark(30), mark(300)];
+  // Between two marks there is room on one side only, or on none.
+  expect(sidesOf([marks[1]!, marks[0]!, marks[2]!, marks[3]!], marks)).toEqual([
+    'right',
+    'left',
+    null,
+    'right',
+  ]);
+  const view = { left: 0, top: -50, right: 350, bottom: 50 };
+  expect(sidesOf([marks[3]!], marks, view)).toEqual(['left']);
+  // Controls on top of the map count like marks.
+  const cover = { left: 105, top: -20, right: 400, bottom: 20 };
+  expect(
+    layNames([{ x: 100, y: 0, half: 5, width: 60 }], [], undefined, [cover]),
+  ).toEqual([{ side: 'left', far: 0 }]);
+  // The name of an exit is never left out. It may cover small marks only.
+  const exit = { x: 100, y: 0, half: 13, width: 60, firm: true };
+  const wall = [
+    { x: 50, y: 0, half: 20 },
+    { x: 150, y: 0, half: 20 },
+  ];
+  expect(sidesOf([exit], wall)).toEqual(['down']);
+  expect(sidesOf([exit], [...wall, { x: 100, y: 25, half: 9 }])).toEqual([
+    'up',
+  ]);
+  const dots = [25, -25].map((y) => ({ x: 100, y, half: 90, soft: true }));
+  expect(sidesOf([exit], [...wall, ...dots])).toEqual(['down']);
+  expect(sidesOf([exit], [{ x: 100, y: 0, half: 200 }])).toEqual(['right']);
+  // In a crowd it moves away rather than cover a neighbour.
+  const row = { x: 100, y: 0, half: 100 };
+  const crowd = [-25, 25].map((y) => ({ ...row, y, tall: 12 }));
+  const [seat] = layNames([exit], [{ ...row, tall: 12 }, ...crowd]);
+  expect(seat!.far).toBeGreaterThan(0);
+});
+
+it('names the wiki page of a task the way the wiki does', () => {
+  const page = 'https://wikiwiki.jp/eft/';
+  expect(wikiPage('Skier', 'Hindsight 20/20')).toBe(
+    page + 'Skier/Hindsight%2020/20',
+  );
+  expect(wikiPage('Skier', 'What’s on the Flash Drive?')).toBe(
+    page + "Skier/What's%20on%20the%20Flash%20Drive%3F",
+  );
+  expect(wikiPage('Ref', 'Balancing - Part 1 [PVE ZONE]')).toBe(
+    page + 'Ref/Balancing%20-%20Part%201',
+  );
+  expect(wikiPage('BTR 運転手', 'Discombobulate')).toBe(
+    page + 'BTR%20Driver/Discombobulate',
+  );
+  expect(wikiPage('Someone else', 'Task')).toBeUndefined();
+});
+
+it('gives every known task a code that must never change', () => {
+  const ids = Object.values(table).flat();
+  expect(new Set(ids).size).toBe(ids.length);
+  // These are in use between people. If one fails, the table was re-sorted.
+  const at = (code: string) =>
+    table[code[0] as keyof typeof table][Number(code.slice(1)) - 1];
+  expect(at('S6')).toBe('5979f9ba86f7740f6c3fe9f2'); // Chemical - Part 1
+  expect(at('S63')).toBe('596b43fb86f77457ca186186'); // The Extortionist
+  expect(at('R11')).toBe('675c085d59b0575973005f52'); // Break the Deal
+});
+it('gives a task the same code whatever the order or the records are', () => {
+  const codes = codesOf(data);
+  const other = codesOf({ ...data, tasks: [...data.tasks].reverse() });
+  expect([...other].sort()).toEqual([...codes].sort());
+  expect(new Set(codes.values()).size).toBe(data.tasks.length);
+  // Not in the table: the trader and three digits taken from the id.
+  expect(codes.get('first')).toBe('P232');
+  expect(codes.get('hunt')).toMatch(/^J\d{3}$/);
+});
+it('names the places of a task a, b and keeps them when a goal is done', () => {
+  const letters = placesOf(task('second'), customs);
+  expect(task('second').goals[0]!.spots.map((s) => letters.get(s))).toEqual([
+    'a',
+    'b',
+  ]);
+  expect([...placesOf(task('first'), customs).values()]).toEqual(['']);
+});
+it('understands a code however it is typed', () => {
+  expect(['s12', 'S 12', 'S-12a', 'Ｓ１２'].map(codeIn)).toEqual(
+    Array(4).fill('S12'),
+  );
+  expect(['S', '12', 'S1234', 'Setup 12'].map(codeIn)).toEqual(
+    Array(4).fill(undefined),
+  );
+});
+it('numbers hidden stashes from west to east as the map shows them', () => {
+  const { stashes } = data.maps.find((m) => m.id === customs)!;
+  expect(stashes!.map((s) => [s.n, s.kind])).toEqual([
+    [1, 'crate'],
+    [2, 'barrel'],
+  ]);
+  // Customs is turned by 180 degrees, so the west has the higher numbers.
+  expect(stashes![0]!.x).toBeGreaterThan(stashes![1]!.x);
+});
+it('moves codes apart, away from exits, and shrinks those without room', () => {
+  const mark = { x: 0, y: 0, width: 40, height: 24 };
+  const [first, second, ...rest] = spread(Array(20).fill(mark));
+  expect([first, second]).toEqual([
+    { x: 0, y: 0 },
+    { x: 0, y: -26 },
+  ]);
+  expect(rest.at(-1)).toBeNull();
+  expect(spread([mark], [mark])[0]).toEqual({ x: 0, y: -26 });
+  // The one in the middle moves, not the one that has room behind it.
+  const row = [0, 30, 60].map((x) => ({ ...mark, x }));
+  expect(spread(row).map((to) => to!.y)).toEqual([0, -26, 0]);
 });

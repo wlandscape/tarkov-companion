@@ -1,30 +1,74 @@
-import { ChevronDown } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useApp } from '../context';
-import { anywhere, belongsTo, goalsOn } from '../logic/plan';
+import { ChevronDown, Search, Share2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { noFilter, useApp } from '../context';
+import {
+  anywhere,
+  belongsTo,
+  goalsAt,
+  goalsOn,
+  spotsOn,
+  touches,
+} from '../logic/plan';
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
+import { stateText, type State } from '../logic/unlock';
+import { Shots } from '../pictures/Shots';
+import { Sketches, sketchesOf } from '../pictures/Sketches';
 import type { Task } from '../types';
-import { Dialog, Kinds, TaskMarks, TraderTag, useTrader } from '../ui/parts';
+import {
+  Code,
+  Dialog,
+  People,
+  PersonFilter,
+  Pick,
+  Kinds,
+  Segmented,
+  StateTag,
+  TaskHours,
+  TaskMarks,
+  TraderTag,
+  WikiLink,
+  PictureLink,
+} from '../ui/parts';
 import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
+import { Share } from './Share';
+import { ClearButton } from './Clear';
+import { ChosenSpots } from './Spots';
 
-export function TaskRow({ task }: { task: Task }) {
+/** Runs once for each press on a mark whose task is in the given list. */
+function useAsked(tasks: Task[], found: (index: number) => void) {
+  const { asked } = useApp();
+  const [seen, see] = useState(0);
+  const index = asked ? tasks.findIndex((t) => t.id === asked.task) : -1;
+  if (index < 0 || asked!.at === seen) return;
+  see(asked!.at);
+  found(index);
+}
+
+export function TaskRow({ task, state }: { task: Task; state?: State }) {
   const app = useApp();
-  const { book, map, letters, choose, warm, hot, state, picked, pick } = app;
-  const [open, toggle] = useState(false);
-  const { color } = useTrader(task.trader);
+  // Teammates' tasks have their own state here, apart from the own records.
+  const { plan: book, map, put, warm, hot, picked, pick, look } = app;
+  const [open, toggle] = useState(false),
+    row = useRef<HTMLLIElement>(null);
+  useAsked([task], () => toggle(true));
+  const at = app.asked?.task === task.id ? app.asked.at : 0;
+  useEffect(() => {
+    if (at) row.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [at]);
   if (!map) return null;
-  const chosen = progressOf(book, task.id).chosen,
-    letter = letters.get(task.id),
-    goals = goalsOn(task, map.id, book),
-    spots = goals.some((g) => g.spots.some((s) => s.mapId === map.id));
-  const with_ = state.friends.filter((m) => {
+  const { chosen, status } = progressOf(book, task.id),
+    goals = goalsAt(task, map.id),
+    others = task.goals.filter((g) => !goals.includes(g)),
+    spots = spotsOn(task, map.id, book, status === 'done');
+  const with_ = app.state.friends.filter((m) => {
     const p = progressOf(m.book, task.id);
     return p.status !== 'done' && (p.chosen || p.status === 'active');
   });
   return (
     <li
+      ref={row}
       className={
         'task' + (chosen ? ' chosen' : '') + (hot === task.id ? ' hot' : '')
       }
@@ -32,38 +76,54 @@ export function TaskRow({ task }: { task: Task }) {
       onPointerLeave={() => warm('')}
     >
       <div className="task-head">
-        <button
-          type="button"
-          role="checkbox"
-          className="pick"
-          aria-checked={chosen}
-          aria-label={task.name + ' をこのレイドに入れる'}
-          style={chosen ? { background: color, borderColor: color } : undefined}
-          onClick={() => choose([task], !chosen)}
-        >
-          {chosen ? (letter ?? '') : ''}
-        </button>
+        <Pick
+          name={task.name}
+          on={app.holds(task.id)}
+          change={(on) => put([task], on)}
+        />
         <button
           type="button"
           className="task-name"
           aria-expanded={open}
-          onClick={() => toggle(!open)}
+          onClick={() => {
+            toggle(!open);
+            // Opening a task also finds it on the map beside the list.
+            if (!open) {
+              pick(task.id);
+              look(spots);
+            } else if (picked === task.id) pick('');
+          }}
         >
-          <TraderTag id={task.trader} />
           <span className="grow">
             <span>
+              <Code task={task} />
               {task.name}
+              <People task={task} />
               <TaskMarks task={task} />
             </span>
-            {!open && <Kinds goals={goals} />}
+            <span className="result-info">
+              <TraderTag id={task.trader} />
+              <TaskHours
+                goals={status === 'done' ? goals : goalsOn(task, map.id, book)}
+              />
+              {state && <StateTag state={state} />}
+              {!open && (
+                <Kinds
+                  goals={
+                    status === 'done' ? goals : goalsOn(task, map.id, book)
+                  }
+                />
+              )}
+            </span>
             {with_.length > 0 && (
               <span className="with">
-                {with_.map((m) => m.name).join('、')} も対象
+                {with_.map((m) => m.name).join('、')}も対象
               </span>
             )}
           </span>
           <ChevronDown className="turn" />
         </button>
+        <WikiLink task={task} />
       </div>
       {open && (
         <div className="task-body">
@@ -72,18 +132,51 @@ export function TaskRow({ task }: { task: Task }) {
               <GoalLine key={g.id} task={task} goal={g} needs />
             ))}
           </ul>
+          {others.length > 0 && (
+            <>
+              <p className="note">このマップ以外で進める目標</p>
+              <ul className="goals">
+                {others.map((g) => (
+                  <GoalLine
+                    key={g.id}
+                    task={task}
+                    goal={g}
+                    needs
+                    locate={false}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+          <Sketches places={sketchesOf(task, app.codes.get(task.id)!, [map])} />
+          <PictureLink task={task} />
+          <Shots on={app.codes.get(task.id)!} name={task.name} />
           <div className="row">
-            {!chosen && spots && (
+            {app.guests.has(task.id) ? (
               <button
                 type="button"
-                onClick={() => pick(picked === task.id ? '' : task.id)}
-                aria-pressed={picked === task.id}
+                onClick={() => {
+                  if (app.mates.needs.get(task.id)!.includes(''))
+                    app.guide([task], false);
+                  app.choose([task], true);
+                }}
               >
-                地点を試しに表示
+                自分のタスクにする
               </button>
+            ) : (
+              <Segmented
+                label={task.name + 'の状態'}
+                value={status}
+                options={[
+                  ['open', '未受注'],
+                  ['active', '受注中'],
+                  ['done', '完了'],
+                ]}
+                change={(s) => app.setStatus(task, s)}
+              />
             )}
             <button type="button" onClick={() => go('tasks/' + task.id)}>
-              タスクの詳細
+              詳細を見る
             </button>
           </div>
         </div>
@@ -107,6 +200,10 @@ function Group({
 }) {
   const [all, more] = useState(false),
     [open, toggle] = useState(!closed);
+  useAsked(tasks, (i) => {
+    toggle(true);
+    if (i >= limit) more(true);
+  });
   if (!tasks.length) return null;
   const shown = all ? tasks : tasks.slice(0, limit);
   return (
@@ -132,7 +229,7 @@ function Group({
           </ul>
           {shown.length < tasks.length && (
             <button type="button" className="more" onClick={() => more(true)}>
-              残り {tasks.length - shown.length} 件を表示
+              残り{tasks.length - shown.length}件を表示する
             </button>
           )}
         </>
@@ -141,11 +238,77 @@ function Group({
   );
 }
 
+/** Finds any task of this map, also one that is locked or already done. */
+function Found({ found }: { found: Task[] }) {
+  const { map, book, verdicts, narrow } = useApp();
+  const [all, more] = useState(false),
+    [wide, widen] = useState(false);
+  const order: State[] = ['active', 'ready', 'open', 'locked', 'done'];
+  const state = (t: Task) => verdicts.get(t.id)?.state ?? 'locked';
+  const here = found
+    .filter(
+      (t) =>
+        t.goals.some((g) => g.maps.includes(map!.id)) ||
+        belongsTo(t, map!.id, book),
+    )
+    .sort((a, b) => order.indexOf(state(a)) - order.indexOf(state(b)));
+  const others = found.filter((t) => !here.includes(t));
+  useAsked(here, (i) => {
+    if (i >= 30) more(true);
+  });
+  return (
+    <section className="group">
+      <div className="found">
+        <h3 role="status">このマップに{here.length}件</h3>
+        <button type="button" className="link" onClick={() => narrow(noFilter)}>
+          絞り込みを解除する
+        </button>
+      </div>
+      <ul>
+        {(all ? here : here.slice(0, 30)).map((t) => (
+          <TaskRow key={t.id} task={t} state={state(t)} />
+        ))}
+      </ul>
+      {!all && here.length > 30 && (
+        <button type="button" className="more" onClick={() => more(true)}>
+          残り{here.length - 30}件を表示する
+        </button>
+      )}
+      {others.length > 0 && (
+        <button
+          type="button"
+          className="link"
+          aria-expanded={wide}
+          onClick={() => widen(!wide)}
+        >
+          {wide
+            ? 'このマップのタスクだけを表示する'
+            : 'ほかのマップなどの' + others.length + '件も表示する'}
+        </button>
+      )}
+      {wide && (
+        <ul className="links">
+          {others.map((t) => (
+            <li key={t.id}>
+              <a href={'#/tasks/' + t.id}>
+                <TraderTag id={t.trader} />
+                <span className="grow">{t.name}</span>
+                <StateTag state={state(t)} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function TaskTab() {
   const app = useApp();
-  const { map, catalog, book, verdicts, state, prefs } = app;
-  const { setPrefs, choose, change } = app;
-  const [profile, edit] = useState(false);
+  const { map, catalog, plan: book, verdicts, state, prefs, judged } = app;
+  const { setPrefs, choose, change, guide, filter, narrow, found } = app;
+  const [profile, edit] = useState(false),
+    [sharing, share] = useState(false);
   const lists = useMemo(() => {
     const mapId = map?.id ?? '';
     const pointed = (t: Task) =>
@@ -154,7 +317,11 @@ export function TaskTab() {
       ).length;
     const byUse = (a: Task, b: Task) => pointed(b) - pointed(a);
     const here = catalog.tasks.filter((t) => belongsTo(t, mapId, book));
-    const chosen = here.filter((t) => progressOf(book, t.id).chosen);
+    const chosen = here
+      .filter((t) => progressOf(book, t.id).chosen)
+      .sort(
+        (a, b) => Number(app.guests.has(a.id)) - Number(app.guests.has(b.id)),
+      );
     const free = here.filter((t) => !progressOf(book, t.id).chosen);
     const has = (t: Task, s: string) => verdicts.get(t.id)?.state === s;
     const wanted = (t: Task) =>
@@ -165,48 +332,109 @@ export function TaskTab() {
     return {
       chosen,
       active: free.filter((t) => has(t, 'active')).sort(byUse),
-      ready: free.filter((t) => has(t, 'ready')).sort(byUse),
-      friends: free.filter(
-        (t) => wanted(t) && !has(t, 'active') && !has(t, 'ready'),
+      ready: free.filter((t) => has(t, 'ready') || has(t, 'open')).sort(byUse),
+      friends: free.filter((t) => wanted(t) && has(t, 'locked')),
+      locked: free.filter((t) => has(t, 'locked') && !wanted(t)).sort(byUse),
+      done: catalog.tasks.filter(
+        (t) =>
+          has(t, 'done') && touches(t, mapId, app.book) && !chosen.includes(t),
       ),
       anywhere: catalog.tasks.filter(
         (t) =>
           has(t, 'active') && !belongsTo(t, mapId, book) && anywhere(t, book),
       ),
     };
-  }, [map, catalog, book, verdicts, state.friends]);
+  }, [map, catalog, book, app.book, app.guests, verdicts, state.friends]);
   // Goals only count in the game once the trader has handed out the task.
   const waiting = lists.chosen.filter(
     (t) => progressOf(book, t.id).status === 'open',
   );
-  const nothing = !Object.values(lists).some((l) => l.length);
+  const { chosen, active, ready, friends } = lists;
+  const nothing = ![chosen, active, ready, friends].some((l) => l.length);
+  const states: State[] = judged
+    ? ['active', 'ready', 'locked', 'done']
+    : ['active', 'open', 'done'];
+  const finder = (
+    <div className="finder">
+      <label className="search">
+        <Search />
+        <span className="hidden-text">このマップのタスクを検索</span>
+        <input
+          type="search"
+          placeholder="タスク名・番号（S12）・鍵・アイテム"
+          value={filter.words}
+          onChange={(e) => narrow({ words: e.target.value })}
+        />
+      </label>
+      <div className="fields">
+        <select
+          aria-label="トレーダーで絞り込む"
+          value={filter.trader}
+          onChange={(e) => narrow({ trader: e.target.value })}
+        >
+          <option value="">トレーダー</option>
+          {catalog.traders
+            .filter((t) => catalog.tasks.some((x) => x.trader === t.id))
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+        </select>
+        <select
+          aria-label="状態で絞り込む"
+          value={filter.state}
+          onChange={(e) => narrow({ state: e.target.value as State | '' })}
+        >
+          <option value="">状態</option>
+          {states.map((s) => (
+            <option key={s} value={s}>
+              {stateText[s]}
+            </option>
+          ))}
+        </select>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={filter.kappa}
+            onChange={(e) => narrow({ kappa: e.target.checked })}
+          />
+          Kappa
+        </label>
+      </div>
+    </div>
+  );
+  if (found)
+    return (
+      <>
+        {finder}
+        <Found found={found} />
+      </>
+    );
   return (
     <>
+      {finder}
       {!prefs.known && (
         <section className="setup">
           <p>
-            レベルとトレーダーの LL を入れると、着手できるタスクを絞り込めます。
+            プレイヤーレベルとトレーダーのLLを入力すると、受注可能なタスクを見分けられます。
           </p>
           <div className="row">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => edit(true)}
-            >
-              レベルと LL を入力
+            <button type="button" onClick={() => edit(true)}>
+              レベルとLLを入力する
             </button>
             <button
               type="button"
               className="quiet"
               onClick={() => setPrefs({ known: true })}
             >
-              あとで
+              あとで入力する
             </button>
           </div>
         </section>
       )}
       {profile && (
-        <Dialog title="レベルと LL" close={() => edit(false)}>
+        <Dialog title="プレイヤー情報" close={() => edit(false)}>
           <Profile />
           <div className="dialog-foot">
             <button
@@ -214,17 +442,37 @@ export function TaskTab() {
               className="primary"
               onClick={() => edit(false)}
             >
-              閉じて反映
+              閉じる
             </button>
           </div>
         </Dialog>
       )}
-      <Group title="このレイドで進める" tasks={lists.chosen} limit={99} />
+      <PersonFilter />
+      <Group
+        title="レイドに追加したタスク"
+        tasks={lists.chosen.filter((t) => app.shownFor(t.id))}
+        limit={99}
+      />
+      <ChosenSpots />
+      {(lists.chosen.length > 0 ||
+        app.spots.size > 0 ||
+        prefs.team.length > 0) && (
+        <div className="row share">
+          {!app.live.code && (
+            <button type="button" onClick={() => share(true)}>
+              <Share2 />
+              仲間に共有する
+            </button>
+          )}
+          <ClearButton from="raid" />
+        </div>
+      )}
+      {sharing && <Share close={() => share(false)} />}
       {waiting.length > 0 && (
         <p className="note waiting">
           <span>
-            未受注のタスクが {waiting.length}{' '}
-            件あります。出発前にトレーダーから受けてください。
+            未受注のタスクが{waiting.length}
+            件あります。レイド前にトレーダーから受注してください。
           </span>
           <button
             type="button"
@@ -235,46 +483,66 @@ export function TaskTab() {
                     waiting.map((t) => [t.id, { status: 'active' as const }]),
                   ),
                 ),
-                waiting.length + ' 件を受注中にしました。',
+                waiting.length + '件を受注中にしました。',
                 revertProgress(
-                  book,
+                  app.book,
                   waiting.map((t) => t.id),
                 ),
               )
             }
           >
-            受注した
+            受注中にする
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              choose(waiting, false);
+              guide(waiting, true);
+            }}
+          >
+            仲間のタスクにする
           </button>
         </p>
       )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
-          左の枠を押すと、このレイドに入れます。同じ文字が地図にも出ます。
+          ボックスを選択すると、タスクをレイドに追加できます。「S12」などの番号は地図のアイコンと同じで、仲間の画面でも共通です。
           {lists.active.length > 1 && (
             <button
               type="button"
               className="link"
               onClick={() => choose(lists.active, true)}
             >
-              受注中の {lists.active.length} 件をまとめて入れる
+              受注中の{lists.active.length}件をまとめて追加する
             </button>
           )}
         </p>
       )}
       <Group title="受注中" tasks={lists.active} />
-      <Group title="仲間が進めるタスク" tasks={lists.friends} />
-      <Group title="着手できる" tasks={lists.ready} />
+      <Group title="仲間が追加したタスク" tasks={lists.friends} />
       <Group
-        title="どのマップでも進む"
+        title={stateText[judged ? 'ready' : 'open']}
+        tasks={lists.ready}
+        limit={judged ? 12 : 40}
+      />
+      <Group
+        title="マップの指定がないタスク"
         tasks={lists.anywhere}
-        hint="場所の指定がない受注中のタスクです。"
+        hint="受注中のタスクのうち、どのマップでも進められるものです。"
         closed
       />
+      <Group
+        title="未解放"
+        tasks={lists.locked}
+        hint="入力したプレイヤー情報では、まだ受注条件を満たしていないタスクです。レイドには追加できます。"
+        closed
+      />
+      <Group title="完了" tasks={lists.done} closed />
       {nothing && (
         <div className="empty">
-          <p>このマップで進められるタスクはありません。</p>
+          <p>このマップで進めるタスクはありません。</p>
           <button type="button" onClick={() => go('tasks')}>
-            すべてのタスクを探す
+            すべてのタスクを見る
           </button>
         </div>
       )}

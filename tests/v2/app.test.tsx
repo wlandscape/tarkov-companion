@@ -15,9 +15,13 @@ import { createRuntime } from '../../src/app/runtime';
 import { backup, bookKey } from '../../src/repositories/book';
 import { blank, bookSchema } from '../../src/types/raid';
 import { App } from '../../src/v2/App';
+import type { Dial } from '../../src/v2/room/line';
+import { RoomStore } from '../../src/v2/room/store';
 import { localKey } from '../../src/v2/data/store';
+import { defaultPrefs, type Prefs } from '../../src/v2/data/usePrefs';
 import { setProgress } from '../../src/v2/logic/progress';
-import { raw } from './fixture';
+import type { Catalog } from '../../src/v2/types';
+import { customs, factory, prapor, raw } from './fixture';
 
 const stored = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../src/repositories/cache', () => ({
@@ -27,14 +31,21 @@ vi.mock('../../src/repositories/cache', () => ({
   },
 }));
 
+const list = vi.hoisted(() => ({ common: '' }));
+vi.mock('../../src/v2/pictures/common', () => list);
+
+const site = 'tarkov-companion.app2.site';
 let online = true,
   pictures = true;
 const requests: string[] = [];
 beforeEach(() => {
   localStorage.clear();
+  // Most tests are about the records of PvP. PvE is what a new visitor gets.
+  localStorage[site] = JSON.stringify({ mode: 'regular', name: 'momo' });
   stored.clear();
   requests.length = 0;
   online = pictures = true;
+  list.common = '';
   location.hash = '';
   vi.stubGlobal('innerWidth', 1440);
   vi.stubGlobal(
@@ -79,9 +90,18 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
+/** The link that the dialog offers, as the address of this page. */
+const shared = () =>
+  '#' +
+  screen
+    .getByLabelText<HTMLTextAreaElement>('共有する文章')
+    .value.split('#')
+    .at(-1)!;
 const saved = () =>
   bookSchema.parse(JSON.parse(localStorage[localKey('book', 'regular')]));
 const press = (name: string | RegExp) =>
@@ -91,17 +111,17 @@ const visit = (hash: string) =>
     location.hash = hash;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
-async function open() {
+async function open(dial?: Dial) {
   const runtime = await createRuntime({ mode: 'local' });
   await act(async () => {
     render(
       <StrictMode>
-        <App runtime={runtime} />
+        <App runtime={runtime} dial={dial} />
       </StrictMode>,
     );
   });
 }
-const ready = () => screen.findByLabelText('first name をこのレイドに入れる');
+const ready = () => screen.findByLabelText('first nameをレイドに追加する');
 
 it('plans, runs and records a raid without touching the current records', async () => {
   const old = JSON.stringify(blank());
@@ -110,35 +130,40 @@ it('plans, runs and records a raid without touching the current records', async 
   fireEvent.click(await ready());
   // Choosing is a plan; the trader still has to hand out the task.
   expect(saved().progress.first?.status).toBe('open');
-  press('受注した');
+  press('受注中にする');
   expect(screen.queryByText(/未受注のタスク/)).toBeNull();
   expect(saved().progress.first).toMatchObject({
     status: 'active',
     chosen: true,
   });
-  // The same letter stands in the list and on the map.
-  expect(document.querySelector('.mark-task')?.textContent).toBe('A');
+  // The same code stands in the list and on the map.
+  expect(document.querySelector('.mark-task')?.textContent).toBe('P232');
+  expect(document.querySelector('.task.chosen .code')?.textContent).toBe(
+    'P232',
+  );
   fireEvent.click(screen.getByRole('tab', { name: /^持ち物/ }));
-  fireEvent.click(screen.getByLabelText('金のネックレス ×3 を用意した'));
+  fireEvent.click(screen.getByLabelText('金のネックレス ×3を準備済みにする'));
   expect(saved().checklist).toEqual([
     { name: '金のネックレス ×3', done: true },
   ]);
   press(/^レイド開始/);
   expect(saved().start).toBeTypeOf('number');
   for (let i = 0; i < 3; i++)
-    fireEvent.click(screen.getAllByRole('button', { name: '1 増やす' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '1つ増やす' })[0]!);
   expect(saved().progress.first?.counts).toEqual({ hide: 3 });
-  press('レイドを終えて記録する');
+  press('レイドを終了して記録する');
   const dialog = document.querySelector('dialog')!;
   fireEvent.click(
-    within(dialog).getByLabelText('トレーダーに報告してタスクを完了にする'),
+    within(dialog).getByLabelText(
+      'トレーダーへの報告を済ませ、タスクを完了にする',
+    ),
   );
   fireEvent.click(
-    within(dialog).getByRole('button', { name: '記録して終える' }),
+    within(dialog).getByRole('button', { name: '記録して終了する' }),
   );
   expect(saved()).toMatchObject({ start: null, checklist: [] });
   expect(saved().progress.first?.status).toBe('done');
-  press(/^元に戻す: レイド/);
+  press(/^元に戻す：レイド/);
   expect(saved().progress.first?.status).toBe('active');
   expect(localStorage[bookKey('regular')]).toBe(old);
 });
@@ -147,17 +172,21 @@ it('shows the bundled drawing with its author and license', async () => {
   await waitFor(() => expect(document.querySelector('.drawing')).toBeTruthy());
   expect(
     screen
-      .getByRole('link', { name: '地図 Shebuka ほか' })
+      .getByRole('link', { name: '地図：Shebukaほか' })
       .getAttribute('href'),
   ).toBe('https://github.com/the-hideout/tarkov-dev-svg-maps');
   expect(screen.getByRole('link', { name: 'CC BY-NC-SA 4.0' })).toBeTruthy();
   const floor = screen.getByLabelText('階') as HTMLSelectElement;
   expect([...floor.options].map((o) => o.text)).toEqual([
-    '全部の階',
+    'すべての階',
     'B1',
     '1F',
     '2F',
     '3F',
+    '4F（画像なし）',
+    'B2',
+    '5F',
+    '屋上',
   ]);
   // One download serves every floor.
   await act(async () => {
@@ -172,7 +201,7 @@ it('finds, completes and restores tasks from the list', async () => {
   await open();
   await ready();
   await visit('#/tasks/third');
-  expect(screen.getByRole('heading', { name: 'third name' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /third name$/ })).toBeTruthy();
   // Finishing a later task also finishes the ones that must come before it.
   fireEvent.click(
     within(screen.getByRole('group', { name: /状態$/ })).getByRole('button', {
@@ -192,8 +221,8 @@ it('tells tasks for one faction apart', async () => {
   const name = (text: string) =>
     screen.getAllByText(text, { exact: false, selector: '.result-name' })[0]!
       .textContent;
-  expect(name('bear name')).toBe('bear nameBEAR');
-  expect(name('first name')).toBe('first nameKappa');
+  expect(name('bear name')).toBe('P300bear nameBEAR');
+  expect(name('first name')).toBe('P232first nameKappa');
 });
 it('shows Kappa as a separate view with its own checks', async () => {
   localStorage[bookKey('regular')] = JSON.stringify(
@@ -203,7 +232,7 @@ it('shows Kappa as a separate view with its own checks', async () => {
   await ready();
   await visit('#/tasks/kappa');
   expect(
-    screen.getByRole('heading', { name: 'Kappa コンテナまで' }),
+    screen.getByRole('heading', { name: 'Kappaコンテナの入手条件' }),
   ).toBeTruthy();
   fireEvent.click(screen.getByLabelText(/おもちゃ/));
   expect(Object.values(saved().progress).some((p) => p.counts.toy === 1)).toBe(
@@ -221,6 +250,30 @@ it('offers another try when the game data cannot be loaded', async () => {
     fireEvent.click(retry);
   });
   expect(await ready()).toBeTruthy();
+});
+it('renews data saved by an older version and keeps it when offline', async () => {
+  await open();
+  await ready();
+  cleanup();
+  const key = [...stored.keys()][0]!;
+  const data = stored.get(key) as Catalog;
+  const old = {
+    ...data,
+    version: 1,
+    tasks: data.tasks.map((t) => ({ ...t, wiki: undefined })),
+  };
+  stored.set(key, old);
+  online = false;
+  await open();
+  await ready();
+  expect(stored.get(key)).toBe(old);
+  cleanup();
+  online = true;
+  await open();
+  await ready();
+  await waitFor(() =>
+    expect((stored.get(key) as Catalog).tasks[0]!.wiki).toBeTruthy(),
+  );
 });
 it('opens without login in production and asks only for public data', async () => {
   vi.stubEnv('PROD', true);
@@ -241,6 +294,227 @@ it('opens without login in production and asks only for public data', async () =
     ),
   ).toEqual([]);
   vi.unstubAllEnvs();
+});
+it('finds any task of the map beside the map, also a finished one', async () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify(
+    setProgress({ first: { status: 'done' } })(blank()),
+  );
+  await open();
+  const field = await screen.findByLabelText('このマップのタスクを検索');
+  expect(screen.queryByLabelText('first nameをレイドに追加する')).toBeNull();
+  fireEvent.change(field, { target: { value: 'FIRST' } });
+  const row = (await ready()).closest('li')!;
+  expect(row.textContent).toContain('完了');
+  expect(row.textContent).toContain('Prapor');
+  fireEvent.change(field, { target: { value: 'no such task' } });
+  await screen.findByText('このマップに0件');
+});
+it('lets nobody guess a level, so a new visitor sees every task', async () => {
+  await open();
+  const groups = () =>
+    [...document.querySelectorAll('.group h3')].map((h) => h.textContent);
+  await ready();
+  expect(groups()).toEqual(['未受注3']);
+  expect(screen.queryByText('未解放')).toBeNull();
+  await visit('#/settings');
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'PraporのLL' })).getByRole(
+      'button',
+      { name: 'LL2' },
+    ),
+  );
+  await visit('#/raid');
+  expect(groups()).toEqual(['受注可能1', '未解放2']);
+  await visit('#/settings');
+  fireEvent.click(
+    screen.getByLabelText('受注可能なタスクと未解放のタスクを分けて表示する'),
+  );
+  await visit('#/raid');
+  expect(groups()).toEqual(['未受注3']);
+});
+it('narrows the tasks of the map by trader, state and Kappa', async () => {
+  await open();
+  await ready();
+  const pick = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  pick('状態で絞り込む', 'done');
+  await screen.findByText('このマップに0件');
+  pick('状態で絞り込む', '');
+  pick('トレーダーで絞り込む', prapor);
+  await screen.findByText('このマップに2件');
+  press(/^ほかのマップなどの/);
+  expect(
+    screen
+      .getAllByRole('link', { name: /third name/ })[0]!
+      .getAttribute('href'),
+  ).toBe('#/tasks/third');
+});
+it('shows the marks of the chosen floor and keeps the exits', async () => {
+  await open();
+  fireEvent.click(await ready());
+  const mark = (name: string) =>
+    document.querySelector('.mark-box[aria-label="' + name + '"]');
+  const floor = (value: string) =>
+    fireEvent.change(screen.getByLabelText('階'), { target: { value } });
+  await waitFor(() => expect(mark('P232 first name')).toBeTruthy());
+  floor('2F');
+  expect(mark('P232 first name')).toBeNull();
+  expect(mark('Crossroads')).toBeTruthy();
+  floor('1F');
+  expect(mark('P232 first name')).toBeTruthy();
+});
+it('switches each kind of mark, their names and the exits in the list', async () => {
+  await open();
+  await ready();
+  const marks = (look: string) =>
+    document.querySelectorAll('.mark-' + look).length;
+  press('表示');
+  // What was asked for at the start. The rest is a switch away.
+  const on = () =>
+    screen
+      .getAllByRole<HTMLInputElement>('switch')
+      .filter((s) => s.checked)
+      .map((s) => s.closest('label')!.querySelector('.grow')!.textContent);
+  expect(on()).toEqual([
+    '追加したタスク',
+    'PMCの脱出地点',
+    '漁る場所',
+    '隠しスタッシュ',
+    'タスクに必要な鍵',
+  ]);
+  expect(marks('rest')).toBe(0);
+  fireEvent.click(screen.getByLabelText('ほかのタスク'));
+  await waitFor(() => expect(marks('rest')).toBeGreaterThan(0));
+  fireEvent.click(screen.getByLabelText('ほかのタスク'));
+  expect(marks('rest')).toBe(0);
+  fireEvent.click(screen.getByLabelText('アイコン名を常に表示'));
+  expect(document.querySelector('.mark-name')!.textContent).toBe('Crossroads');
+  const exits = () =>
+    document.querySelectorAll('.leaflet-marker-pane .mark-exit').length;
+  expect(exits()).toBe(1);
+  fireEvent.click(screen.getByLabelText('PMCの脱出地点'));
+  expect(exits()).toBe(0);
+  // Asking for an exit in the list shows just this one, and keeps the switches.
+  fireEvent.click(screen.getByRole('tab', { name: 'マップ情報' }));
+  for (const name of [/^Crossroads/, /^Old Road/]) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(exits()).toBe(1);
+  }
+  expect(on()).not.toContain('PMCの脱出地点');
+  expect(on()).not.toContain('Scavの脱出地点');
+});
+it('fetches the game data again from the header and the settings', async () => {
+  await open();
+  await ready();
+  // The header only offers it once the data is some days old.
+  expect(
+    screen.queryByRole('button', { name: /^ゲームデータを更新する/ }),
+  ).toBeNull();
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now + 4 * 86400000);
+  cleanup();
+  await open();
+  await ready();
+  await visit('#/settings');
+  for (const name of [/^ゲームデータを更新する/, '最新のデータに更新する']) {
+    const before = requests.length;
+    press(name);
+    await waitFor(() => expect(requests.length).toBeGreaterThan(before));
+    await screen.findByText('ゲームデータを更新しました。');
+    press('通知を閉じる');
+  }
+});
+it('opens a task in the list when its mark on the map is pressed', async () => {
+  await open();
+  await ready();
+  const mark = () =>
+    document.querySelector<HTMLElement>('.mark-box[aria-label$="first name"]');
+  press('表示');
+  fireEvent.click(screen.getByLabelText('ほかのタスク'));
+  await waitFor(() => expect(mark()).toBeTruthy());
+  fireEvent.click(mark()!);
+  const row = [...document.querySelectorAll('.task-name')].find((e) =>
+    e.textContent.startsWith('P232first name'),
+  );
+  expect(row?.getAttribute('aria-expanded')).toBe('true');
+  // The state can be changed right there.
+  const states = within(
+    screen.getByRole('group', { name: 'first nameの状態' }),
+  );
+  fireEvent.click(states.getByRole('button', { name: '受注中' }));
+  expect(saved().progress.first?.status).toBe('active');
+  fireEvent.click(
+    within(screen.getByRole('region', { name: '選択した地点' })).getByRole(
+      'button',
+      { name: '閉じる' },
+    ),
+  );
+  expect(screen.queryByRole('region', { name: '選択した地点' })).toBeNull();
+});
+it('narrows the map together with the list and keeps the filter', async () => {
+  await open();
+  await ready();
+  const places = () =>
+    document.querySelectorAll('.mark-rest, .mark-active').length;
+  // Only a filter brings up the tasks that are not in the raid.
+  expect(places()).toBe(0);
+  fireEvent.change(screen.getByLabelText('このマップのタスクを検索'), {
+    target: { value: 'ネックレス' },
+  });
+  await screen.findByText('このマップに1件');
+  const found = places();
+  expect(found).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('tab', { name: '持ち物' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'タスク' }));
+  expect(screen.getByText('このマップに1件')).toBeTruthy();
+  expect(places()).toBe(found);
+  press('絞り込みを解除する');
+  expect(places()).toBe(0);
+});
+it('goes from the page of a task to its place on the map', async () => {
+  await open();
+  await ready();
+  await visit('#/tasks/first');
+  press(/^Customsの地点を見る/);
+  await waitFor(() => expect(window.location.hash).toBe('#/raid'));
+  const card = await screen.findByRole('region', { name: '選択した地点' });
+  expect(within(card).getByRole('heading').textContent).toBe('P232 first name');
+});
+it('folds the plan away, remembers it, and always shows the raid time', async () => {
+  await open();
+  await ready();
+  const time = () => document.querySelector('.timer')?.textContent;
+  // Before a raid, the field in the plan already has the length.
+  expect(time()).toBeUndefined();
+  press('計画を隠す');
+  cleanup();
+  await open();
+  await screen.findByRole('button', { name: '計画を表示する' });
+  press('計画を表示する');
+  press(/^レイド開始/);
+  expect(document.querySelector('.clock')!.textContent).toMatch(/^\d+:\d\d/);
+  press('計画を隠す');
+  expect(time()).toMatch(/^レイドの残り時間\d+:\d\d$/);
+});
+it('keeps the settings that were saved before folding existed', async () => {
+  const key = localKey('prefs', 'regular');
+  await open();
+  await ready();
+  press('計画を隠す');
+  cleanup();
+  // Only the fields of the first published version.
+  const { folded, layers, labels, size, ...old } = JSON.parse(
+    localStorage[key]!,
+  );
+  expect([folded, layers, labels, size]).toEqual([true, true, false, 100]);
+  old.player.level = 42;
+  localStorage[key] = JSON.stringify(old);
+  await open();
+  await visit('#/settings');
+  expect(
+    (screen.getByLabelText('プレイヤーレベル') as HTMLInputElement).value,
+  ).toBe('42');
+  expect(JSON.parse(localStorage[key]!).player.level).toBe(42);
 });
 const pin = {
   id: crypto.randomUUID(),
@@ -267,9 +541,12 @@ it.each([true, false])(
     await visit('#/settings');
     const text = backup({ ...blank(), pins: [pin] }, 'regular', 'pins');
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('書き出したファイルから復元'), {
-        target: { files: [{ size: text.length, text: async () => text }] },
-      });
+      fireEvent.change(
+        screen.getByLabelText('書き出したファイルから復元する'),
+        {
+          target: { files: [{ size: text.length, text: async () => text }] },
+        },
+      );
     });
     const dialog = document.querySelector('dialog')!;
     // Another tab finishes a task while the question is open.
@@ -284,7 +561,7 @@ it.each([true, false])(
     expect(saved().pins.map((p) => p.name)).toEqual(['復元したピン']);
     expect(saved().progress.first?.status).toBe('done');
     // Undo gives back the pins only.
-    press(/^元に戻す: 記録を復元/);
+    press(/^元に戻す：記録を復元/);
     expect(saved().pins).toEqual([]);
     expect(saved().progress.first?.status).toBe('done');
   },
@@ -294,17 +571,17 @@ it('does not clear what another tab saved while the question was open', async ()
   await open();
   await ready();
   await visit('#/settings');
-  press('ワイプ後に記録を空にする');
+  press('記録をすべて削除する');
   localStorage[key] = JSON.stringify(
     setProgress({ first: { status: 'done' } })(saved()),
   );
-  press('空にする');
+  press('削除する');
   expect(saved().progress.first?.status).toBe('done');
-  expect(screen.getByRole('alert').textContent).toContain('置き換えていません');
-  press('ワイプ後に記録を空にする');
-  press('空にする');
+  expect(screen.getByRole('alert').textContent).toContain('処理を中止しました');
+  press('記録をすべて削除する');
+  press('削除する');
   expect(saved()).toEqual(blank());
-  press(/^元に戻す: 記録を空に/);
+  press(/^元に戻す：記録をすべて削除/);
   expect(saved().progress.first?.status).toBe('done');
 });
 it('never shows or changes the records of an account on the same device', async () => {
@@ -322,18 +599,40 @@ it('never shows or changes the records of an account on the same device', async 
   expect(saved()).toEqual(blank());
   await visit('#/settings');
   expect(
-    screen.queryByRole('button', { name: '現在の版の記録を写し直す' }),
+    screen.queryByRole('button', {
+      name: '現行バージョンの記録を取り込み直す',
+    }),
   ).toBeNull();
-  press('ワイプ後に記録を空にする');
-  press('空にする');
+  press('記録をすべて削除する');
+  press('削除する');
   for (const [key, value] of Object.entries(theirs))
     expect(localStorage[key]).toBe(value);
+});
+it('links every task to its wiki page wherever tasks are listed', async () => {
+  const page = 'https://wikiwiki.jp/eft/Prapor/first%20name';
+  const links = () =>
+    screen
+      .getAllByRole('link', { name: 'first nameをwikiwiki.jpで開く' })
+      .map((a) => (a as HTMLAnchorElement).href);
+  await open();
+  await ready();
+  expect(links()).toEqual([page]);
+  // Pictures of the place are only linked, for tasks that have any.
+  expect(document.querySelector('.pictures')).toBeNull();
+  fireEvent.click(document.querySelector('.task-name')!);
+  expect(
+    screen.getByRole<HTMLAnchorElement>('link', { name: /^場所の画像を見る/ })
+      .href,
+  ).toBe('https://escapefromtarkov.fandom.com/wiki/first#Guide');
+  await visit('#/tasks');
+  expect(links()).toEqual(expect.arrayContaining([page]));
+  expect(new Set(links())).toEqual(new Set([page]));
 });
 it('offers to copy records only where the current site has some', async () => {
   await open();
   await ready();
   await visit('#/settings');
-  const name = '現在の版の記録を写し直す';
+  const name = '現行バージョンの記録を取り込み直す';
   expect(screen.queryByRole('button', { name })).toBeNull();
   cleanup();
   localStorage[bookKey('regular')] = JSON.stringify(
@@ -341,4 +640,917 @@ it('offers to copy records only where the current site has some', async () => {
   );
   await open();
   expect(await screen.findByRole('button', { name })).toBeTruthy();
+});
+it('opens the plan of a teammate without touching the own records', async () => {
+  const before = setProgress({ first: { status: 'done' } })(blank());
+  localStorage[localKey('book', 'regular')] = JSON.stringify(before);
+  await open();
+  await screen.findByLabelText('このマップのタスクを検索');
+  await visit('#/join/regular/customs/Crossroads/P232-P999.1.B');
+  const dialog = document.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('仲間の計画：Customs');
+  expect(dialog.textContent).toContain('1件のタスクが、このブラウザのデータに');
+  // Nothing happens before it is agreed to.
+  expect(document.querySelector('.mark-task')).toBeNull();
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'レイドに追加する' }),
+  );
+  expect(document.querySelector('.mark-task')?.textContent).toBe('P232B');
+  expect(document.querySelector('.task.chosen .guest')!.textContent).toBe('B');
+  expect(saved().exit).toBe('Crossroads');
+  // The things to carry are up to the teammate.
+  fireEvent.click(screen.getByRole('tab', { name: /^持ち物/ }));
+  const theirs = screen.getByRole('heading', {
+    name: '仲間のタスクに必要なもの',
+  }).parentElement!;
+  expect(theirs.textContent).toContain('金のネックレス');
+  expect(theirs.querySelector('input')).toBeNull();
+  press(/^レイド開始/);
+  fireEvent.click(
+    within(document.querySelector('#plan-panel')!).getByRole('checkbox'),
+  );
+  expect(document.querySelector('.mark-task')).toBeNull();
+  press('レイドを終了して記録する');
+  expect(document.querySelector('dialog')!.textContent).toContain(
+    '記録する自分のタスクはありません',
+  );
+  expect(saved().progress).toEqual(before.progress);
+});
+it('asks before it changes the mode for a plan, and explains a broken link', async () => {
+  await open();
+  await ready();
+  await visit('#/join/pve/customs/-/P232.1.B');
+  press('PvEに切り替える');
+  await waitFor(() =>
+    expect(document.querySelector('dialog')?.textContent).toContain(
+      'first name',
+    ),
+  );
+  await visit('#/join/regular/nowhere/-/P232.1.B');
+  expect(document.querySelector('dialog')?.textContent).toContain(
+    'リンクを読み取れません',
+  );
+});
+it('offers the plan as text with the map, the names and the tasks', async () => {
+  await open();
+  fireEvent.click(await ready());
+  press('仲間に共有する');
+  const text = screen.getByLabelText<HTMLTextAreaElement>('共有する文章').value;
+  expect(text.split('\n')).toEqual([
+    'Customs（PvP）',
+    '【momo】',
+    'P232 first name',
+    expect.stringMatching(/#\/join\/regular\/customs\/-\/P232\.\w{6}\.momo$/),
+  ]);
+  press('コピーする');
+  await screen.findByText(/コピーできませんでした/);
+});
+it('keeps lists, exit and clock within reach during a raid', async () => {
+  await open();
+  fireEvent.click(await ready());
+  press(/^レイド開始/);
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  expect(tab(/^進行/).getAttribute('aria-selected')).toBe('true');
+  expect(screen.queryByText('地図の表示項目')).toBeNull();
+  // The names of the exits show without pointing at them.
+  expect(document.querySelector('.mark-exit')!.textContent).toContain(
+    'Crossroads',
+  );
+  const start = saved().start!;
+  press('−1分');
+  expect(saved().start).toBe(start - 60000);
+  press('＋1分');
+  expect(saved().start).toBe(start);
+  fireEvent.change(screen.getByLabelText('脱出地点'), {
+    target: { value: 'Crossroads' },
+  });
+  expect(saved().exit).toBe('Crossroads');
+  // A task that a teammate names can still be found and added.
+  fireEvent.click(tab(/^タスク/));
+  const second = [...document.querySelectorAll('.task')].find((e) =>
+    e.textContent.includes('second name'),
+  )!;
+  const code = second.querySelector('.code')!.textContent;
+  fireEvent.change(screen.getByLabelText('このマップのタスクを検索'), {
+    target: { value: code.toLowerCase() + 'b' },
+  });
+  await screen.findByText('このマップに1件');
+  fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+  fireEvent.click(tab(/^進行/));
+  expect(
+    [...document.querySelectorAll('.live-task .code')].map(
+      (e) => e.textContent,
+    ),
+  ).toEqual(['P232', code]);
+  // Its two candidates are told apart by a letter, on the map as well.
+  expect(
+    [...document.querySelectorAll('.live-places button')].map(
+      (e) => e.textContent,
+    ),
+  ).toEqual(['', 'a', 'b']);
+  expect(
+    [...document.querySelectorAll('.mark-task')].map((e) => e.textContent),
+  ).toEqual(expect.arrayContaining([code + 'a', code + 'b']));
+});
+it('shows hidden stashes with a drawing and a link to the real thing', async () => {
+  await open();
+  await ready();
+  const marks = () => [
+    ...document.querySelectorAll<HTMLElement>('.mark-box:has(.mark-stash)'),
+  ];
+  await waitFor(() => expect(marks()).toHaveLength(2));
+  // One stop of the Tab key for all of them, then the arrow keys.
+  expect(marks().map((e) => e.tabIndex)).toEqual([0, -1]);
+  marks()[0]!.focus();
+  fireEvent.keyDown(marks()[0]!, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(marks()[1]);
+  fireEvent.click(marks()[1]!);
+  const card = screen.getByRole('region', { name: '選択した地点' });
+  expect(within(card).getByRole('heading').textContent).toBe('隠しスタッシュ2');
+  expect(
+    within(card).getByRole('img', { name: '隠しバレルの見た目のイラスト' }),
+  ).toBeTruthy();
+  expect(
+    within(card).getByRole<HTMLAnchorElement>('link', {
+      name: '実物の写真を見る（英語版Wiki）',
+    }).href,
+  ).toBe('https://escapefromtarkov.fandom.com/wiki/Buried_barrel_cache');
+  // The wiki has a photo of the crate at this very place on Customs.
+  fireEvent.click(marks()[0]!);
+  expect(
+    screen.getByRole<HTMLAnchorElement>('link', {
+      name: 'この場所の写真を見る（英語版Wiki）',
+    }).href,
+  ).toBe(
+    'https://escapefromtarkov.fandom.com/wiki/File:CustomsIMAdminGateCache.png',
+  );
+  press('表示');
+  fireEvent.click(screen.getByLabelText(/隠しスタッシュ$/));
+  expect(marks()).toHaveLength(0);
+});
+
+it('starts in PvE, keeps the chosen mode and points to older PvP records', async () => {
+  delete localStorage[site];
+  const pressed = () =>
+    within(screen.getByRole('group', { name: 'ゲームモード' })).getByRole(
+      'button',
+      { pressed: true },
+    ).textContent;
+  await open();
+  await ready();
+  expect(pressed()).toBe('PvE');
+  expect(requests.some((r) => r.includes('/pve/'))).toBe(true);
+  expect(screen.queryByText(/最初に開くゲームモード/)).toBeNull();
+  cleanup();
+  localStorage.clear();
+  localStorage[localKey('book', 'regular')] = JSON.stringify(blank());
+  await open();
+  await ready();
+  expect(pressed()).toBe('PvE');
+  press('PvPの記録を開く');
+  await waitFor(() => expect(pressed()).toBe('PvP'));
+  expect(screen.queryByText(/最初に開くゲームモード/)).toBeNull();
+  cleanup();
+  await open();
+  await ready();
+  expect(pressed()).toBe('PvP');
+});
+it('gathers the plans of a group in one link and shows who needs what', async () => {
+  await open();
+  await ready();
+  await visit('#/join/regular/customs/-/P232.1.B/.1.C');
+  press('レイドに追加する');
+  const second = screen.getByLabelText('second nameをレイドに追加する');
+  fireEvent.click(second);
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  // The task of B was taken out of the raid. As an own one it comes back.
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  press('仲間に共有する');
+  const link = shared();
+  expect(link).toMatch(
+    /customs\/-\/P232-\w\d{3}\.\w{6}\.momo\/\.1\.B\/\.1\.C$/,
+  );
+  // The next one opens the link of two people who both need the first task.
+  cleanup();
+  localStorage.clear();
+  localStorage[site] = JSON.stringify({ mode: 'regular', name: 'D' });
+  location.hash = '';
+  await open();
+  fireEvent.click(await ready());
+  await visit(link.replace('/.1.B', '/P232.1.B'));
+  press('レイドに追加する');
+  const row = screen
+    .getByLabelText('first nameをレイドに追加する')
+    .closest('li')!;
+  expect([...row.querySelectorAll('.guest')].map((e) => e.textContent)).toEqual(
+    ['自分', 'B', 'momo'],
+  );
+  const codes = () =>
+    [...document.querySelectorAll('.mark-task')].map(
+      (e) => e.firstChild!.textContent + e.querySelector('small')!.textContent,
+    );
+  expect(codes()).toContain('P232BDM');
+  expect(codes()).toHaveLength(3);
+  // Only the tasks of one person, in the list and on the map.
+  const people = screen.getByRole('group', {
+    name: '誰のタスクを表示するか',
+  });
+  fireEvent.click(within(people).getByRole('button', { name: 'B' }));
+  expect(codes()).toEqual(['P232BDM']);
+  fireEvent.click(within(people).getByRole('button', { name: 'C' }));
+  expect(codes()).toEqual([]);
+  fireEvent.click(within(people).getByRole('button', { name: '全員' }));
+  // A fifth person needs the place of somebody else.
+  await visit('#/join/regular/customs/-/P232.2.E');
+  const add = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'レイドに追加する',
+  });
+  expect(add.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'C' }));
+  expect(add.disabled).toBe(false);
+  fireEvent.click(add);
+  press('仲間に共有する');
+  expect(shared()).toMatch(/\.D\/P232\.1\.B\/P232\.2\.E\/.*\.momo$/);
+});
+it('asks for a name before it makes a link', async () => {
+  localStorage[site] = JSON.stringify({ mode: 'regular' });
+  await open();
+  fireEvent.click(await ready());
+  press('仲間に共有する');
+  expect(screen.queryByLabelText('共有する文章')).toBeNull();
+  const copy = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'コピーする',
+  });
+  expect(copy.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText(/^自分の名前/), {
+    target: { value: ' もも ' },
+  });
+  expect(shared()).toContain(encodeURIComponent('もも'));
+  expect(JSON.parse(localStorage[site])).toEqual({
+    mode: 'regular',
+    name: 'もも',
+  });
+});
+it('lists what to bring above the map, and folds the list into one line', async () => {
+  await open();
+  expect(screen.queryByRole('region', { name: '必要なもの' })).toBeNull();
+  fireEvent.click(await ready());
+  const bar = () => within(screen.getByRole('region', { name: '必要なもの' }));
+  const head = () => bar().getByRole('button', { name: /^必要なもの/ });
+  // The key and the three necklaces of the task, with its code.
+  expect(head().textContent).toBe('必要なもの0/2');
+  expect(
+    bar()
+      .getAllByRole('list')
+      .map((l) => l.getAttribute('aria-label')),
+  ).toEqual(['鍵', '設置・使用']);
+  expect(
+    bar().getByText('金のネックレス ×3').closest('li')!.querySelector('.code')!
+      .textContent,
+  ).toBe('P232');
+  // A tick here is the same as one in the list of things to carry.
+  fireEvent.click(bar().getByLabelText('金のネックレス ×3'));
+  expect(head().textContent).toBe('必要なもの1/2');
+  fireEvent.click(screen.getByRole('tab', { name: /^持ち物/ }));
+  expect(
+    screen.getByLabelText<HTMLInputElement>('金のネックレス ×3を準備済みにする')
+      .checked,
+  ).toBe(true);
+  fireEvent.click(head());
+  expect(head().getAttribute('aria-expanded')).toBe('false');
+  expect(bar().queryByRole('list')).toBeNull();
+  // The choice outlasts a reload.
+  cleanup();
+  await open();
+  await screen.findByRole('region', { name: '必要なもの' });
+  expect(head().getAttribute('aria-expanded')).toBe('false');
+  // So does the open tab. Without tasks there is nothing to bring.
+  expect(
+    screen.getByRole('tab', { name: /^持ち物/ }).getAttribute('aria-selected'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('tab', { name: /^タスク/ }));
+  fireEvent.click(
+    await screen.findByLabelText<HTMLInputElement>(
+      /first nameをレイド(に追加する|から外す)/,
+    ),
+  );
+  expect(screen.queryByRole('region', { name: '必要なもの' })).toBeNull();
+});
+it('outlines a task in the same colour in the list, on the map and above it', async () => {
+  await open();
+  fireEvent.click(await ready());
+  fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+  const border = (e: Element | null) => (e as HTMLElement).style.borderColor;
+  const row = (name: string) =>
+    [...document.querySelectorAll('.task.chosen')].find((e) =>
+      e.textContent.includes(name),
+    )!;
+  const first = border(row('first name').querySelector('.code'));
+  expect(first).toMatch(/^rgb/);
+  expect(border(row('second name').querySelector('.code'))).not.toBe(first);
+  expect(border(document.querySelector('.kit .code'))).toBe(first);
+  const mark = [...document.querySelectorAll<HTMLElement>('.mark-task')].find(
+    (e) => e.textContent === 'P232',
+  )!;
+  const probe = document.createElement('i');
+  probe.style.borderColor = mark.style.getPropertyValue('--ring');
+  expect(probe.style.borderColor).toBe(first);
+  // Tasks that are not in the raid stay plain.
+  expect(border(document.querySelector('.task:not(.chosen) .code'))).toBe('');
+});
+it('opens Factory where the night version was open in an older version', async () => {
+  const key = localKey('prefs', 'regular');
+  await open();
+  await ready();
+  cleanup();
+  const old = JSON.parse(localStorage[key] ?? '{}') as Record<string, unknown>;
+  localStorage[key] = JSON.stringify({
+    ...defaultPrefs,
+    ...old,
+    mapId: '59fc81d786f774390775787e',
+    customMaps: ['59fc81d786f774390775787e', 'customs'],
+  });
+  await open();
+  await waitFor(() =>
+    expect(document.querySelector('.picker-now strong')!.textContent).toBe(
+      'factory',
+    ),
+  );
+});
+it('puts a place into the raid from the list and takes all of them out', async () => {
+  await open();
+  await ready();
+  fireEvent.click(screen.getByRole('tab', { name: 'マップ情報' }));
+  press(/^漁る場所/);
+  const stashes = () => [
+    ...document.querySelectorAll<HTMLElement>('.numbers button'),
+  ];
+  const taken = () =>
+    stashes().filter((s) => s.getAttribute('aria-checked') === 'true').length;
+  expect(stashes()).toHaveLength(2);
+  fireEvent.click(stashes()[0]!);
+  fireEvent.click(stashes()[1]!);
+  expect(taken()).toBe(2);
+  const prefs = () =>
+    JSON.parse(localStorage[localKey('prefs', 'regular')]) as {
+      spots: Record<string, string[]>;
+    };
+  await waitFor(() => expect(Object.values(prefs().spots)[0]).toHaveLength(2));
+  press('すべて外す');
+  expect(taken()).toBe(0);
+  // It was a slip of the hand.
+  press(/^元に戻す/);
+  expect(taken()).toBe(2);
+});
+it('finds a key, marks it as owned, packs it, and remembers all of it', async () => {
+  const data: Record<string, unknown> = raw();
+  const marked = '5780cf7f2459777de4559322',
+    bunker = '5d80c60f86f77440373c4ece';
+  const maps = (data.maps as { maps: Record<string, { locks?: object[] }> })
+    .maps;
+  const at = (x: number) => ({ x, y: 0, z: x });
+  maps[customs]!.locks!.push({ position: at(50), key: marked });
+  maps[factory]!.locks = [{ position: at(20), key: bunker }];
+  Object.assign(data.items_ja as object, {
+    [marked + ' Name']: 'マークの刻まれた鍵',
+    [marked + ' ShortName']: 'Dorm mrk.',
+    [bunker + ' Name']: '兵舎の鍵',
+  });
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
+  );
+  await open();
+  await ready();
+  const tab = () => fireEvent.click(screen.getByRole('tab', { name: /^鍵/ }));
+  const rows = () =>
+    [...document.querySelectorAll('#plan-panel .item .plain')].map(
+      (e) => e.firstChild!.firstChild!.textContent,
+    );
+  const search = (value: string) =>
+    fireEvent.change(screen.getByLabelText('鍵を検索'), { target: { value } });
+  const marks = () =>
+    document.querySelectorAll('.leaflet-marker-pane .mark-key').length;
+  tab();
+  // By class and not by tasks: the chosen ones are listed above the map.
+  expect(rows()).toEqual(['マークの刻まれた鍵', '寮の鍵 A']);
+  // Rare keys stay off the map until the player has them.
+  expect(marks()).toBe(1);
+  // By the text on the key, by what lies behind the door, and by its English name.
+  for (const words of ['dorm mrk', '武器ケース', 'room 314', '３１４号室']) {
+    search('nothing');
+    await waitFor(() => expect(rows()).toEqual([]));
+    search(words);
+    // Keys of other maps may follow below.
+    await waitFor(() => expect(rows()[0]).toBe('マークの刻まれた鍵'));
+  }
+  // Its class is switched on with the key, even if it was switched off before.
+  const layers = () =>
+    JSON.parse(localStorage[localKey('prefs', 'regular')]!) as {
+      hidden: string[];
+    };
+  press('表示');
+  const row = (name: string) =>
+    [...document.querySelectorAll('.layers li')].find((e) =>
+      e.textContent.startsWith(name),
+    )!;
+  expect(row('レアな鍵').textContent).toContain('なし');
+  press('マークの刻まれた鍵を持っている');
+  expect(marks()).toBe(2);
+  fireEvent.click(screen.getByLabelText('レアな鍵'));
+  expect(marks()).toBe(1);
+  press('マークの刻まれた鍵を持っている');
+  press('マークの刻まれた鍵を持っている');
+  expect(marks()).toBe(2);
+  expect(layers().hidden).not.toContain('keyRare');
+  expect(layers().hidden).toContain('keyRest');
+  press('マークの刻まれた鍵を持ち物に入れる');
+  expect(
+    screen.getByRole('region', { name: '必要なもの' }).textContent,
+  ).toContain('マークの刻まれた鍵');
+  // A key of another map goes into the bag for that map.
+  search('兵舎');
+  await waitFor(() => expect(rows()).toEqual(['兵舎の鍵']));
+  press('兵舎の鍵を持ち物に入れる');
+  await screen.findByText('「兵舎の鍵」を、factoryの持ち物に入れました。');
+  // A map is found by its name and by what players call it.
+  for (const words of ['factory', 'ファクトリー', '工場']) {
+    search('dorm mrk');
+    await waitFor(() => expect(rows()).toEqual(['マークの刻まれた鍵']));
+    search(words);
+    await waitFor(() => expect(rows()).toEqual(['兵舎の鍵']));
+  }
+  search('');
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  const pick = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  pick('鍵を使うマップ', factory);
+  expect(rows()).toEqual(['兵舎の鍵']);
+  pick('鍵を使うマップ', 'all');
+  pick('鍵の並び順', 'place');
+  expect(
+    [...document.querySelectorAll('#plan-panel .group h3')].map(
+      (e) => e.textContent,
+    ),
+  ).toEqual(['Customsの鍵2', 'factoryの鍵1']);
+  cleanup();
+  await open();
+  await screen.findByRole('tab', { name: /^鍵/, selected: true });
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  const pressed = () =>
+    screen
+      .getAllByRole('button', { name: /を持っている$/, pressed: true })
+      .map((b) => b.getAttribute('aria-label'));
+  expect(pressed()).toEqual(['マークの刻まれた鍵を持っている']);
+  expect(
+    screen.getByRole('button', { name: 'マークの刻まれた鍵を持ち物から外す' }),
+  ).toBeTruthy();
+  // Another tab of the browser gives the key away.
+  const key = localKey('prefs', 'regular');
+  localStorage[key] = JSON.stringify({
+    ...JSON.parse(localStorage[key]!),
+    keys: [],
+  });
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  expect(
+    screen.queryAllByRole('button', { pressed: true, name: /持っている$/ }),
+  ).toEqual([]);
+});
+it('turns the map with the compass and closes what is open with Escape', async () => {
+  await open();
+  await ready();
+  const compass = () => screen.getByRole('button', { name: /^方位/ });
+  const first = compass().getAttribute('aria-label');
+  fireEvent.click(compass());
+  expect(compass().getAttribute('aria-label')).not.toBe(first);
+  for (let i = 0; i < 3; i++) fireEvent.click(compass());
+  expect(compass().getAttribute('aria-label')).toBe(first);
+  press('湧いた地点');
+  const tool = () => screen.getByRole('button', { name: '湧いた地点' });
+  expect(tool().getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(tool().getAttribute('aria-pressed')).toBe('false');
+});
+
+/** A friend in the same room, without a page. */
+async function friend(code: string, more: object = {}) {
+  const kept = new Map<string, string>();
+  const store = new RoomStore(relay.dial, () => ({
+    getItem: (k) => kept.get(k) ?? null,
+    setItem: (k, v) => void kept.set(k, v),
+    removeItem: (k) => void kept.delete(k),
+  }));
+  store.open(code);
+  const say = (next: object) =>
+    store.tell({
+      name: 'Bob',
+      mode: 'regular',
+      mapId: customs,
+      raid: null,
+      exit: { mapId: '', title: '' },
+      tasks: {},
+      held: [],
+      spots: {},
+      seen: [],
+      pins: [],
+      routes: [],
+      pictures: [],
+      fix: null,
+      ...next,
+    });
+  say(more);
+  await waitFor(() => expect(store.get().live).toBe(true));
+  return Object.assign(store, { say });
+}
+const relay = (() => {
+  const ears = new Set<{ topic: string; hear: (text: string) => void }>();
+  const dial: Dial = (topic, on) => {
+    const ear = { topic, hear: on.text };
+    ears.add(ear);
+    queueMicrotask(() => on.ready(true));
+    return {
+      send: (text) =>
+        ears.forEach((e) => e !== ear && e.topic === topic && e.hear(text)),
+      close: () => ears.delete(ear),
+    };
+  };
+  return { dial, ears };
+})();
+it('offers no room where no server is set up', async () => {
+  await open();
+  await ready();
+  await visit('#/friends');
+  expect(screen.queryByRole('button', { name: 'ルームを作る' })).toBeNull();
+  await visit('#/room/' + 'a'.repeat(24));
+  expect(document.querySelector('dialog')!.textContent).toContain(
+    'ルームを利用できません',
+  );
+});
+it('shares tasks, places and the exit in a room, and takes nothing over unasked', async () => {
+  await open(relay.dial);
+  fireEvent.click(await ready());
+  await visit('#/friends');
+  press('ルームを作る');
+  const link = () =>
+    screen.getByLabelText<HTMLInputElement>('招待リンク').value;
+  const code = link().split('/').at(-1)!;
+  expect(link()).toContain('#/room/');
+  // Who comes in later is news, so it has to be later by the clock.
+  await new Promise((r) => setTimeout(r, 5));
+  const bob = await friend(code, {
+    tasks: { second: [] },
+    exit: { mapId: customs, title: 'Crossroads' },
+  });
+  await screen.findByText('Bobがルームに参加しました。');
+  // Bob hears about the own plan.
+  await waitFor(() =>
+    expect(bob.get().people[0]?.person).toMatchObject({
+      name: 'momo',
+      tasks: { first: [] },
+    }),
+  );
+  await visit('#/raid');
+  const row = [...document.querySelectorAll('.task.chosen')].find((e) =>
+    e.textContent.includes('second name'),
+  )!;
+  expect(row.textContent).toContain('Bob');
+  expect(saved().progress.second).toBeUndefined();
+  // Both can need the same task.
+  const both = screen.getByLabelText('second nameをレイドに追加する');
+  expect(both.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(both);
+  expect(saved().progress.second!.chosen).toBe(true);
+  await waitFor(() =>
+    expect(bob.get().people[0]!.person.tasks).toHaveProperty('second'),
+  );
+  fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+  expect(saved().progress.second!.chosen).toBe(false);
+  expect(document.querySelectorAll('.live-task, .task.chosen')).toHaveLength(2);
+  // The exit of Bob is an offer.
+  expect(saved().exit).toBe('');
+  press('同じにする');
+  expect(saved().exit).toBe('Crossroads');
+  await waitFor(() =>
+    expect(bob.get().people[0]!.person.exit.title).toBe('Crossroads'),
+  );
+  // Both raids can run on the same clock.
+  bob.say({ raid: { mapId: customs, start: Date.now() - 60000, minutes: 35 } });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '合わせて開始する' }),
+  );
+  expect(Math.abs(Date.now() - 60000 - saved().start!)).toBeLessThan(3000);
+  // Once Bob has left, his tasks are gone as well.
+  bob.leave();
+  await waitFor(() =>
+    expect(document.querySelectorAll('.live-task')).toHaveLength(1),
+  );
+  await visit('#/friends');
+  press('退出する');
+  expect(localStorage.getItem('tarkov-companion.app2.room')).toBeNull();
+  expect(
+    await screen.findByRole('button', { name: 'ルームを作る' }),
+  ).toBeTruthy();
+});
+it('enters the room of a link only after a name and a press', async () => {
+  localStorage[site] = JSON.stringify({ mode: 'regular', name: '' });
+  const bob = await friend('b'.repeat(24), { tasks: { second: [] } });
+  await open(relay.dial);
+  await ready();
+  await visit('#/room/' + 'b'.repeat(24));
+  const dialog = () => within(document.querySelector('dialog')!);
+  expect(bob.get().people).toEqual([]);
+  fireEvent.change(dialog().getByRole('textbox'), { target: { value: 'Aki' } });
+  fireEvent.click(dialog().getByRole('button', { name: '参加する' }));
+  await waitFor(() => expect(bob.get().people[0]?.person.name).toBe('Aki'));
+  await waitFor(() =>
+    expect(document.querySelector('.task.chosen')!.textContent).toContain(
+      'second name',
+    ),
+  );
+  bob.leave();
+});
+
+/** A second map to plan for, with an exit, a task and things to bring. */
+function twoMaps() {
+  const data: Record<string, unknown> = raw();
+  const { maps } = data.maps as { maps: Record<string, object> };
+  const at = { x: 20, y: 0, z: 20 };
+  maps[factory] = {
+    ...maps[factory],
+    extracts: [{ name: 'Gate 3', faction: 'pmc', position: at }],
+    locks: [{ position: at, key: 'key-9' }],
+  };
+  const { tasks } = data.tasks as { tasks: Record<string, object> };
+  tasks.hunt = {
+    ...tasks.hunt,
+    objectives: [
+      {
+        id: 'mark',
+        type: 'plantItem',
+        description: 'mark text',
+        optional: false,
+        count: 1,
+        maps: [factory],
+        items: ['marker'],
+        zones: [{ map: factory, position: at }],
+      },
+    ],
+  };
+  Object.assign(data.items_ja as object, {
+    'marker Name': 'マーカー',
+    'key-9 Name': '工場の鍵',
+  });
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
+  );
+}
+const go = (map: string) => {
+  fireEvent.click(document.querySelector('.picker-now')!);
+  fireEvent.click(
+    within(document.querySelector<HTMLElement>('.picker-list')!).getByRole(
+      'button',
+      { name: new RegExp('^' + map) },
+    ),
+  );
+};
+const tab = (name: string) =>
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp('^' + name) }));
+const exit = () => screen.getByLabelText<HTMLSelectElement>('脱出地点');
+const prefs = () =>
+  JSON.parse(localStorage[localKey('prefs', 'regular')]!) as Prefs;
+const ticked = () =>
+  saved()
+    .checklist.filter((c) => c.done)
+    .map((c) => c.name)
+    .sort();
+/** Plans both maps and ends on Customs. */
+async function planBoth() {
+  twoMaps();
+  await open();
+  await ready();
+  go('factory');
+  fireEvent.click(await screen.findByLabelText('hunt nameをレイドに追加する'));
+  fireEvent.change(exit(), { target: { value: 'Gate 3' } });
+  tab('鍵');
+  press('工場の鍵を持っている');
+  press('工場の鍵を持ち物に入れる');
+  tab('持ち物');
+  for (const name of ['マーカー', '工場の鍵'])
+    fireEvent.click(screen.getByLabelText(name + 'を準備済みにする'));
+  go('Customs');
+  tab('タスク');
+  fireEvent.click(await ready());
+  fireEvent.change(exit(), { target: { value: 'Crossroads' } });
+  tab('鍵');
+  press('寮の鍵 Aを持っている');
+  tab('持ち物');
+  for (const box of screen.getAllByLabelText(/を準備済みにする$/))
+    fireEvent.click(box);
+  tab('タスク');
+}
+
+it('keeps what is planned for every map until a raid uses it up', async () => {
+  await planBoth();
+  const before = ticked();
+  expect(before).toEqual(
+    expect.arrayContaining(['マーカー', '工場の鍵', '金のネックレス ×3']),
+  );
+  cleanup();
+  await open();
+  await ready();
+  expect(exit().value).toBe('Crossroads');
+  go('factory');
+  expect(exit().value).toBe('Gate 3');
+  go('Customs');
+  expect(exit().value).toBe('Crossroads');
+  expect(ticked()).toEqual(before);
+
+  press(/^レイド開始/);
+  press('レイドを終了して記録する');
+  press('記録して終了する');
+  // The necklaces went into the raid. Keys and the other map are untouched.
+  expect(ticked()).toEqual(
+    before.filter((name) => name !== '金のネックレス ×3'),
+  );
+  expect(saved().progress.first?.chosen).toBe(true);
+  expect(saved().progress.hunt?.chosen).toBe(true);
+  expect(prefs().keys.sort()).toEqual(['key-1', 'key-9']);
+  expect(exit().value).toBe('Crossroads');
+  go('factory');
+  expect(exit().value).toBe('Gate 3');
+  press(/^元に戻す：レイド/);
+  expect(ticked()).toEqual(before);
+});
+
+it('clears plans at once, for one map or for all, and brings them back', async () => {
+  await planBoth();
+  const all = () => {
+    const { spots, exits, keys } = prefs();
+    return {
+      tasks: ['first', 'hunt'].filter((id) => saved().progress[id]?.chosen),
+      packed: Object.values(spots).flat().length,
+      exits: [saved().exit, exits[factory] ?? ''],
+      ticks: ticked(),
+      keys: [...keys].sort(),
+    };
+  };
+  const before = all();
+  expect(before).toMatchObject({
+    tasks: ['first', 'hunt'],
+    packed: 1,
+    exits: ['Crossroads', 'Gate 3'],
+  });
+  const clear = (more: () => void = () => {}) => {
+    press('一括クリア');
+    const dialog = within(document.querySelector('dialog')!);
+    more();
+    fireEvent.click(dialog.getByRole('button', { name: 'クリアする' }));
+  };
+  clear(() => {
+    // Nothing of the other map is offered.
+    const text = document.querySelector('dialog')!.textContent;
+    expect(text).toContain('追加したタスク1件');
+    expect(text).not.toContain('持ち物に入れた鍵');
+  });
+  expect(all()).toEqual({
+    tasks: ['hunt'],
+    packed: 1,
+    exits: ['', 'Gate 3'],
+    ticks: ['マーカー', '工場の鍵'],
+    keys: ['key-1', 'key-9'],
+  });
+  press(/^元に戻す：追加したタスク/);
+  expect(all()).toEqual(before);
+
+  clear(() => {
+    press('全マップ');
+    fireEvent.click(screen.getByLabelText(/^持っている鍵/));
+  });
+  expect(all()).toEqual({
+    tasks: [],
+    packed: 0,
+    exits: ['', ''],
+    ticks: [],
+    keys: [],
+  });
+  cleanup();
+  await open();
+  await ready();
+  expect(all().tasks).toEqual([]);
+  expect(exit().value).toBe('');
+});
+
+it('shows the common list of pictures from the first visit on', async () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345';
+  list.common = '1SheetSheetSheetSheetSheet_0123456789/0';
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).startsWith('https://docs.google.com/')
+      ? new Response(`"P232","https://drive.google.com/file/d/${id}/view","棚"`)
+      : before(input, init),
+  );
+  location.hash = '#/tasks/first';
+  await open();
+  await screen.findByAltText('棚');
+  // Whoever does not want it stays without it.
+  await visit('#/settings');
+  press('一覧を外す');
+  cleanup();
+  location.hash = '#/tasks/first';
+  await open();
+  await screen.findAllByText('first name');
+  expect(screen.queryByAltText('棚')).toBeNull();
+  await visit('#/settings');
+  press('共通の一覧を使う');
+  await visit('#/tasks/first');
+  await screen.findByAltText('棚');
+});
+
+it('draws a picture of every place without any list', async () => {
+  location.hash = '#/tasks/second';
+  await open();
+  const places = within(await screen.findByRole('list', { name: '場所の図' }));
+  expect(places.getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.click(
+    places.getAllByRole('button', { name: /^場所の図を大きく表示する/ })[0]!,
+  );
+  const large = within(await screen.findByRole('dialog'));
+  large.getByText('1/2');
+  // The licence of the map asks for its makers to be named.
+  large.getByText('Shebukaほかの地図');
+  large.getByText('CC BY-NC-SA 4.0');
+  fireEvent.click(large.getByRole('button', { name: '次の場所' }));
+  large.getByText('2/2');
+  fireEvent.click(large.getByRole('button', { name: '地図で見る' }));
+  await waitFor(() => expect(location.hash).toBe('#/raid'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shows pictures from the cloud to everybody who has the link', async () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345',
+    sheet = '1SheetSheetSheetSheetSheet_0123456789';
+  const csv = `"番号","画像のリンク","説明","出典"\n"p232","https://drive.google.com/file/d/${id}/view","入口の左","https://wikiwiki.jp/eft/"`;
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (!String(input).startsWith('https://docs.google.com/'))
+      return before(input, init);
+    requests.push(String(input));
+    return new Response(csv);
+  });
+  let writes = '';
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async (text: string) => void (writes = text) },
+    configurable: true,
+  });
+  location.hash = '#/settings';
+  await open();
+  const field = await screen.findByLabelText('スプレッドシートの共有リンク');
+  fireEvent.change(field, { target: { value: 'https://example.com/' } });
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'この一覧を使う' })
+      .disabled,
+  ).toBe(true);
+  // Nothing is asked from the cloud before somebody wants it.
+  expect(requests.some((r) => r.includes('google'))).toBe(false);
+  fireEvent.change(field, {
+    target: {
+      value: 'https://docs.google.com/spreadsheets/d/' + sheet + '/edit#gid=3',
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'この一覧を使う' }));
+  await screen.findByText(/^1枚の画像を表示しています/);
+  expect(requests.filter((r) => r.includes('google'))).toEqual([
+    'https://docs.google.com/spreadsheets/d/' +
+      sheet +
+      '/gviz/tq?tqx=out:csv&headers=0&gid=3',
+  ]);
+  fireEvent.click(
+    screen.getByRole('button', { name: '仲間に送るリンクをコピーする' }),
+  );
+  await screen.findByText('仲間に送るリンクをコピーしました。');
+  cleanup();
+
+  // Somebody else opens the link in another browser.
+  localStorage.removeItem('tarkov-companion.app2.pictures');
+  location.hash = '#' + writes.split('#')[1]!;
+  await open();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'この一覧を使う' }),
+  );
+  await waitFor(() =>
+    expect(localStorage['tarkov-companion.app2.pictures']).toContain(id),
+  );
+  await visit('#/tasks/first');
+  const shot = await screen.findByAltText('入口の左');
+  expect(shot.getAttribute('src')).toBe(
+    'https://lh3.googleusercontent.com/d/' + id + '=w1600',
+  );
+  expect(shot.getAttribute('referrerpolicy')).toBe('no-referrer');
+  expect(
+    screen.getByRole('link', { name: 'wikiwiki.jp' }).getAttribute('href'),
+  ).toBe('https://wikiwiki.jp/eft/');
+  // A file that is not shared says what to do.
+  fireEvent.error(shot);
+  expect(screen.getByText(/リンクを知っている全員/)).toBeTruthy();
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { cache } from '../../repositories/cache';
+import { withFloors } from '../map/levels';
 import type { Mode } from '../../types/raid';
 import { emptyCatalog, type Catalog } from '../types';
 import { normalize, resources } from './normalize';
@@ -8,7 +9,7 @@ import { normalize, resources } from './normalize';
 // Kept apart from the cache of the current site, which has another shape.
 const cacheKey = (mode: Mode) => 'app2/1/' + mode;
 const saved = z.looseObject({
-  version: z.literal(1),
+  version: z.literal([1, 2, 3]),
   updated: z.number(),
   maps: z.array(z.looseObject({ id: z.string() })).min(1),
   tasks: z.array(z.looseObject({ id: z.string() })).min(1),
@@ -25,7 +26,11 @@ export async function download(mode: Mode, step: (done: number) => void) {
         credentials: 'omit',
         redirect: 'error',
       });
-      if (!res.ok) throw Error('HTTP ' + res.status);
+      if (!res.ok) {
+        // Only adds the English names of a few exits.
+        if (name === 'maps_en') return [name, {}] as const;
+        throw Error('HTTP ' + res.status);
+      }
       const body = z.object({ data: z.unknown() }).parse(await res.json());
       step(++done);
       return [name, body.data] as const;
@@ -44,7 +49,8 @@ export interface CatalogState {
   refresh: () => Promise<boolean>;
 }
 
-/** Downloads once when the device has no data. Later updates are manual. */
+/** Downloads when the device has no data, or data from an older version of
+ *  this site, which stays in use until then. Other updates are manual. */
 export function useCatalog(mode: Mode): CatalogState {
   const [catalog, set] = useState<Catalog>(emptyCatalog),
     [phase, move] = useState<CatalogState['phase']>('open'),
@@ -60,16 +66,18 @@ export function useCatalog(mode: Mode): CatalogState {
     fail('');
     try {
       const next = await download(mode, step);
-      set(next);
+      set(withFloors(next));
       try {
         await cache(cacheKey(mode), next);
       } catch {
-        fail('この端末に保存できないため、次に開くときも取得します。');
+        fail(
+          'ゲームデータをブラウザに保存できませんでした。次回も取得し直します。',
+        );
       }
       return true;
     } catch {
       fail(
-        'ゲームデータを取得できませんでした。通信を確認して、もう一度お試しください。',
+        'ゲームデータを取得できませんでした。通信状況を確認してから、もう一度お試しください。',
       );
       return false;
     } finally {
@@ -85,8 +93,10 @@ export function useCatalog(mode: Mode): CatalogState {
       .then((found) => {
         if (!active) return;
         if (saved.safeParse(found).success) {
-          set(found as Catalog);
-          move('idle');
+          const old = found as Catalog;
+          set(withFloors(old));
+          if (old.version < emptyCatalog.version) void refresh();
+          else move('idle');
         } else void refresh();
       });
     return () => {

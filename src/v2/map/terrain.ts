@@ -4,6 +4,17 @@ import type { Projection } from './projection';
 
 const at = (p: { x: number; y: number }): [number, number] => [-p.y, p.x];
 
+type Canvas = L.Canvas & { _ctx?: unknown; _redraw: () => void };
+/**
+ * Leaflet can still have a frame waiting when the map is closed, and drawing
+ * it then fails.
+ */
+const Dots = L.Canvas.extend({
+  _redraw(this: Canvas) {
+    if (this._ctx) (L.Canvas.prototype as Canvas)._redraw.call(this);
+  },
+}) as unknown as new (options: L.RendererOptions) => L.Canvas;
+
 /**
  * Draws a rough picture of the map from public coordinates: a faint grid of
  * 100 m squares, and one dot per container, door, loose item and spawn.
@@ -14,7 +25,7 @@ export function drawTerrain(
   projection: Projection,
   frame: { left: number; right: number; top: number; bottom: number } | null,
 ) {
-  const renderer = L.canvas({ padding: 0.4 });
+  const renderer = new Dots({ padding: 0.4 });
   const group = L.layerGroup().addTo(target);
   if (frame) {
     const from = (n: number) => Math.floor((n - 150) / 100) * 100,
@@ -22,7 +33,7 @@ export function drawTerrain(
     const line = (points: [number, number][]) =>
       L.polyline(points, {
         renderer,
-        color: '#2a2c25',
+        color: '#222b2d',
         weight: 1,
         interactive: false,
       }).addTo(group);
@@ -49,7 +60,7 @@ export function drawTerrain(
         {
           renderer,
           stroke: false,
-          fillColor: '#34352b',
+          fillColor: '#2c3739',
           fillOpacity: 1,
           interactive: false,
         },
@@ -81,8 +92,8 @@ export function drawTerrain(
         ).addTo(group),
       });
   };
-  plot(map.faint, '#8b8a78', 0.6, 1);
-  plot(map.dots, '#c9c3a2', 0.85, 1.6);
+  plot(map.faint, '#7d8c90', 0.6, 1);
+  plot(map.dots, '#c6d0cd', 0.85, 1.6);
   const resize = () => {
     const grow = Math.min(3, Math.max(0.8, 2 ** (target.getZoom() * 0.55)));
     for (const { dot, base } of dots) dot.setRadius(base * grow);

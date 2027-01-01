@@ -1,14 +1,14 @@
 # 改善点ごとの調査
 
-[現在の版の改善点](01-current-issues.md) の番号ごとに、解決のしかたを調べた。2026-12-31 時点。ゲームの情報は [Escape from Tarkov Wiki*](https://wikiwiki.jp/eft/) を優先し、データは Tarkov.dev と突き合わせた。
+[現行バージョンの改善点](01-current-issues.md) の番号ごとに、解決方法を調べた。2026-12-31 時点。ゲームの情報は [Escape from Tarkov Wiki*](https://wikiwiki.jp/eft/) を優先し、Tarkov.dev のデータと照合した。
 
-wikiwiki.jp と X は直接開けなかったため、検索結果に出る範囲で読んだ。X の投稿は公開検索で見つかったものだけを参照している。
+wikiwiki.jp と X は直接開けなかったため、検索結果に表示される範囲で確認した。X の投稿は公開検索で見つかったものだけを参照している。
 
 ## タスクの解放条件 (1、2)
 
-2026 年 8 月の更新 1.1.0.0 で、多くのサイドタスクはトレーダーの信頼度 (LL) ごとの組に分かれた。次の組は「今の LL のタスクを数件終える」か「次の LL に上げる」のどちらかで開く ([公式の更新情報](https://www.escapefromtarkov.com/support/knowledge/555)、[Steam](https://store.steampowered.com/news/app/3932890/view/686386819418294180)、[4Gamer](https://www.4gamer.net/games/375/G037564/20260717055/))。
+2026 年 8 月の更新 1.1.0.0 で、多くのサイドタスクはトレーダーの LL ごとのグループに分かれた。次のグループは「現在の LL のタスクを数件完了する」か「次の LL に上げる」のどちらかで解放される ([公式の更新情報](https://www.escapefromtarkov.com/support/knowledge/555)、[Steam](https://store.steampowered.com/news/app/3932890/view/686386819418294180)、[4Gamer](https://www.4gamer.net/games/375/G037564/20260717055/))。
 
-Tarkov.dev のデータでは、この条件が `globalVariable` という番号と数だけで入っている。番号をトレーダーごとに並べると LL1 から LL4 の順になることを、Wiki の記述 4 件と照合して確かめた。
+Tarkov.dev のデータでは、この条件が `globalVariable` という番号と数だけで入っている。番号をトレーダーごとに並べると LL1 から LL4 の順になることを、Wiki の記述 4 件と照合して確認した。
 
 | タスク                         | Wiki の記述         | データの条件 |
 | ------------------------------ | ------------------- | ------------ |
@@ -17,72 +17,87 @@ Tarkov.dev のデータでは、この条件が `globalVariable` という番号
 | Therapist「Pharmacist」        | LL1 のタスクを 2 つ | 1 番目、2 件 |
 | Therapist「Shipment Tracking」 | LL1 のタスクを 4 つ | 1 番目、4 件 |
 
-これで「あと Ragman LL2 のタスクを 1 つ」と示せる。LL1 の最初の組にはデータ上の目印がないため、数え方は推定になる。画面にもそう書き、本人が「受注中」にすればそちらを優先する。
+この対応により「Ragman の LL2 タスクをあと 1 件」と表示できる。LL1 の最初のグループを示すデータはないため、件数は推定になる。推定であることを画面に示し、利用者が「受注中」にした場合はその記録を優先する。
 
-選択肢を減らすこと自体の効果は一定しない。50 の実験をまとめた分析では平均の効果はほぼゼロで、選ぶ難しさや好みの明確さで変わる ([Scheibehenne ほか 2010](https://doi.org/10.1086/651235))。タスクを隠すのではなく、着手できる物を上に置き、できない理由を添える。
+選択肢を減らす効果は一定ではない。50 の実験をまとめた分析では平均の効果はほぼゼロで、選ぶ難しさや好みの明確さによって変わる ([Scheibehenne ほか 2010](https://doi.org/10.1086/651235))。タスクを非表示にするのではなく、受注可能なタスクを上に表示し、未解放のタスクには理由を示す。
 
-## 必要な物の見せ方 (3、4)
+## 必要なアイテムの表示方法 (3、4)
 
-レイド単位で準備する道具は、流れがよく似ている。マップを選び、数件のタスクを選び、持ち物を 1 枚にまとめ、選んだ地点だけを地図に出す。
+レイド単位で準備するツールは、操作の流れがよく似ている。マップを選び、数件のタスクを選び、持ち物を 1 つの一覧にまとめ、選んだ地点だけを地図に表示する。
 
-| 道具                                        | 参考にした点                                     |
-| ------------------------------------------- | ------------------------------------------------ |
-| [KAPPER](https://kapper.jp/)                | 目標の種類の札、前提の自動追加、完了後の取り消し |
-| Lost Cow of Tarkov                          | 選んだタスクから数量入りの持ち物表を 1 枚作る    |
-| Learn to Tarkov                             | 着手できるタスクが多いマップを先に示す           |
-| Next Raid                                   | 受注中のタスクをマップ別に集め、目標を順に並べる |
-| EFT Quest Helper                            | 鍵、設置品、武器、服装を各タスクの先頭に置く     |
-| 利用者の試作「Streets タスク周回マップ II」 | 武器、装備、鍵、道具、拾う物に分け、理由を添える |
+| ツール                                      | 参考にした点                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| [KAPPER](https://kapper.jp/)                | 目標の種類の表示、前提タスクの自動追加、完了後の取り消し           |
+| Lost Cow of Tarkov                          | 選んだタスクから数量入りの持ち物表を作成する                       |
+| Learn to Tarkov                             | 受注可能なタスクが多いマップを先に表示する                         |
+| Next Raid                                   | 受注中のタスクをマップ別に集め、目標を順に並べる                   |
+| EFT Quest Helper                            | 鍵、設置品、武器、服装を各タスクの先頭に表示する                   |
+| 利用者の試作「Streets タスク周回マップ II」 | 武器、装備、鍵、設置用アイテム、入手するアイテムに分け、理由を示す |
 
 KAPPER 以外は検索結果の範囲で確認した。Claude Code で作ったと明記された同種のサイトは見つからなかった。KAPPER v2 は AI を使って作られている。
 
-これらにない点は、日本語、同室の仲間との共有、手動の位置、解放理由の表示。新しい版はここを強みにする。
+日本語表示、同じルームの仲間との共有、手動での位置指定、未解放の理由の表示は、これらのツールにない。新バージョンではこの点を強みにする。
 
 ## 最初の画面 (6、7)
 
-空の画面は、今の状態、使い方の手がかり、次の操作への近道を示すのがよい。読み込み中に「0 件」と見せない ([NN/g](https://www.nngroup.com/articles/empty-state-interface-design/))。必要なデータは圧縮後で約 1.9 MB だったので、初回だけ自動で取り込む。2 回目以降は手動のまま。
+内容がない画面では、現在の状態、使い方のヒント、次の操作への導線を示すとよい。読み込み中に「0 件」と表示しない ([NN/g](https://www.nngroup.com/articles/empty-state-interface-design/))。必要なデータは圧縮後で約 1.9 MB だったので、初回だけ自動で取得する。2 回目以降は手動で更新する。
 
-最初から少し進んでいると感じると、続きやすくなる ([Nunes と Drèze 2006](https://ideas.repec.org/a/oup/jconrs/v32y2006i4p504-512.html))。洗車場のスタンプカードの実験なので、ゲームに当てはまるとは限らない。現在の版の進捗を引き継ぎ、受注中のタスクの前提をまとめて完了にできるようにする。
+最初から少し進んでいると感じると、続きやすくなる ([Nunes と Drèze 2006](https://ideas.repec.org/a/oup/jconrs/v32y2006i4p504-512.html))。洗車場のスタンプカードの実験なので、ゲームに当てはまるとは限らない。現行バージョンの進捗を引き継ぎ、受注中のタスクの前提タスクをまとめて完了にできるようにする。
 
-## 進み具合と Kappa (5)
+## 進捗と Kappa (5)
 
-目標が近いほど努力が増える ([Kivetz ほか 2006](https://business.columbia.edu/faculty/research/goal-gradient-hypothesis-resurrected-purchase-acceleration-illusionary-goal))。始めは小さな目標、終盤は全体の目標を見せると続きやすい ([Huang ほか 2017](https://www.gsb.stanford.edu/insights/focus-small-steps-first-then-shift-larger-goal))。普段は「次に開くタスク」を見せ、Kappa は必要なときに開く補助の表示にする。
+目標が近いほど努力が増える ([Kivetz ほか 2006](https://business.columbia.edu/faculty/research/goal-gradient-hypothesis-resurrected-purchase-acceleration-illusionary-goal))。始めは小さな目標、終盤は全体の目標を示すと続きやすい ([Huang ほか 2017](https://www.gsb.stanford.edu/insights/focus-small-steps-first-then-shift-larger-goal))。通常は次に解放されるタスクを示し、Kappa は必要なときに開く補助的な表示にする。
 
 Kappa の条件は Wiki の Fence のページを基準にした。
 
-- 7 人のトレーダーを LL4 にする。Fence の評判を +3.00 にする。
-- 指定タスクを終える。Skier「Chemical - Part 4」、Prapor「Big Customer」、Therapist「Out of Curiosity」はどれか 1 つ。
-- レイド内で見つけた 44 点を渡す。
+- 7 人のトレーダーを LL4 にする。Fence の信頼度を +3.00 にする。
+- 指定されたタスクを完了する。Skier「Chemical - Part 4」、Prapor「Big Customer」、Therapist「Out of Curiosity」のうち 1 つでよい。
+- レイド内で見つけた 44 点を納品する。
 
-Tarkov.dev では Skier の条件が「Chemical - Part 3」になっている。食い違いは画面にも書く。
+Tarkov.dev では Skier の条件が「Chemical - Part 3」になっている。この違いは画面にも表示する。
 
 ## 地図 (8 から 13)
 
-- **地形の点描**: API の箱、置き物、出現点の座標を点で打つと、寮や兵舎、街区の形が見えた。Customs、Reserve、Streets で試作して確かめた。他者の画像を使わず、利用時に取得した座標だけで描ける。
-- **地図画像**: 当初は、画像の再配布の許可を確認できていないとして点描だけにしていた。依頼を受けて確かめたところ、[tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps) は CC BY-NC-SA 4.0 で、タスク管理や Web の地図での利用を想定していた。非営利と出典の表示を守って使う。点描は、使える画像がないマップと、画像を取得できないときに残す。
+- **点による地形の表示**: API にあるコンテナ、置き物、出現地点の座標を点で表示すると、寮や兵舎、街区の形が分かる。Customs、Reserve、Streets で試作して確認した。他者の画像を使わず、利用時に取得した座標だけで表示できる。
+- **地図画像**: 当初は、画像の再配布の許可を確認できていないとして点だけで表示していた。依頼を受けて確認したところ、[tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps) は CC BY-NC-SA 4.0 で、タスク管理や Web の地図での利用を想定していた。非営利と出典の表示という条件を守って使用する。点による表示は、使用できる画像がないマップと、画像を取得できない場合に使う。
 - **向き**: `coordinateToCardinalRotation` は手元の校正値と 10 枚すべてで一致した。Reserve の 195.2° も一致する。
-- **混雑**: 地点の減らし方には、絞り込み、集約、間引きなどがある ([Ellis と Dix 2007](https://eprints.lancs.ac.uk/id/eprint/12942))。目的地は勝手に消せないので、選んだタスクだけを出す絞り込みを使う。
-- **一覧との対応**: タスクに文字を振り、一覧と地図で同じ文字を使う。数字はルートの順番に使う。
+- **混雑**: 地点の減らし方には、絞り込み、集約、間引きなどがある ([Ellis と Dix 2007](https://eprints.lancs.ac.uk/id/eprint/12942))。目的地を自動で省略すると困るため、選んだタスクだけを表示する絞り込みを使う。
+- **一覧との対応**: タスクに文字を割り当て、一覧と地図で同じ文字を使う。数字はルートの順番に使う。
 
 ## 操作 (14 から 20)
 
-- **確認より取り消し**: 確認画面は、くり返すと読まれなくなる。取り返しのつかない操作だけに使い、他は後から戻せるようにする ([NN/g](https://www.nngroup.com/articles/confirmation-dialog/)、[Raskin](https://alistapart.com/article/neveruseawarning/))。
-- **段階的に見せる**: よく使う物を先に出し、残りは分かりやすい名前の先に置く。段は 2 つまで ([NN/g](https://www.nngroup.com/articles/progressive-disclosure/))。
-- **アイコンには文字を添える**: 意味が広く通じるアイコンは少ない ([NN/g](https://www.nngroup.com/articles/icon-usability/))。
-- **押す対象**: 24 × 24 px 以上、または間隔を空ける。地図の密集した印は例外 ([WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html))。親指での操作は約 9.2 から 9.6 mm が目安 ([Parhi ほか 2006](https://doi.org/10.1145/1152215.1152260))。
-- **下から出る面**: 地図の上に重ねるのは有効だが、閉じるボタンと「戻る」への対応が要る。長い内容には向かない ([NN/g](https://www.nngroup.com/articles/bottom-sheet/))。スマートフォンでは「計画」と「地図」を切り替え、それぞれを画面いっぱいに使う。
-- **専門的な画面**: 学びながら使え、情報を減らさずに散らかりを抑え、画面間の行き来を助ける ([NN/g](https://www.nngroup.com/articles/complex-application-design/))。
+- **確認より取り消し**: 確認画面は、繰り返し表示すると読まれなくなる。元に戻せない操作だけに使い、ほかの操作は後から取り消せるようにする ([NN/g](https://www.nngroup.com/articles/confirmation-dialog/)、[Raskin](https://alistapart.com/article/neveruseawarning/))。
+- **段階的な表示**: よく使う項目を先に表示し、残りは分かりやすい名前の項目にまとめる。階層は 2 つまでにする ([NN/g](https://www.nngroup.com/articles/progressive-disclosure/))。
+- **アイコンと文字の併記**: 文字がなくても意味が伝わるアイコンは少ない ([NN/g](https://www.nngroup.com/articles/icon-usability/))。
+- **ボタンの大きさ**: 24 × 24 px 以上にするか、間隔を空ける。地図上の密集したアイコンは例外 ([WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html))。親指での操作は約 9.2 から 9.6 mm が目安 ([Parhi ほか 2006](https://doi.org/10.1145/1152215.1152260))。
+- **ボトムシート**: 地図の上に重ねる表示は有効だが、閉じるボタンと「戻る」への対応が必要になる。長い内容には向かない ([NN/g](https://www.nngroup.com/articles/bottom-sheet/))。スマートフォンでは「計画」と「地図」を切り替え、それぞれを画面いっぱいに使う。
+- **情報量の多い画面**: 使いながら覚えられるようにし、情報を減らさずに整理し、画面間を移動しやすくする ([NN/g](https://www.nngroup.com/articles/complex-application-design/))。
 
-## 見た目の指針
+## デザインの指針
 
-指定の 10 件 (Taste Skill、Impeccable、Hallmark、Emil Skills、UI UX Pro Max、Anthropic frontend-design、No Slop UI、Design Anti Slop、No Slop Design、Uizze) を読み、共通する点を採用した。
+指定の 10 件 (Taste Skill、Impeccable、Hallmark、Emil Skills、UI UX Pro Max、Anthropic frontend-design、No Slop UI、Design Anti Slop、No Slop Design、Uizze) を読み、共通する指針を採用した。
 
-- 作業用の画面では、飾りより情報の並びを優先する。カードの入れ子、数字だけの大きなパネル、ぼかしや光彩を使わない。
+- 作業用の画面では、装飾より情報の配置を優先する。入れ子のカード、数字だけの大きなパネル、ぼかしや光彩を使わない。
 - 強調色は、主な操作、選択中、状態だけに使う。色だけで意味を伝えない。
-- 文字と背景の明暗比は 4.5:1 以上。キーボードの位置を必ず見せる。
-- 動きは状態の変化を伝える 100 から 200 ms だけ。動きを減らす設定に従う。
-- 読み込み中、空、失敗、多数の各状態を用意する。
+- 文字と背景のコントラスト比は 4.5:1 以上にする。キーボードのフォーカスを必ず表示する。
+- アニメーションは、状態の変化を伝える 100 から 200 ms のものに限る。動きを減らす設定に対応する。
+- 読み込み中、データなし、エラー、件数が多い場合の各状態に対応する。
+
+## 参考資料の読み直し (2027-01-01)
+
+依頼者が示した資料をすべて読み直し、現在の画面と照らし合わせた。
+
+| 資料                                                                                     | 読めた範囲                             | 画面への反映                                                                                       |
+| ---------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Impeccable、Emil Skills、Uizze、UI UX Pro Max                                            | 全文と点検の手順                       | 長い名前、0 件、多数の件数、狭い画面で崩れないかを確認。キーボードの位置、取り消し、状態の色を修正 |
+| No Slop UI、Design Anti Slop、No Slop Design、Hallmark、Taste Skill、frontend-design     | 全文。付属の検査は手元で実行           | 枠線の重なり、意味のない色、説明の繰り返しを削除。残る指摘は、宣伝用のページ向けで当てはまらない   |
+| [AnIT012/nihongo](https://github.com/AnIT012/nihongo)                                    | 全文と検査の規則                       | 画面と文書の表記を統一                                                                             |
+| [Apple のガイドライン](https://developer.apple.com/jp/design/human-interface-guidelines) | 関係する章                             | 文字の大きさ、余白、ボタンの強調、色だけに頼らない表示                                             |
+| [KAPPER](https://kapper.jp/)                                                             | 公開ページ                             | 目標の種類の表示、取り消し。Kappa は補助の画面にする                                               |
+| 依頼者の試作 3 点 (Streets、Woods、Shoreline)                                            | 全文                                   | 逆順のルート、達成数、持ち物、部屋の名前は対応済み。画像と 3D の地図は利用条件が不明のため使わない |
+| [wikiwiki.jp](https://wikiwiki.jp/eft/)                                                  | 自動での取得を拒否するため、直接は不可 | 検索結果に出る範囲だけを確認。画面からはリンクで開ける                                             |
+| X の投稿と e5_399 のページ                                                               | 作業環境から接続できない               | 検索結果に出る範囲だけを確認                                                                       |
 
 ## 権利と規約
 
-KAPPER の運営者は 2026 年 12 月に、ゲームの素材や外部ソフトの許可は出していないと開発元から回答を受けたと公表している。新しい版はゲームから取り出した画像やアイコンを使わず、位置は手動だけにする。地図画像は協力者が描いた図で、作者の許諾はあるが、開発元の承認を示すものではない。[データ出典と利用条件](../DATA_SOURCES.md) の判断を引き継ぐ。
+KAPPER の運営者は 2026 年 12 月に、ゲームの素材や外部ソフトの許可は出していないと開発元から回答を受けたと公表している。新バージョンではゲームから抽出した画像やアイコンを使わず、位置は手動での指定に限る。地図画像はコミュニティの協力者が描いた図で、作者の許諾はあるが、開発元の承認を示すものではない。[データ出典と利用条件](../DATA_SOURCES.md) の判断に従う。

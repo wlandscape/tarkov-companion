@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Check, ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -6,8 +6,9 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { useApp } from '../context';
+import { me, useApp } from '../context';
 import { shapeOf, type Glyph } from '../map/glyphs';
+import { outside, timesOf } from '../logic/plan';
 import { countOf, setCount } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Goal, type Kind, type Task } from '../types';
@@ -15,22 +16,31 @@ import { kinds, type Goal, type Kind, type Task } from '../types';
 export function Dialog({
   title,
   close,
+  wide = false,
   children,
 }: {
   title: string;
   close: () => void;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const el = useRef<HTMLDialogElement>(null),
     id = useId();
   useEffect(() => {
-    const d = el.current!;
+    const d = el.current!,
+      from = document.activeElement;
     d.showModal();
-    return () => d.close();
+    return () => {
+      d.close();
+      // The dialog is gone by then, and the keyboard would start at the top.
+      if (from instanceof HTMLElement && from !== document.body)
+        queueMicrotask(() => from.isConnected && from.focus());
+    };
   }, []);
   return (
     <dialog
       ref={el}
+      className={wide ? 'wide' : undefined}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();
@@ -80,33 +90,141 @@ export function Segmented<T extends string>({
   );
 }
 
-const traderStyle: Record<string, [string, string]> = {
-  Prapor: ['Pr', '#e3a83b'],
-  Therapist: ['Th', '#f58fb8'],
-  Skier: ['Sk', '#b98cff'],
-  Peacekeeper: ['Pk', '#7fa6ff'],
-  Mechanic: ['Me', '#4fc4da'],
-  Ragman: ['Ra', '#ec7a68'],
-  Jaeger: ['Ja', '#b9d86a'],
+const colors: Record<string, string> = {
+  Prapor: '#e3a83b',
+  Therapist: '#f58fb8',
+  Skier: '#b98cff',
+  Peacekeeper: '#7fa6ff',
+  Mechanic: '#4fc4da',
+  Ragman: '#ec7a68',
+  Jaeger: '#b9d86a',
 };
+/** The box that puts a task or a place into the raid. */
+export function Pick({
+  name,
+  on,
+  change,
+}: {
+  name: string;
+  on: boolean;
+  change: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      className="pick"
+      aria-checked={on}
+      aria-label={name + 'をレイドに追加する'}
+      onClick={() => change(!on)}
+    >
+      {on && <Check />}
+    </button>
+  );
+}
+
+export const traderColor = (name = '') => colors[name] ?? '#9cabaf';
 export function useTrader(id: string) {
   const name = useApp().traders.get(id)?.name ?? 'トレーダー';
-  const [short, color] = traderStyle[name] ?? [name.slice(0, 2), '#b3b09d'];
-  return { name, short, color };
+  return { name, color: traderColor(name) };
 }
-export const traderColor = (name = '') => traderStyle[name]?.[1] ?? '#b3b09d';
 
 export function TraderTag({ id }: { id: string }) {
-  const { name, short, color } = useTrader(id);
+  const { name, color } = useTrader(id);
   return (
-    <span
-      className="trader"
-      style={{ '--trader': color } as CSSProperties}
-      title={name}
-    >
-      <span aria-hidden="true">{short}</span>
-      <span className="hidden-text">{name}</span>
+    <span className="trader" style={{ '--trader': color } as CSSProperties}>
+      {name}
     </span>
+  );
+}
+
+/** The code of a task, the same for everyone. Filled once it is in the raid. */
+export function Code({ task }: { task: Task }) {
+  const { codes, colors } = useApp();
+  const color = colors.get(task.id);
+  return (
+    <b
+      className={'code' + (color ? ' on' : '')}
+      style={color ? { borderColor: color } : undefined}
+    >
+      {codes.get(task.id)}
+    </b>
+  );
+}
+
+/** Says who needs a task in the raid, once it is not only the own one. */
+export function People({ task }: { task: Task }) {
+  const { mates, guests, planned } = useApp();
+  const names = mates.needs.get(task.id) ?? [],
+    own = planned.has(task.id) && !guests.has(task.id);
+  if (!names.length && !(own && mates.names.length)) return null;
+  return (
+    <>
+      {/* The space goes away where the names start a new line. */}{' '}
+      <span className="people">
+        {own && <span className="guest mine">自分</span>}
+        {names.map((n) => (
+          <span className="guest" key={n}>
+            {n || '仲間'}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+/** The others in the room who chose the same thing. */
+export const Names = ({ of }: { of?: string[] }) =>
+  of?.length ? (
+    <>
+      {' '}
+      <span className="people">
+        {of.map((n) => (
+          <span className="guest" key={n}>
+            {n}
+          </span>
+        ))}
+      </span>
+    </>
+  ) : null;
+
+/** Narrows the raid to the tasks of one person. */
+export function PersonFilter() {
+  const { mates, viewed, showPerson } = useApp();
+  if (!mates.names.length) return null;
+  return (
+    <div className="person-filter">
+      <Segmented
+        label="誰のタスクを表示するか"
+        value={viewed}
+        options={[
+          ['', '全員'],
+          [me, '自分'],
+          ...mates.names.map((n) => [n, n] as const),
+        ]}
+        change={showPerson}
+      />
+    </div>
+  );
+}
+
+/** The hours a goal is bound to, unless its text says so. Most goals can be
+ *  done at any time. */
+export function Hours({ goal: { time, text } }: { goal: Goal }) {
+  const [start] = time?.split(/〜|のみ/) ?? [];
+  return start && !text.includes(start) && <b className="hours">{time}</b>;
+}
+/** The same for several goals of a task. */
+export function TaskHours({ goals }: { goals: Goal[] }) {
+  const inRaid = goals.filter((g) => !outside(g)),
+    hours = timesOf(inRaid);
+  return (
+    hours.length > 0 && (
+      <b className="hours">
+        {inRaid.some((g) => !g.time && !g.optional) && '一部 '}
+        {hours.join('・')}
+      </b>
+    )
   );
 }
 
@@ -122,6 +240,42 @@ export function TaskMarks({ task }: { task: Task }) {
     </>
   );
 }
+
+/** Opens the task's wiki page: the Japanese wiki, or the English one if the
+ *  Japanese wiki has no page of its own for the task. */
+export function WikiLink({ task }: { task: Task }) {
+  const url = task.wiki ?? task.wikiEn;
+  if (!url) return null;
+  const site = task.wiki ? 'wikiwiki.jp' : '英語版Wiki';
+  return (
+    <a
+      className="wiki"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title={site + 'で「' + task.name + '」を開く'}
+      aria-label={task.name + 'を' + site + 'で開く'}
+    >
+      {task.wiki ? 'Wiki' : '英語版Wiki'}
+      <ExternalLink />
+    </a>
+  );
+}
+
+/** Opens the wiki's pictures of the places. They are linked, not shown here:
+ *  most carry no licence, and the wiki blocks use on other sites. */
+export const PictureLink = ({ task }: { task: Task }) =>
+  task.pictures && (
+    <a
+      className="pictures"
+      href={task.pictures}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <ImageIcon />
+      場所の画像を見る（英語版Wiki）
+    </a>
+  );
 
 export const StateTag = ({ state }: { state: State }) => (
   <span className={'state state-' + state}>{stateText[state]}</span>
@@ -160,24 +314,45 @@ export function Kinds({ goals }: { goals: Goal[] }) {
         </span>
       ))}
       {needs.size > 0 && (
-        <span className="needs">{[...needs].join('と')}が必要</span>
+        <span className="needs">{[...needs].join('・')}が必要</span>
       )}
     </span>
   );
 }
 
 /** One control per goal: a checkbox, a counter, or a field for big numbers. */
-export function Counter({ task, goal }: { task: Task; goal: Goal }) {
-  const { book, change } = useApp();
-  const value = countOf(book, task, goal);
-  const set = (n: number) => change(setCount(task, goal, n));
-  if (goal.count === 1)
+export function Counter({
+  task,
+  goal,
+  own = false,
+}: {
+  task: Task;
+  goal: Goal;
+  /** Always the own record, even while a teammate's task is in the raid. */
+  own?: boolean;
+}) {
+  const { book, plan, change, guests, setPrefs } = useApp();
+  const done = own ? undefined : guests.get(task.id);
+  const value = countOf(done ? plan : book, task, goal);
+  const set = (n: number) =>
+    done
+      ? setPrefs((now) => ({
+          guests: {
+            ...now.guests,
+            [task.id]: [
+              ...(now.guests[task.id] ?? []).filter((id) => id !== goal.id),
+              ...(n ? [goal.id] : []),
+            ],
+          },
+        }))
+      : change(setCount(task, goal, n));
+  if (goal.count === 1 || done)
     return (
       <input
         type="checkbox"
         className="tick"
-        aria-label={'達成: ' + goal.text}
-        checked={value === 1}
+        aria-label={'達成：' + goal.text}
+        checked={value === goal.count}
         onChange={(e) => set(e.target.checked ? 1 : 0)}
       />
     );
@@ -191,7 +366,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
           min={0}
           max={goal.count}
           defaultValue={value}
-          aria-label={'進んだ数: ' + goal.text}
+          aria-label={'達成数：' + goal.text}
           onBlur={(e) => {
             const n = Number(e.target.value);
             if (n !== value) set(n);
@@ -204,7 +379,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
     <span className="counter" role="group" aria-label={goal.text}>
       <button
         type="button"
-        aria-label="1 減らす"
+        aria-label="1つ減らす"
         disabled={!value}
         onClick={() => set(value - 1)}
       >
@@ -215,7 +390,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
       </output>
       <button
         type="button"
-        aria-label="1 増やす"
+        aria-label="1つ増やす"
         disabled={value >= goal.count}
         onClick={() => set(value + 1)}
       >
@@ -226,7 +401,7 @@ export function Counter({ task, goal }: { task: Task; goal: Goal }) {
 }
 
 export function Toasts() {
-  const { notices, dismiss, change } = useApp();
+  const { notices, dismiss } = useApp();
   return (
     <div className="toasts" role="status">
       {notices.map((n) => (
@@ -237,7 +412,7 @@ export function Toasts() {
           undo={
             n.undo &&
             (() => {
-              change(n.undo!);
+              n.undo!();
               dismiss(n.id);
             })
           }
@@ -279,7 +454,7 @@ function Toast({
     >
       <span>{text}</span>
       {undo && (
-        <button type="button" aria-label={'元に戻す: ' + text} onClick={undo}>
+        <button type="button" aria-label={'元に戻す：' + text} onClick={undo}>
           元に戻す
         </button>
       )}

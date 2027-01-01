@@ -43,6 +43,17 @@ export default defineConfig(({ mode, command }) => ({
         ];
       },
     },
+    {
+      // Rooms of the new version: passes their sealed messages on.
+      name: 'v2-room-relay',
+      apply: 'serve',
+      configureServer({ ws }) {
+        ws.on('room', (data, sender) => {
+          for (const client of ws.clients)
+            if (client !== sender) client.send('room', data);
+        });
+      },
+    },
     localMaps(
       command === 'serve' && mode === 'development' && !process.env.VITEST,
     ),

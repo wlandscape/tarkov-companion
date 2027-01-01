@@ -14,7 +14,7 @@ export function PinForm({
   initial: Pin;
   close: () => void;
 }) {
-  const { change, book, remote } = useApp();
+  const { change, book, together } = useApp();
   const [pin, set] = useState(initial);
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
   const existing = book.pins.some((p) => p.id === pin.id);
@@ -48,8 +48,8 @@ export function PinForm({
           />
         </label>
         <div>
-          <span className="field-name">印</span>
-          <div className="segmented" role="group" aria-label="印">
+          <span className="field-name">アイコン</span>
+          <div className="segmented" role="group" aria-label="アイコン">
             {icons.map((i) => (
               <button
                 type="button"
@@ -99,16 +99,16 @@ export function PinForm({
             checked={pin.temporary}
             onChange={(e) => edit({ temporary: e.target.checked })}
           />
-          レイドが終わったら消す
+          レイド終了時に削除する
         </label>
-        {remote && (
+        {together && (
           <label className="inline">
             <input
               type="checkbox"
               checked={pin.shared}
               onChange={(e) => edit({ shared: e.target.checked })}
             />
-            仲間に見せる
+            仲間と共有する
           </label>
         )}
         <div className="dialog-foot">
@@ -122,13 +122,13 @@ export function PinForm({
                     ...b,
                     pins: b.pins.filter((p) => p.id !== pin.id),
                   }),
-                  '「' + initial.name + '」を消しました。',
+                  '「' + initial.name + '」を削除しました。',
                   putPin(initial),
                 );
                 close();
               }}
             >
-              ピンを消す
+              ピンを削除する
             </button>
           )}
           <button className="primary" disabled={!pin.name.trim()}>

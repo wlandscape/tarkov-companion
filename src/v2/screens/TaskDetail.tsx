@@ -1,15 +1,16 @@
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
+import { Shots } from '../pictures/Shots';
+import { Sketches, sketchesOf } from '../pictures/Sketches';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
-import { Segmented, StateTag, TraderTag, useTrader } from '../ui/parts';
+import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
 
 export function TaskDetail({ task }: { task: Task }) {
   const app = useApp();
   const { book, verdicts, catalog, index, state, kappa, traders } = app;
-  const trader = useTrader(task.trader);
   const verdict = verdicts.get(task.id)!,
     { status, chosen } = progressOf(book, task.id);
   const next = catalog.tasks.filter((t) =>
@@ -53,22 +54,36 @@ export function TaskDetail({ task }: { task: Task }) {
         一覧
       </a>
       <header>
-        <TraderTag id={task.trader} />
-        <div className="grow">
-          <h1>{task.name}</h1>
-          <p className="note">
-            {trader.name}
-            {task.level > 0 && '、レベル ' + task.level + ' から'}
-            {task.faction !== 'Any' && '、' + task.faction + ' だけ'}
-            {kappa.has(task.id) && '、Kappa に必要'}
-          </p>
-        </div>
+        <p className="about">
+          <TraderTag id={task.trader} />
+          {task.level > 0 && <span>レベル{task.level}以上</span>}
+          {task.faction !== 'Any' && <span>{task.faction}限定</span>}
+          {kappa.has(task.id) && <span>Kappaに必要</span>}
+        </p>
+        <h1>
+          <Code task={task} />
+          {task.name}
+        </h1>
+        <p className="sources">
+          {task.wiki && (
+            <a href={task.wiki} target="_blank" rel="noreferrer">
+              wikiwiki.jpで開く
+              <ExternalLink />
+            </a>
+          )}
+          {task.wikiEn && (
+            <a href={task.wikiEn} target="_blank" rel="noreferrer">
+              英語版Wikiで開く
+              <ExternalLink />
+            </a>
+          )}
+        </p>
       </header>
       <Segmented
         label="状態"
         value={status}
         options={[
-          ['open', '未着手'],
+          ['open', '未受注'],
           ['active', '受注中'],
           ['done', '完了'],
         ]}
@@ -76,7 +91,7 @@ export function TaskDetail({ task }: { task: Task }) {
       />
       {verdict.state === 'locked' && (
         <section className="why-locked">
-          <h2>受けるまでに必要なこと</h2>
+          <h2>受注条件</h2>
           <ul>
             {verdict.reasons.map((r, i) => (
               <li key={i}>
@@ -86,14 +101,14 @@ export function TaskDetail({ task }: { task: Task }) {
           </ul>
           {verdict.estimate && (
             <p className="note">
-              LL1 の件数は推定です。ゲーム内の表示を優先してください。
+              LL1の件数は推定です。ゲーム内の表示を優先してください。
             </p>
           )}
         </section>
       )}
       {maps.length > 0 && status !== 'done' && (
         <section>
-          <h2>レイドに入れる</h2>
+          <h2>レイドに追加する</h2>
           <div className="row">
             {maps.map((m) => (
               <button type="button" key={m.id} onClick={() => start(m.id)}>
@@ -104,15 +119,26 @@ export function TaskDetail({ task }: { task: Task }) {
         </section>
       )}
       <section>
-        <h2>目標と必要な物</h2>
+        <h2>目標と必要なアイテム</h2>
         <ul className="goals">
           {task.goals.map((g) => (
-            <GoalLine key={g.id} task={task} goal={g} needs />
+            <GoalLine key={g.id} task={task} goal={g} needs everywhere />
           ))}
         </ul>
+        <Sketches
+          maps
+          places={sketchesOf(task, app.codes.get(task.id)!, maps)}
+        />
+        <PictureLink task={task} />
+        <Shots on={app.codes.get(task.id)!} name={task.name} />
+        {task.goals.some((g) => g.fixed) && (
+          <p className="note">
+            元のデータに誤りがあるため、鍵やマップを英語版Wikiに合わせて修正しています。
+          </p>
+        )}
         {manual.length > 0 && (
           <>
-            <h3>手動で足した地点</h3>
+            <h3>手動で追加した地点</h3>
             <ul className="links">
               {manual.map((m) => (
                 <li key={m.at} className="item">
@@ -121,12 +147,12 @@ export function TaskDetail({ task }: { task: Task }) {
                     className="plain grow"
                     onClick={() => {
                       app.openMap(m.mapId);
-                      app.show(m);
-                      go('raid');
+                      app.pick(task.id);
+                      app.show(m, 'task');
                     }}
                   >
                     {catalog.maps.find((x) => x.id === m.mapId)?.name}、
-                    {m.certainty}、出典: {m.source}
+                    {m.certainty}、出典：{m.source}
                   </button>
                   <button
                     type="button"
@@ -137,7 +163,7 @@ export function TaskDetail({ task }: { task: Task }) {
                           ...b,
                           manual: b.manual.filter((x) => x.at !== m.at),
                         }),
-                        '地点を消しました。',
+                        '地点を削除しました。',
                         (b) =>
                           b.manual.some((x) => x.at === m.at)
                             ? b
@@ -145,7 +171,7 @@ export function TaskDetail({ task }: { task: Task }) {
                       )
                     }
                   >
-                    消す
+                    削除する
                   </button>
                 </li>
               ))}
@@ -163,7 +189,7 @@ export function TaskDetail({ task }: { task: Task }) {
             go('raid');
           }}
         >
-          データにない地点を地図で足す
+          データにない地点を地図で追加する
         </button>
       </section>
       {holders.length > 0 && (
@@ -172,7 +198,7 @@ export function TaskDetail({ task }: { task: Task }) {
           <ul>
             {holders.map((h) => (
               <li key={h.name}>
-                {h.name}: {h.text}
+                {h.name}：{h.text}
               </li>
             ))}
           </ul>
@@ -180,20 +206,20 @@ export function TaskDetail({ task }: { task: Task }) {
       )}
       {rivals.length > 0 && (
         <section className="caution">
-          <h2>どれか 1 つだけ終えられるタスク</h2>
+          <h2>同時に完了できないタスク</h2>
           <p>次のタスクを完了すると、このタスクは失敗します。</p>
           {links(rivals)}
         </section>
       )}
       {before.length > 0 && (
         <section>
-          <h2>前のタスク</h2>
+          <h2>前提タスク</h2>
           {links(before)}
         </section>
       )}
       {next.length > 0 && (
         <section>
-          <h2>終えると進むタスク</h2>
+          <h2>完了すると解放されるタスク</h2>
           {links(next)}
         </section>
       )}
@@ -205,26 +231,12 @@ export function TaskDetail({ task }: { task: Task }) {
             (s) =>
               '、' +
               (traders.get(s.trader)?.name ?? '') +
-              ' の評判 ' +
+              'の信頼度' +
               (s.value > 0 ? '+' : '') +
               s.value,
           )}
         </p>
       </section>
-      <p className="sources">
-        {task.wiki && (
-          <a href={task.wiki} target="_blank" rel="noreferrer">
-            wikiwiki.jp で確認
-            <ExternalLink />
-          </a>
-        )}
-        {task.wikiEn && (
-          <a href={task.wikiEn} target="_blank" rel="noreferrer">
-            英語 Wiki
-            <ExternalLink />
-          </a>
-        )}
-      </p>
     </article>
   );
 }

@@ -10,6 +10,7 @@ import { readBook } from '../../repositories/book';
 import { createLocalWorkspaceRepository } from '../../repositories/localWorkspaceRepository';
 import { rpc, snapshot, subscribe, type Remote } from '../../repositories/room';
 import { replaceAll, seenBy, type Patch } from '../logic/progress';
+import { oneFactory } from './factory';
 
 /** Separate from the keys of the current site, which this app only reads. */
 export const localKey = (kind: string, mode: Mode, owner?: string) =>
@@ -32,9 +33,9 @@ const same = (a: Book, b: Book) =>
 const current = createLocalWorkspaceRepository(() => window.localStorage);
 
 export const stillShared =
-  '位置共有の停止を確認できないため、切り替えていません。通信を確認して、もう一度お試しください。';
+  '位置共有の停止を確認できないため、切り替えを中止しました。通信状況を確認してから、もう一度お試しください。';
 const outdated =
-  '確認したあとに記録が変わったため、置き換えていません。いまの記録を確認してから、もう一度操作してください。';
+  '確認中に記録が更新されたため、処理を中止しました。最新の記録を確認してから、もう一度操作してください。';
 
 export interface StoreState {
   ready: boolean;
@@ -128,18 +129,18 @@ export class BookStore {
       const raw = localStorage.getItem(this.key);
       let copied = 0;
       if (raw === null) {
-        this.base = readBook(mode, current, owner, migrate);
+        this.base = oneFactory(readBook(mode, current, owner, migrate));
         copied = Object.values(this.base.progress).filter(
           (p) => p.status !== 'open',
         ).length;
         localStorage.setItem(this.key, JSON.stringify(this.base));
-      } else this.base = bookSchema.parse(JSON.parse(raw));
+      } else this.base = oneFactory(bookSchema.parse(JSON.parse(raw)));
       this.emit({ ready: true, book: this.base, copied });
     } catch {
       this.emit({
         ready: false,
         problem:
-          '保存データを読み込めません。元のデータは変更していません。設定から書き出しを確認してください。',
+          '保存データを読み込めません。元のデータは変更していません。書き出したファイルがあれば、設定から復元できます。',
       });
     }
   }
@@ -147,7 +148,7 @@ export class BookStore {
   currentBook() {
     const { mode, owner, migrate, remote } = this.options;
     if (remote) return null;
-    const book = readBook(mode, current, owner, migrate);
+    const book = oneFactory(readBook(mode, current, owner, migrate));
     return JSON.stringify(book) === JSON.stringify(blank()) ? null : book;
   }
   /** Replaces this app's local copy with the data of the current site. */
@@ -156,7 +157,7 @@ export class BookStore {
       const book = this.currentBook();
       return !!book && this.change(replaceAll(this.state.book, book));
     } catch {
-      this.emit({ problem: '現在の版のデータを読み込めませんでした。' });
+      this.emit({ problem: '現行バージョンのデータを読み込めませんでした。' });
       return false;
     }
   }
@@ -231,12 +232,14 @@ export class BookStore {
 
   change = (patch: Patch): boolean => {
     if (!this.state.ready) {
-      this.emit({ problem: 'データを読み込んでから操作してください。' });
+      this.emit({
+        problem: 'データの読み込みが完了してから操作してください。',
+      });
       return false;
     }
     const seen = seenBy(patch);
     if (seen && this.queue.length) {
-      this.emit({ problem: '保存が終わってから、もう一度操作してください。' });
+      this.emit({ problem: '保存が完了してから、もう一度操作してください。' });
       return false;
     }
     let latest: Book;
@@ -245,7 +248,7 @@ export class BookStore {
     } catch {
       this.emit({
         problem:
-          '端末の記録を読み込めないため、保存していません。元のデータは変更していません。',
+          'ブラウザの記録を読み込めないため、保存できませんでした。元のデータは変更していません。',
       });
       return false;
     }
@@ -256,7 +259,8 @@ export class BookStore {
     const result = bookSchema.safeParse(patch(latest));
     if (!result.success) {
       this.emit({
-        problem: '名前の長さか件数の上限を超えたため、保存していません。',
+        problem:
+          '名前の長さまたは件数が上限を超えているため、保存できませんでした。',
       });
       return false;
     }
@@ -266,7 +270,7 @@ export class BookStore {
       } catch {
         this.emit({
           problem:
-            '端末に保存できません。空き容量とブラウザーの設定を確認してください。',
+            'ブラウザに保存できません。空き容量とブラウザの設定を確認してください。',
         });
         return false;
       }
@@ -288,7 +292,9 @@ export class BookStore {
   /** Another tab may have saved something this one has not heard of yet. */
   private latest() {
     const raw = this.options.remote ? null : localStorage.getItem(this.key);
-    return raw === null ? this.state.book : bookSchema.parse(JSON.parse(raw));
+    return raw === null
+      ? this.state.book
+      : oneFactory(bookSchema.parse(JSON.parse(raw)));
   }
   /** A room that has moved on must not be replaced by an older decision. */
   private dropStale() {
@@ -338,7 +344,7 @@ export class BookStore {
             ? this.stopped
             : 'ルームに保存できていない変更が ' +
               this.queue.length +
-              ' 件あります。',
+              '件あります。',
       });
       void this.refresh();
     }

@@ -16,10 +16,11 @@ export function useRoute() {
     } catch {
       path = '';
     }
-    const [screen, part] = path.split('/');
-    return { screen: screen || 'raid', part: part ?? '' };
+    const [screen, ...parts] = path.split('/');
+    return { screen: screen || 'raid', part: parts[0] ?? '', parts };
   }, [hash]);
 }
+export const screenNow = () => /^#\/?(\w+)/.exec(read())?.[1] ?? 'raid';
 export function go(path: string, replace = false) {
   const next = '#/' + path;
   if (next === window.location.hash) return;

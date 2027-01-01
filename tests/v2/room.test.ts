@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { blank, type Pin } from '../../src/types/raid';
+import { cipherOf, newCode, readCode } from '../../src/v2/room/cipher';
+import { crewOf, placesOfCrew, seenByCrew } from '../../src/v2/room/crew';
+import type { Dial } from '../../src/v2/room/line';
+import type { Person } from '../../src/v2/room/person';
+import { RoomStore } from '../../src/v2/room/store';
+import { catalog, customs } from './fixture';
+
+const key = 'tarkov-companion.app2.room';
+const person = (name: string, more: Partial<Person> = {}): Person => ({
+  name,
+  mode: 'pve',
+  mapId: customs,
+  raid: null,
+  exit: { mapId: '', title: '' },
+  tasks: {},
+  held: [],
+  spots: {},
+  seen: [],
+  pins: [],
+  pictures: [],
+  routes: [],
+  fix: null,
+  ...more,
+});
+
+/** Stands in for the server: passes texts on and keeps only a log for tests. */
+function relay() {
+  const ears = new Set<{ topic: string; hear: (text: string) => void }>();
+  const sent: string[] = [];
+  const net = { up: true };
+  const dial: Dial = (topic, on) => {
+    const ear = { topic, hear: on.text };
+    ears.add(ear);
+    queueMicrotask(() => on.ready(net.up));
+    return {
+      send: (text) => {
+        sent.push(text);
+        for (const e of ears)
+          if (e !== ear && e.topic === topic && net.up) e.hear(text);
+      },
+      close: () => ears.delete(ear),
+    };
+  };
+  return { dial, sent, net, ears };
+}
+
+const stops: (() => void)[] = [];
+afterEach(() => {
+  stops.splice(0).forEach((stop) => stop());
+  vi.restoreAllMocks();
+});
+/** What a browser keeps. The same one is used again after a reload. */
+const disk = () => {
+  const kept = new Map<string, string>();
+  return {
+    kept,
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+  };
+};
+function player(
+  dial: Dial,
+  code: string,
+  name: string,
+  more: Partial<Person> = {},
+  own = disk(),
+) {
+  const store = new RoomStore(dial, () => own);
+  stops.push(store.start());
+  store.open(code);
+  store.tell(person(name, more));
+  return Object.assign(store, { disk: own });
+}
+const names = (s: RoomStore) => s.get().people.map((p) => p.person.name);
+const soon = (check: () => void) =>
+  vi.waitFor(check, { timeout: 3000, interval: 20 });
+
+it('takes a code out of a link and refuses everything else', () => {
+  const code = newCode();
+  expect(code).toMatch(/^[a-z0-9]{24}$/);
+  expect(newCode()).not.toBe(code);
+  expect(readCode('https://example.com/v2/#/room/' + code)).toBe(code);
+  expect(readCode(' ' + code.toUpperCase() + ' ')).toBe(code);
+  expect(readCode(code.slice(1))).toBeNull();
+  // These letters are left out, as they look like others.
+  expect(readCode('l'.repeat(24))).toBeNull();
+});
+it('can only be read by somebody who has the code', async () => {
+  const code = newCode(),
+    mine = await cipherOf(code),
+    same = await cipherOf(code),
+    other = await cipherOf(newCode());
+  const text = await mine.seal({ name: 'momo' });
+  expect(text).not.toContain('momo');
+  expect(await same.open(text)).toEqual({ name: 'momo' });
+  expect(await other.open(text)).toBeNull();
+  expect(await same.open('???')).toBeNull();
+  expect(same.topic).toBe(mine.topic);
+  expect(other.topic).not.toBe(mine.topic);
+  expect(mine.topic).not.toContain(code);
+});
+it('shows everybody the same people and passes changes on', async () => {
+  const { dial, sent } = relay(),
+    code = newCode();
+  const a = player(dial, code, 'A');
+  await soon(() => expect(a.get().live).toBe(true));
+  const b = player(dial, code, 'B');
+  await soon(() => expect(names(a)).toEqual(['B']));
+  const c = player(dial, code, 'C');
+  await soon(() => {
+    expect(names(a)).toEqual(['B', 'C']);
+    expect(names(b)).toEqual(['A', 'C']);
+    expect(names(c)).toEqual(['A', 'B']);
+  });
+  expect([a, b, c].map((s) => s.get().turn)).toEqual([0, 1, 2]);
+  b.tell(person('B', { tasks: { first: ['hide'] } }));
+  await soon(() =>
+    expect(a.get().people[0]!.person.tasks).toEqual({ first: ['hide'] }),
+  );
+  // Nobody in between can read a name or an id.
+  expect(sent.join()).not.toMatch(/first|hide|"name"/);
+  b.leave();
+  await soon(() => {
+    expect(names(a)).toEqual(['C']);
+    expect(names(c)).toEqual(['A']);
+  });
+  expect(b.disk.kept.size).toBe(0);
+});
+it('sends the fifth player away again, and no one else', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    stores: RoomStore[] = [];
+  for (const n of ['A', 'B', 'C', 'D']) {
+    const s = player(dial, code, n);
+    stores.push(s);
+    await soon(() => expect(s.get().live).toBe(true));
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  await soon(() =>
+    stores.forEach((s) => expect(s.get().people).toHaveLength(3)),
+  );
+  const fifth = player(dial, code, 'E');
+  await soon(() => expect(fifth.get().problem).toBe('full'));
+  expect(fifth.get().code).toBe('');
+  await soon(() => stores.forEach((s) => expect(names(s)).not.toContain('E')));
+});
+it('keeps the plans over a reload, but never a position', async () => {
+  const { dial } = relay(),
+    code = newCode();
+  const fix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
+  const a = player(dial, code, 'A');
+  const b = player(dial, code, 'B', { fix, held: ['second'] });
+  await soon(() => {
+    expect(a.get().people[0]?.person.fix?.x).toBe(1);
+    expect(names(b)).toEqual(['A']);
+  });
+  expect(a.disk.kept.get(key)).toContain('second');
+  expect(a.disk.kept.get(key)).toContain('"fix":null');
+  expect(a.disk.kept.get(key)).not.toContain('"fix":{');
+  // The page of A is loaded again. Its copy is there before anybody answers.
+  stops.splice(0, 1)[0]!();
+  const again = new RoomStore(dial, () => a.disk);
+  stops.push(again.start());
+  expect(names(again)).toEqual(['B']);
+  expect(again.get().people[0]!.online).toBe(false);
+  again.tell(person('A'));
+  await soon(() => {
+    expect(again.get().people[0]!.online).toBe(true);
+    expect(b.get().people).toHaveLength(1);
+    expect(b.get().people[0]!.online).toBe(true);
+  });
+});
+it('hears from a third player what an absent one has planned', async () => {
+  const { dial } = relay(),
+    code = newCode();
+  const a = player(dial, code, 'A', { held: ['second'] });
+  // The order of people goes by the clock.
+  await new Promise((r) => setTimeout(r, 5));
+  const b = player(dial, code, 'B');
+  await soon(() => expect(names(b)).toEqual(['A']));
+  // A closes the page without leaving the room.
+  window.dispatchEvent(new Event('pagehide'));
+  await soon(() => expect(b.get().people[0]!.online).toBe(false));
+  stops.splice(0, 1)[0]!();
+  expect(a.get().code).toBe('');
+  const c = player(dial, code, 'C');
+  await soon(() => expect(names(c)).toEqual(['A', 'B']));
+  expect(c.get().people.map((p) => p.online)).toEqual([false, true]);
+  expect(c.get().people[0]!.person.held).toEqual(['second']);
+  // Nobody has to look at a plan that is no longer of use.
+  c.drop(c.get().people[0]!.id);
+  expect(names(c)).toEqual(['B']);
+});
+it('stays in the room while another tab of the same browser is open', async () => {
+  const { dial, sent } = relay(),
+    code = newCode(),
+    own = disk();
+  const first = player(dial, code, 'A', {}, own);
+  await soon(() => expect(first.get().live).toBe(true));
+  const b = player(dial, code, 'B');
+  // The second tab enters by what the first one has stored.
+  const second = new RoomStore(dial, () => own);
+  const stop = second.start();
+  second.tell(person('A'));
+  await soon(() => expect(second.get().live).toBe(true));
+  await soon(() => expect(names(b)).toEqual(['A']));
+  const before = sent.length;
+  // Only the second one is closed.
+  sent.length = 0;
+  (second as unknown as { line: { send: (t: string) => void } }).line.send(
+    (second as unknown as { farewell: string }).farewell,
+  );
+  stop();
+  expect(before).toBeGreaterThan(0);
+  await soon(() => expect(sent.length).toBeGreaterThan(1));
+  await soon(() => expect(b.get().people[0]!.online).toBe(true));
+});
+it('trusts no message and moves times to the own clock', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    a = player(dial, code, 'A');
+  await soon(() => expect(a.get().live).toBe(true));
+  const cipher = await cipherOf(code),
+    line = dial(cipher.topic, { ready: () => {}, text: () => {} });
+  const hour = 3600000,
+    now = Date.now() + hour,
+    entry = (more: object = {}) => ({
+      id: crypto.randomUUID(),
+      at: now,
+      since: now,
+      person: person('B', {
+        raid: { mapId: customs, start: now - 60000, minutes: 35 },
+      }),
+      ...more,
+    });
+  const tell = async (...people: unknown[]) =>
+    line.send(
+      await cipher.seal({
+        kind: 'tell',
+        id: crypto.randomUUID(),
+        now,
+        people,
+      }),
+    );
+  line.send('no cipher text');
+  line.send(await cipher.seal({ kind: 'shout' }));
+  await tell(
+    entry({ person: { ...person('X'), tasks: { constructor: [] } } }),
+    entry({ person: { ...person('X'), name: ' ' } }),
+    entry({ person: { ...person('X'), pins: [{ id: '<b>' }] } }),
+    entry({ id: 'no-id' }),
+  );
+  await tell(entry());
+  await soon(() => expect(names(a)).toEqual(['B']));
+  const { start } = a.get().people[0]!.person.raid!;
+  expect(Math.abs(Date.now() - 60000 - start)).toBeLessThan(3000);
+});
+it('leaves pins and routes out when they are too much for the server', async () => {
+  const { dial } = relay(),
+    code = newCode();
+  const pin = (id: string): Pin => ({
+    id,
+    name: 'ピン',
+    x: 1,
+    y: 1,
+    mapId: customs,
+    floor: '1F',
+    color: 'amber',
+    icon: 'pin',
+    note: '',
+    shared: true,
+    temporary: false,
+  });
+  const points = Array.from({ length: 300 }, (_, i) => ({
+    name: '経由地' + i,
+    x: 1,
+    y: 1,
+    mapId: customs,
+    floor: '1F',
+    reached: false,
+  }));
+  const a = player(dial, code, 'A');
+  await soon(() => expect(a.get().live).toBe(true));
+  const route = (id: string) => ({
+    id,
+    name: id,
+    mapId: customs,
+    shared: true,
+    points,
+  });
+  const routes = Array.from({ length: 10 }, (_, i) => route('r' + i));
+  const b = player(dial, code, 'B', {
+    pins: [pin('p')],
+    routes,
+    held: ['second'],
+  });
+  await soon(() => expect(b.get().problem).toBe('size'));
+  await soon(() =>
+    expect(a.get().people[0]?.person).toMatchObject({
+      held: ['second'],
+      pins: [],
+      routes: [],
+    }),
+  );
+  b.tell(person('B', { pins: [pin('p')] }));
+  await soon(() => expect(a.get().people[0]?.person.pins).toHaveLength(1));
+  expect(b.get().problem).toBe('');
+});
+it('does nothing where no server is known', () => {
+  const own = disk(),
+    store = new RoomStore(null, () => own);
+  expect(store.possible).toBe(false);
+  own.setItem(
+    key,
+    JSON.stringify({
+      code: newCode(),
+      id: crypto.randomUUID(),
+      since: 1,
+      people: [],
+    }),
+  );
+  stops.push(store.start());
+  expect(store.get().code).toBe('');
+});
+
+it('gives each teammate a name, a colour and the plan for each map', () => {
+  const data = catalog();
+  const crew = (name: string, since: number, more: Partial<Person> = {}) => ({
+    id: 'id-' + since,
+    at: since,
+    since,
+    online: true,
+    person: person(name, more),
+  });
+  const people = [
+    crew('momo', 1, {
+      tasks: { first: ['hide'], second: [] },
+      spots: { [customs]: ['loot/A'] },
+      seen: ['loot/A'],
+    }),
+    crew('Bob', 2, {
+      raid: { mapId: customs, start: 1, minutes: 35 },
+      spots: { [customs]: ['loot/A'] },
+      seen: ['loot/A'],
+    }),
+    crew('Eve', 3, { mode: 'regular' }),
+  ];
+  const all = crewOf(people, 0, 'pve', 'momo', data);
+  // Two with the same name can still be told apart. Eve plays another mode.
+  expect(all.map((c) => c.name)).toEqual(['momo2', 'Bob']);
+  expect(new Set(all.map((c) => c.color)).size).toBe(2);
+  // The one goal of "first" on this map is done, so it is no longer planned.
+  expect(all[0]!.mate.plans[customs]?.tasks).toEqual(['second']);
+  expect(all[0]!.member.book).toMatchObject({ ...blank(), progress: {} });
+  expect(placesOfCrew(all, customs)).toEqual(
+    new Map([['loot/A', ['momo2', 'Bob']]]),
+  );
+  // Only in a raid on this map it says that somebody has been there.
+  expect(seenByCrew(all, customs)).toEqual(new Map([['loot/A', ['Bob']]]));
+});

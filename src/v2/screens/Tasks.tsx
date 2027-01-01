@@ -1,28 +1,31 @@
 import { Search } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
-import type { State } from '../logic/unlock';
-import { kinds, type Kind, type Task } from '../types';
-import { Kinds, StateTag, TaskMarks, TraderTag } from '../ui/parts';
+import { stateText, type State } from '../logic/unlock';
+import { kinds, type Task } from '../types';
+import {
+  Code,
+  Kinds,
+  StateTag,
+  TaskHours,
+  TaskMarks,
+  TraderTag,
+  WikiLink,
+} from '../ui/parts';
 import { go } from '../ui/route';
+import { useSearch } from '../ui/useSearch';
 import { Kappa } from './Kappa';
 import { TaskDetail } from './TaskDetail';
 
 type View = 'now' | 'soon' | 'locked' | 'done' | 'all';
 const views: [View, string][] = [
-  ['now', 'いまできる'],
-  ['soon', 'もうすぐ'],
+  ['now', '受注中・受注可能'],
+  ['soon', 'もうすぐ解放'],
   ['locked', '未解放'],
   ['done', '完了'],
   ['all', 'すべて'],
 ];
-const fold = (s: string) =>
-  s
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
-    .replace(/[\s\-・]+/g, '');
 
 export function Tasks({ part }: { part: string }) {
   const { index, data } = useApp();
@@ -37,7 +40,7 @@ export function Tasks({ part }: { part: string }) {
           href="#/tasks/kappa"
           aria-current={part === 'kappa' ? 'page' : undefined}
         >
-          Kappa の残り
+          Kappaの進捗
         </a>
       </nav>
       {!index.size ? (
@@ -54,7 +57,7 @@ export function Tasks({ part }: { part: string }) {
               <TaskDetail key={task.id} task={task} />
             ) : (
               <p className="empty">
-                タスクを選ぶと、解放条件と必要な物を表示します。
+                タスクを選択すると、受注条件と必要なアイテムが表示されます。
               </p>
             )}
           </div>
@@ -65,51 +68,41 @@ export function Tasks({ part }: { part: string }) {
 }
 
 function List({ current }: { current?: Task }) {
-  const { catalog, traders, verdicts, book, kappa } = useApp();
-  const [view, look] = useState<View>('now'),
-    [query, type] = useState(''),
-    [trader, byTrader] = useState(''),
-    [mapId, byMap] = useState(''),
-    [kind, byKind] = useState<Kind | ''>(''),
-    [kappaOnly, byKappa] = useState(false),
+  const { catalog, traders, verdicts, book, kappa, judged, codes } = useApp();
+  const { view: kept, setView } = useApp();
+  // Without judging, tasks are held, done, or neither.
+  const tabs = judged
+    ? views
+    : views
+        .filter(([v]) => v !== 'soon' && v !== 'locked')
+        .map(([v, name]) => [v, v === 'now' ? '未完了' : name] as const);
+  const [query, type] = useState(''),
     [limit, more] = useState(60);
+  const { trader, map: mapId, kind, kappa: kappaOnly } = kept.tasks,
+    view = tabs.find(([v]) => v === kept.tasks.view)?.[0] ?? 'now';
+  const narrow = (part: Partial<typeof kept.tasks>) => {
+    setView({ tasks: { ...kept.tasks, ...part } });
+    more(60);
+  };
   const words = useDeferredValue(query);
 
-  const texts = useMemo(
-    () =>
-      new Map(
-        catalog.tasks.map((t) => [
-          t.id,
-          fold(
-            [
-              t.name,
-              traders.get(t.trader)?.name,
-              ...t.goals.flatMap((g) => [
-                g.text,
-                ...g.needs.flatMap((n) => n.names),
-              ]),
-            ].join(' '),
-          ),
-        ]),
-      ),
-    [catalog, traders],
-  );
+  const search = useSearch(catalog, traders, codes);
   const pool = useMemo(() => {
-    const terms = words.split(/\s+/).map(fold).filter(Boolean);
+    const matches = search(words);
     return catalog.tasks.filter(
       (t) =>
         (!trader || t.trader === trader) &&
         (!mapId || t.goals.some((g) => g.maps.includes(mapId))) &&
         (!kind || t.goals.some((g) => g.kind === kind)) &&
         (!kappaOnly || kappa.has(t.id)) &&
-        terms.every((w) => texts.get(t.id)!.includes(w)),
+        matches(t),
     );
-  }, [catalog, words, trader, mapId, kind, kappaOnly, kappa, texts]);
+  }, [catalog, words, trader, mapId, kind, kappaOnly, kappa, search]);
 
   const state = (t: Task): State => verdicts.get(t.id)?.state ?? 'locked';
   const soon = (t: Task) => state(t) === 'locked' && !!verdicts.get(t.id)!.soon;
   const fits: Record<View, (t: Task) => boolean> = {
-    now: (t) => state(t) === 'active' || state(t) === 'ready',
+    now: (t) => ['active', 'ready', 'open'].includes(state(t)),
     soon,
     locked: (t) => state(t) === 'locked' && !soon(t),
     done: (t) => state(t) === 'done',
@@ -120,16 +113,14 @@ function List({ current }: { current?: Task }) {
   const order: Record<State, number> = {
     active: 0,
     ready: 1,
+    open: 1,
     locked: 2,
     done: 3,
   };
   const list = pool
     .filter(fits[active])
     .sort((a, b) => order[state(a)] - order[state(b)]);
-  const change = (fn: () => void) => {
-    fn();
-    more(60);
-  };
+  const mixed = active === 'now' || active === 'all';
   return (
     <div className="browser">
       <div className="filters">
@@ -138,16 +129,19 @@ function List({ current }: { current?: Task }) {
           <span className="hidden-text">タスクを検索</span>
           <input
             type="search"
-            placeholder="タスク名、目標、必要な物"
+            placeholder="タスク名・番号（S12）・アイテム"
             value={query}
-            onChange={(e) => change(() => type(e.target.value))}
+            onChange={(e) => {
+              type(e.target.value);
+              more(60);
+            }}
           />
         </label>
         <div className="fields">
           <select
             aria-label="トレーダーで絞り込む"
             value={trader}
-            onChange={(e) => change(() => byTrader(e.target.value))}
+            onChange={(e) => narrow({ trader: e.target.value })}
           >
             <option value="">トレーダー</option>
             {catalog.traders
@@ -161,19 +155,25 @@ function List({ current }: { current?: Task }) {
           <select
             aria-label="マップで絞り込む"
             value={mapId}
-            onChange={(e) => change(() => byMap(e.target.value))}
+            onChange={(e) => narrow({ map: e.target.value })}
           >
             <option value="">マップ</option>
-            {catalog.maps.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
+            {catalog.maps
+              .filter((m) =>
+                catalog.tasks.some((t) =>
+                  t.goals.some((g) => g.maps.includes(m.id)),
+                ),
+              )
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
           </select>
           <select
             aria-label="目標の種類で絞り込む"
             value={kind}
-            onChange={(e) => change(() => byKind(e.target.value as Kind | ''))}
+            onChange={(e) => narrow({ kind: e.target.value })}
           >
             <option value="">目標の種類</option>
             {Object.entries(kinds).map(([k, name]) => (
@@ -186,19 +186,19 @@ function List({ current }: { current?: Task }) {
             <input
               type="checkbox"
               checked={kappaOnly}
-              onChange={(e) => change(() => byKappa(e.target.checked))}
+              onChange={(e) => narrow({ kappa: e.target.checked })}
             />
             Kappa
           </label>
         </div>
         <div className="views" role="group" aria-label="状態で絞り込む">
-          {views.map(([v, name]) => (
+          {tabs.map(([v, name]) => (
             <button
               key={v}
               type="button"
               aria-pressed={active === v}
               disabled={!!words.trim() && v !== 'all'}
-              onClick={() => change(() => look(v))}
+              onClick={() => narrow({ view: v })}
             >
               {name}
               <span>{pool.filter(fits[v]).length}</span>
@@ -207,8 +207,16 @@ function List({ current }: { current?: Task }) {
         </div>
       </div>
       <ul className="results">
-        {list.slice(0, limit).map((t) => (
-          <Row key={t.id} task={t} current={t === current} state={state(t)} />
+        {list.slice(0, limit).map((t, i) => (
+          <Fragment key={t.id}>
+            {mixed && (!i || state(list[i - 1]!) !== state(t)) && (
+              <li className="divider">
+                {stateText[state(t)]}
+                <span>{list.filter((x) => state(x) === state(t)).length}</span>
+              </li>
+            )}
+            <Row task={t} current={t === current} state={state(t)} />
+          </Fragment>
         ))}
         {list.length > limit && (
           <li>
@@ -217,7 +225,7 @@ function List({ current }: { current?: Task }) {
               className="more"
               onClick={() => more(limit + 100)}
             >
-              さらに表示(残り {list.length - limit} 件)
+              残り{list.length - limit}件を表示する
             </button>
           </li>
         )}
@@ -228,24 +236,19 @@ function List({ current }: { current?: Task }) {
           {(query || trader || mapId || kind || kappaOnly) && (
             <button
               type="button"
-              onClick={() =>
-                change(() => {
-                  type('');
-                  byTrader('');
-                  byMap('');
-                  byKind('');
-                  byKappa(false);
-                })
-              }
+              onClick={() => {
+                type('');
+                narrow({ trader: '', map: '', kind: '', kappa: false });
+              }}
             >
-              絞り込みを解除
+              絞り込みを解除する
             </button>
           )}
         </div>
       )}
       {!Object.keys(book.progress).length && (
         <p className="note lead">
-          進行中のタスクを「受注中」にすると、前提のタスクもまとめて完了になります。
+          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。
         </p>
       )}
     </div>
@@ -276,41 +279,44 @@ function Row({
         aria-current={current || undefined}
         onClick={() => go('tasks/' + task.id)}
       >
-        <TraderTag id={task.trader} />
         <span className="grow">
           <span className="result-name">
+            <Code task={task} />
             {task.name}
             <TaskMarks task={task} />
           </span>
           {state === 'locked' ? (
             <span className="reason">
-              {reasons[0]?.text}
-              {reasons.length > 1 && ' ほか ' + (reasons.length - 1) + ' 件'}
+              <TraderTag id={task.trader} /> {reasons[0]?.text}
+              {reasons.length > 1 && 'ほか' + (reasons.length - 1) + '件'}
             </span>
           ) : (
             <span className="result-info">
+              <TraderTag id={task.trader} />
+              <TaskHours goals={task.goals} />
               <Kinds goals={task.goals} />
               {names && (
                 <span>
                   {names}
-                  {maps.length > 2 && ' ほか ' + (maps.length - 2)}
+                  {maps.length > 2 && 'ほか' + (maps.length - 2)}
                 </span>
               )}
             </span>
           )}
         </span>
       </button>
-      {state === 'ready' ? (
+      <WikiLink task={task} />
+      {state === 'ready' || state === 'open' ? (
         <button type="button" onClick={() => setStatus(task, 'active')}>
-          受注した
+          受注中にする
         </button>
       ) : state === 'active' ? (
         <>
           {progressOf(book, task.id).chosen && (
-            <span className="note">選択中</span>
+            <span className="note">追加済み</span>
           )}
           <button type="button" onClick={() => setStatus(task, 'done')}>
-            完了した
+            完了にする
           </button>
         </>
       ) : (

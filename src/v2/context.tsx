@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useMemo,
   useState,
@@ -13,13 +14,16 @@ import type { Account } from '../features/auth/Access';
 import { useBrowserMaps } from '../features/map/useBrowserMaps';
 import type { Remote } from '../repositories/room';
 import type { Point } from '../types/domain';
-import type { Mode, Progress } from '../types/raid';
+import type { Fix, Mode, Progress } from '../types/raid';
+import { keyLayer } from './data/keys';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
-import { usePrefs } from './data/usePrefs';
+import { judging, usePrefs, type LayerName, type View } from './data/usePrefs';
+import { codesOf, colorsOf } from './logic/codes';
 import { kappaTasks } from './logic/kappa';
-import { belongsTo, letter, rankMaps, touches } from './logic/plan';
+import { belongsTo, rankMaps, touches } from './logic/plan';
 import {
+  goalDone,
   openPrerequisites,
   progressOf,
   revertProgress,
@@ -27,32 +31,79 @@ import {
   taskIndex,
   type Patch,
 } from './logic/progress';
-import { assess } from './logic/unlock';
+import {
+  initialsOf,
+  mateLimit,
+  named,
+  needsOn,
+  withGuests,
+  without,
+  type Guests,
+} from './logic/team';
+import { assess, type State } from './logic/unlock';
+import { colorOf, crewOf, placesOfCrew, seenByCrew } from './room/crew';
+import { useShots } from './pictures/useShots';
+import { mostPictures, type Person } from './room/person';
+import type { RoomStore } from './room/store';
+import { useNews } from './room/useNews';
+import type { Book } from '../types/raid';
 import type { MapInfo, Task } from './types';
+import { go, screenNow } from './ui/route';
+import { useSearch } from './ui/useSearch';
 
 export interface Notice {
   id: number;
   text: string;
-  undo?: Patch;
+  undo?: () => void;
 }
 /** What the next press on the map does. */
 export interface Tool {
-  kind: 'pan' | 'pin' | 'me' | 'route' | 'spot' | 'align';
+  kind: 'pan' | 'start' | 'pin' | 'me' | 'route' | 'spot' | 'align';
   /** Task that receives a spot added by hand. */
   task?: string;
+}
+/** What the raid's task list and the map are narrowed to. */
+export interface Filter {
+  words: string;
+  trader: string;
+  state: State | '';
+  kappa: boolean;
+}
+export const noFilter: Filter = {
+  words: '',
+  trader: '',
+  state: '',
+  kappa: false,
+};
+/**
+ * Places to bring into view, and whether to open the card of the first.
+ * Without places, the whole map.
+ */
+export interface Focus {
+  points: (Point & { floor?: string })[];
+  at: number;
+  card?: LayerName;
 }
 export interface Session {
   runtime: Runtime;
   account?: Account;
   mode: Mode;
   setMode: (mode: Mode) => void;
+  /** How the team calls this player. Empty until it is entered. */
+  name: string;
+  setName: (name: string) => void;
   remote: Remote | null;
   /** Moves between the device copy and a room. */
   openRoom: (remote: Remote | null) => void;
+  /** The room without an account, which shows plans to up to three others. */
+  room: RoomStore;
 }
 
+/** Stands for the own tasks where a name of a teammate could be. */
+export const me = '\0';
+
 function useModel(session: Session) {
-  const { mode, remote, account } = session;
+  const { mode, remote, account, name, room } = session;
   const [store] = useState(
     () =>
       new BookStore({
@@ -63,12 +114,45 @@ function useModel(session: Session) {
       }),
   );
   useEffect(() => store.start(), [store]);
-  const state = useSyncExternalStore(store.subscribe, store.get);
-  const { book } = state;
+  const local = useSyncExternalStore(store.subscribe, store.get);
+  const { book } = local;
   const data = useCatalog(mode);
   const { catalog } = data;
+  const live = useSyncExternalStore(room.subscribe, room.get);
+  /** The other players in the room. */
+  const crew = useMemo(
+    () =>
+      live.code && catalog.tasks.length
+        ? crewOf(live.people, live.turn, mode, name, catalog)
+        : [],
+    [live.code, live.people, live.turn, mode, name, catalog],
+  );
+  const state = useMemo(
+    () =>
+      live.code
+        ? {
+            ...local,
+            friends: crew.map((c) => c.member),
+            color: colorOf(live.turn),
+            sharing: live.sharing,
+          }
+        : local,
+    [local, crew, live.code, live.turn, live.sharing],
+  );
+  /** Positions are only ever set by hand, and only sent while shared. */
+  const locate = (fix: Fix | null, on: boolean) => {
+    room.share(on);
+    return store.position(fix, on);
+  };
   const { prefs, change: setPrefs } = usePrefs(mode, account?.userId);
+  const { view } = prefs;
+  const setView = useCallback(
+    (part: Partial<View>) =>
+      setPrefs((now) => ({ view: { ...now.view, ...part } })),
+    [setPrefs],
+  );
   const pictures = useBrowserMaps(account?.userId ?? 'local');
+  const shots = useShots(crew);
 
   const index = useMemo(() => taskIndex(catalog), [catalog]);
   const traders = useMemo(
@@ -76,20 +160,132 @@ function useModel(session: Session) {
     [catalog],
   );
   const kappa = useMemo(() => kappaTasks(catalog), [catalog]);
+  const codes = useMemo(() => codesOf(catalog), [catalog]);
+  const judged = judging(prefs);
   const { player, verdicts } = useMemo(
-    () => assess(catalog, book, prefs.player),
-    [catalog, book, prefs.player],
+    () => assess(catalog, book, prefs.player, judged),
+    [catalog, book, prefs.player, judged],
   );
   // Until a map is chosen, start with the one that offers the most tasks.
-  const [firstMap, keep] = useState<MapInfo>();
-  if (!firstMap && catalog.maps.length)
-    keep(rankMaps(catalog, verdicts, book, [])[0]!.map);
+  const opened = catalog.maps.find((m) => m.id === prefs.mapId);
   const map: MapInfo | undefined =
-    catalog.maps.find((m) => m.id === (prefs.mapId || firstMap?.id)) ??
-    catalog.maps[0];
+    opened ??
+    (catalog.maps.length
+      ? rankMaps(catalog, verdicts, book, [])[0]!.map
+      : undefined);
+  // Progress changes that order, but the next visit opens the same map.
+  const first = opened ? '' : (map?.id ?? '');
+  useEffect(() => {
+    if (first) setPrefs({ mapId: first });
+  }, [first, setPrefs]);
+
+  const mapId = map?.id ?? '';
+  /** Places, keys and enemies that were put into the raid here, by id. */
+  const ownSpots = useMemo(
+    () => new Set(prefs.spots[mapId] ?? []),
+    [prefs.spots, mapId],
+  );
+  /** Who else in the room wants to go where, and has been there. */
+  const crewSpots = useMemo(() => placesOfCrew(crew, mapId), [crew, mapId]),
+    crewSeen = useMemo(() => seenByCrew(crew, mapId), [crew, mapId]);
+  const spots = useMemo(
+    () => new Set([...ownSpots, ...crewSpots.keys()]),
+    [ownSpots, crewSpots],
+  );
+  const seen = useMemo(
+    () => new Set([...prefs.seen, ...crewSeen.keys()]),
+    [prefs.seen, crewSeen],
+  );
+  const putSpots = useCallback(
+    (ids: string[], on: boolean, at = mapId) =>
+      setPrefs((now) => {
+        const rest = (now.spots[at] ?? []).filter((id) => !ids.includes(id));
+        return {
+          spots: { ...now.spots, [at]: on ? [...rest, ...ids] : rest },
+        };
+      }),
+    [setPrefs, mapId],
+  );
+  /** Keys that the player has, by item id. They are on the map in any case. */
+  const ownKeys = useMemo(() => new Set(prefs.keys), [prefs.keys]);
+  const putKeys = useCallback(
+    (ids: string[], on: boolean) =>
+      setPrefs((now) => {
+        const rest = now.keys.filter((id) => !ids.includes(id));
+        if (!on) return { keys: rest };
+        // A key that was just entered is meant to be seen.
+        const seen: string[] = ids.map(keyLayer);
+        return {
+          keys: [...rest, ...ids],
+          hidden: now.hidden.filter((l) => !seen.includes(l)),
+        };
+      }),
+    [setPrefs],
+  );
+  /** Teammates from the room, and from links that were opened. */
+  const team = useMemo(() => {
+    const links = prefs.team.filter(
+      (m) => !crew.some((c) => c.name === m.name),
+    );
+    return [
+      ...links.filter((m) => !m.name),
+      ...named(links).slice(0, mateLimit - crew.length),
+      ...crew.map((c) => c.mate),
+    ];
+  }, [prefs.team, crew]);
+  const mates = useMemo(() => needsOn(team, mapId), [team, mapId]);
+  /** Tasks in the raid that only teammates need. */
+  const guests = useMemo<Guests>(
+    () =>
+      new Map(
+        [...mates.needs.keys()]
+          .filter((id) => !progressOf(book, id).chosen)
+          .map((id) => {
+            // Done as soon as everybody who needs it has done it.
+            const [first, ...others] = mates.needs
+              .get(id)!
+              .map(
+                (n) => crew.find((c) => c.name === n)?.person.tasks[id] ?? [],
+              );
+            const done = first!.filter((g) =>
+              others.every((o) => o.includes(g)),
+            );
+            return [id, [...new Set([...(prefs.guests[id] ?? []), ...done])]];
+          }),
+      ),
+    [mates, crew, book, prefs.guests],
+  );
+  /** Whether a task is in the raid by a choice made in this browser. */
+  const links = useMemo(() => needsOn(prefs.team, mapId), [prefs.team, mapId]);
+  const holds = (id: string) =>
+    progressOf(book, id).chosen || links.needs.has(id);
+  /** The records together with the tasks of teammates. Never saved. */
+  const plan = useMemo(
+    () => withGuests(book, guests, catalog.tasks),
+    [book, guests, catalog],
+  );
+  const initials = useMemo(
+    () => initialsOf([...mates.names, ...(name ? [name] : [])]),
+    [mates, name],
+  );
+  const { person } = view,
+    showPerson = (person: string) => setView({ person });
+  /** Whose tasks are shown: everybody's, the own ones, or a teammate's. */
+  const viewed =
+    mates.names.length && (person === me || mates.names.includes(person))
+      ? person
+      : '';
+  const shownFor = useCallback(
+    (id: string) =>
+      !viewed ||
+      (viewed === me
+        ? progressOf(book, id).chosen
+        : !!mates.needs.get(id)?.includes(viewed)),
+    [viewed, book, mates],
+  );
 
   const [notices, post] = useState<Notice[]>([]);
-  const notify = useCallback((text: string, undo?: Patch) => {
+  const notify = useCallback((text: string, undo?: Notice['undo']) => {
     const id = Date.now() + Math.random();
     post((all) => [...all.slice(-1), { id, text, undo }]);
   }, []);
@@ -99,12 +295,26 @@ function useModel(session: Session) {
   );
   const change = useCallback(
     (patch: Patch, text?: string, undo?: Patch) => {
+      const { raidMap, exit } = store.get().book;
       const ok = store.change(patch);
-      if (ok && text) notify(text, undo);
+      // The records have room for one map only.
+      if (ok && raidMap && raidMap !== store.get().book.raidMap)
+        setPrefs((now) => ({ exits: { ...now.exits, [raidMap]: exit } }));
+      if (ok && text) notify(text, undo && (() => store.change(undo)));
       return ok;
     },
-    [store, notify],
+    [store, notify, setPrefs],
   );
+  /** The exit chosen for a map, which stays when another map gets one. */
+  const exitOn = (b: Book, mapId: string) =>
+    (b.raidMap === mapId ? b.exit : prefs.exits[mapId]) ?? '';
+  const setExit = (exit: string, at: MapInfo) =>
+    change((b) => ({
+      ...b,
+      exit,
+      raidMap: at.id,
+      minutes: b.raidMap === at.id ? b.minutes : at.minutes,
+    }));
 
   /** Changes a status and completes the earlier tasks it depends on. */
   function setStatus(task: Task, status: Progress['status']) {
@@ -125,15 +335,16 @@ function useModel(session: Session) {
         ? '「' + task.name + '」を完了にしました。'
         : status === 'active'
           ? '「' + task.name + '」を受注中にしました。'
-          : '「' + task.name + '」を未着手に戻しました。';
-    if (earlier.length) text += '前提の ' + earlier.length + ' 件も完了です。';
+          : '「' + task.name + '」を未受注に戻しました。';
+    if (earlier.length)
+      text += '前提タスク' + earlier.length + '件も完了にしました。';
     if (status === 'done') {
-      const next = assess(catalog, patch(book), prefs.player).verdicts;
+      const next = assess(catalog, patch(book), prefs.player, judged).verdicts;
       const opened = [...next].filter(
         ([id, v]) =>
           v.state === 'ready' && verdicts.get(id)?.state === 'locked',
       ).length;
-      if (opened) text += '新しく ' + opened + ' 件に着手できます。';
+      if (opened) text += '新たに' + opened + '件が受注可能になりました。';
     }
     change(patch, text, revertProgress(before, [task.id, ...earlier]));
   }
@@ -141,47 +352,255 @@ function useModel(session: Session) {
     change(
       setProgress(Object.fromEntries(tasks.map((t) => [t.id, { chosen }]))),
     );
+  /** Follows tasks of teammates in the raid, or stops following them. */
+  const guide = (tasks: Task[], on: boolean) =>
+    setPrefs((now) => {
+      const ids = tasks.map((t) => t.id);
+      const guests = Object.fromEntries(
+        Object.entries(now.guests).filter(([id]) => !ids.includes(id)),
+      );
+      if (!on) return { guests, team: without(now.team, mapId, ids) };
+      const held = now.team.find((m) => !m.name),
+        plan = held?.plans[mapId]?.tasks ?? [];
+      return {
+        guests,
+        team: [
+          ...now.team.filter((m) => m.name),
+          {
+            name: '',
+            plans: {
+              ...held?.plans,
+              [mapId]: { tasks: [...new Set([...plan, ...ids])], at: 0 },
+            },
+          },
+        ],
+      };
+    });
+  /** Adds tasks to the raid, or takes them out, whosever tasks they are. */
+  function put(tasks: Task[], on: boolean) {
+    if (!on) {
+      const own = tasks.filter((t) => !guests.has(t.id));
+      // Otherwise a task that a teammate needs as well would stay in.
+      if (tasks.some((t) => mates.needs.has(t.id))) guide(tasks, false);
+      if (own.length) choose(own, false);
+      return;
+    }
+    // A task that somebody in the room needs can be an own one as well.
+    const own = tasks.filter((t) => !links.needs.has(t.id));
+    // Somebody who has finished a task can only be helping a teammate.
+    const finished = own.filter(
+      (t) => progressOf(book, t.id).status === 'done',
+    );
+    const rest = own.filter((t) => !finished.includes(t));
+    if (rest.length) choose(rest, true);
+    if (finished.length) {
+      guide(finished, true);
+      notify(
+        finished.map((t) => '「' + t.name + '」').join('') +
+          'は完了済みのため、仲間のタスクとして追加しました。自分の記録は変わりません。',
+      );
+    }
+  }
 
   const chosen = useMemo(
-    () => catalog.tasks.filter((t) => progressOf(book, t.id).chosen),
-    [catalog, book],
+    () => catalog.tasks.filter((t) => progressOf(plan, t.id).chosen),
+    [catalog, plan],
   );
-  /** Chosen tasks that matter on the open map, each with its letter. */
-  const letters = useMemo(() => {
-    const here = map
-      ? chosen.filter(
-          (t) =>
-            belongsTo(t, map.id, book) ||
-            // A finished task keeps its letter until the raid is recorded.
-            (book.start !== null &&
-              book.raidMap === map.id &&
-              touches(t, map.id, book)),
-        )
-      : [];
-    return new Map(here.map((t, i) => [t.id, letter(i)]));
-  }, [chosen, map, book]);
+  /** Chosen tasks that matter on the open map. */
+  const planned = useMemo(
+    () =>
+      new Set(
+        chosen
+          .filter(
+            (t) =>
+              map &&
+              (belongsTo(t, map.id, plan) ||
+                // A finished task stays in the list until the raid is recorded.
+                (plan.start !== null &&
+                  plan.raidMap === map.id &&
+                  touches(t, map.id, plan))),
+          )
+          .map((t) => t.id),
+      ),
+    [chosen, map, plan],
+  );
+
+  const colors = useMemo(() => colorsOf(planned, codes), [planned, codes]);
+
+  // The words are only meant for the moment, the choices are kept.
+  const [typed, type] = useState('');
+  const filter = useMemo<Filter>(
+    () => ({
+      words: typed,
+      trader: view.trader,
+      state: view.state as Filter['state'],
+      kappa: view.kappa,
+    }),
+    [typed, view.trader, view.state, view.kappa],
+  );
+  const narrow = useCallback(
+    ({ words, ...part }: Partial<Filter>) => {
+      if (words !== undefined) type(words);
+      if (Object.keys(part).length) setView(part);
+    },
+    [setView],
+  );
+  const words = useDeferredValue(filter.words).trim();
+  const search = useSearch(catalog, traders, codes);
+  const { trader, state: only, kappa: needed } = filter;
+  /** Tasks that fit the filter, or null while nothing is filtered. */
+  const found = useMemo(() => {
+    if (!words && !trader && !only && !needed) return null;
+    const matches = search(words);
+    return catalog.tasks.filter(
+      (t) =>
+        (!trader || t.trader === trader) &&
+        (!only || verdicts.get(t.id)?.state === only) &&
+        (!needed || kappa.has(t.id)) &&
+        matches(t),
+    );
+  }, [catalog, verdicts, kappa, search, words, trader, only, needed]);
 
   const [hot, warm] = useState(''),
-    [focus, aim] = useState<{ point: Point; at: number } | null>(null),
-    [picked, pick] = useState('');
-  const [pane, turn] = useState<'plan' | 'map'>('plan'),
-    [tool, setTool] = useState<Tool>({ kind: 'pan' }),
-    [routeId, openRoute] = useState('');
-  /** Brings a point into view, also when the phone shows the plan. */
-  const show = useCallback((point: Point) => {
-    turn('map');
-    aim({ point, at: Date.now() });
+    [focus, aim] = useState<Focus | null>(null),
+    [picked, pick] = useState(''),
+    [asked, setAsked] = useState<{ task: string; at: number } | null>(null);
+  /** Opens a task in the list because its mark was pressed on the map. */
+  const ask = useCallback((task: string) => {
+    setAsked(task ? { task, at: Date.now() } : null);
+    if (task) pick(task);
   }, []);
+  const [pane, turn] = useState<'plan' | 'map'>('plan'),
+    [tool, setTool] = useState<Tool>({ kind: 'pan' });
+  const openRoute = useCallback(
+    (route: string) => setView({ route }),
+    [setView],
+  );
+  /** Moves the map to some places without leaving the plan on a phone. */
+  const look = useCallback((points: Focus['points']) => {
+    if (points.length) aim({ points, at: Date.now() });
+  }, []);
+  /** Shows the whole map again, on all floors. */
+  const survey = useCallback(() => aim({ points: [], at: Date.now() }), []);
+  /** Brings a place into view from any screen, with its card. The rest of its
+   *  layer appears as well, unless only this place was asked for. */
+  const show = useCallback(
+    (
+      place: Focus['points'][number] | Focus['points'],
+      layer?: LayerName,
+      only = false,
+    ) => {
+      const points = Array.isArray(place) ? place : [place];
+      turn('map');
+      if (!only)
+        setPrefs((now) => ({ hidden: now.hidden.filter((l) => l !== layer) }));
+      aim({
+        points,
+        at: Date.now(),
+        card: points.length === 1 ? layer : undefined,
+      });
+      if (screenNow() !== 'raid') go('raid');
+    },
+    [setPrefs],
+  );
   const openMap = useCallback(
-    (id: string) => setPrefs({ mapId: id, floor: '' }),
+    (id: string) => {
+      aim(null);
+      setPrefs(({ view }) => ({
+        mapId: id,
+        floor: '',
+        // The list of keys goes along, unless it is the one of all maps.
+        view:
+          view.keys.map === 'all'
+            ? view
+            : { ...view, keys: { ...view.keys, map: '' } },
+      }));
+    },
     [setPrefs],
   );
 
+  const ownExit = exitOn(book, mapId);
+  const shared = useMemo<Person>(
+    () => ({
+      name,
+      mode,
+      mapId,
+      raid:
+        book.start === null
+          ? null
+          : { mapId: book.raidMap, start: book.start, minutes: book.minutes },
+      // The one for the open map, once the raid is not running yet.
+      exit:
+        book.start === null && ownExit
+          ? { mapId, title: ownExit }
+          : { mapId: book.raidMap, title: book.exit },
+      tasks: Object.fromEntries(
+        catalog.tasks
+          .filter((t) => progressOf(book, t.id).chosen)
+          .map((t) => [
+            t.id,
+            t.goals.filter((g) => goalDone(book, t, g)).map((g) => g.id),
+          ]),
+      ),
+      held: catalog.tasks
+        .filter((t) => {
+          const p = progressOf(book, t.id);
+          return p.status === 'active' && !p.chosen;
+        })
+        .map((t) => t.id)
+        .slice(0, 300),
+      spots: prefs.spots,
+      seen: prefs.seen,
+      pins: book.pins.filter((p) => p.shared).slice(0, 100),
+      routes: book.routes.filter((r) => r.shared).slice(0, 10),
+      pictures: [...shots.own, ...shots.list].slice(0, mostPictures),
+      fix: live.sharing ? local.fix : null,
+    }),
+    [
+      name,
+      mode,
+      mapId,
+      ownExit,
+      book,
+      catalog,
+      prefs,
+      shots.own,
+      shots.list,
+      live.sharing,
+      local.fix,
+    ],
+  );
+  useEffect(() => {
+    if (live.code && name && catalog.tasks.length) room.tell(shared);
+  }, [room, live.code, name, catalog, shared]);
+  useNews(crew, room.joined, mapId, catalog, notify);
+
   return {
     ...session,
+    live,
+    crew,
+    crewSpots,
+    crewSeen,
+    ownSpots,
+    seen,
+    team,
+    holds,
+    locate,
+    /** Whether pins, routes and positions can be shown to anybody. */
+    together: !!remote || !!live.code,
     store,
     state,
     book,
+    plan,
+    codes,
+    /** Outline of each task in the raid. */
+    colors,
+    mates,
+    guests,
+    initials,
+    viewed,
+    showPerson,
+    shownFor,
     data,
     catalog,
     index,
@@ -189,21 +608,42 @@ function useModel(session: Session) {
     kappa,
     player,
     verdicts,
+    judged,
     prefs,
     setPrefs,
+    view,
+    setView,
+    ownKeys,
+    putKeys,
+    /** Pictures of maps that were loaded into this browser. */
     pictures,
+    /** Pictures of places, by their links. */
+    shots,
     map,
     notices,
     notify,
     dismiss,
     change,
+    exitOn,
+    setExit,
     setStatus,
     choose,
+    guide,
+    put,
     chosen,
-    letters,
+    planned,
+    spots,
+    putSpots,
+    filter,
+    narrow,
+    found,
+    asked,
+    ask,
     hot,
     warm,
     focus,
+    look,
+    survey,
     show,
     picked,
     pick,
@@ -211,7 +651,7 @@ function useModel(session: Session) {
     turn,
     tool,
     setTool,
-    routeId,
+    routeId: view.route,
     openRoute,
     openMap,
   };

@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useApp } from '../context';
+import { placesOf } from '../logic/codes';
 import { goalDone } from '../logic/progress';
-import { packLabel } from '../logic/plan';
-import { Counter } from '../ui/parts';
+import { packTitle } from '../logic/plan';
+import { Counter, Hours } from '../ui/parts';
 import { kinds, roles, type Goal, type Task } from '../types';
 
 /** One goal: what to do, how far it is, and what it needs. */
@@ -10,23 +12,36 @@ export function GoalLine({
   goal,
   needs = false,
   locate = true,
+  everywhere = false,
 }: {
   task: Task;
   goal: Goal;
   needs?: boolean;
   /** Offers to show the place on the map. */
   locate?: boolean;
+  /** Includes places on other maps. */
+  everywhere?: boolean;
 }) {
-  const { book, map, show, warm } = useApp();
-  const spot = goal.spots.find((s) => s.mapId === map?.id);
+  const { book, plan, catalog, map, show, warm, pick, openMap } = useApp();
+  const spots = goal.spots.filter((s) => everywhere || s.mapId === map?.id);
+  const letters = map && !everywhere && placesOf(task, map.id);
+  // Each press moves on to the next place of the same goal.
+  const [turn, next] = useState(0);
+  const spot = spots[turn % spots.length];
   return (
-    <li className={'goal' + (goalDone(book, task, goal) ? ' met' : '')}>
+    <li
+      className={
+        'goal' + (goalDone(everywhere ? book : plan, task, goal) ? ' met' : '')
+      }
+    >
       <span className="kind">{kinds[goal.kind]}</span>
       <div className="goal-text">
         <span>
           {goal.optional && <em>任意 </em>}
           {goal.text}
+          <Hours goal={goal} />
         </span>
+        {goal.place && <span className="goal-place">場所：{goal.place}</span>}
         {goal.notes.length > 0 && (
           <span className="goal-notes">{goal.notes.join('、')}</span>
         )}
@@ -36,9 +51,9 @@ export function GoalLine({
               <b>{roles[n.role]}</b>
               {n.names.length > 6 ? (
                 <details>
-                  <summary>{packLabel(n, n.count)}</summary>
+                  <summary>{packTitle(n, n.count)}</summary>
                   {n.names.join('、')}
-                  {n.more > 0 && ' ほか ' + n.more + ' 種'}
+                  {n.more > 0 && 'ほか' + n.more + '種'}
                 </details>
               ) : (
                 n.names.join(n.role === 'avoid' ? '、' : ' または ') +
@@ -51,15 +66,31 @@ export function GoalLine({
             type="button"
             className="link"
             onClick={() => {
+              if (spot.mapId !== map?.id) openMap(spot.mapId);
               warm(task.id);
-              show(spot);
+              pick(task.id);
+              show(spot, 'task');
+              next(turn + 1);
             }}
           >
-            {spot.candidate ? '候補地点を地図で見る' : '地図で見る'}
+            {everywhere &&
+              catalog.maps.find((m) => m.id === spot.mapId)?.name + 'の'}
+            {spot.candidate
+              ? '候補地点を地図で見る'
+              : everywhere
+                ? '地点を見る'
+                : '地図で見る'}
+            {letters && letters.get(spot) && ' ' + letters.get(spot)}
+            {spots.length > 1 &&
+              ' ' + ((turn % spots.length) + 1) + '/' + spots.length}
+            {!goal.place &&
+              spot.floor &&
+              spot.floor !== '1F' &&
+              '（' + spot.floor + '）'}
           </button>
         )}
       </div>
-      <Counter task={task} goal={goal} />
+      <Counter task={task} goal={goal} own={everywhere} />
     </li>
   );
 }

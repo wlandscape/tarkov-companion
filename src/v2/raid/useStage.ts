@@ -5,32 +5,71 @@ import { useApp } from '../context';
 import { drawings, frameIn, useDrawing } from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
-import { isGlyph } from '../map/glyphs';
-import { spotsOn } from '../logic/plan';
+import { exitTiles, hues, looks } from '../map/glyphs';
+import { floorsOf } from '../map/levels';
+import { northAt, spun } from '../map/projection';
+import { size } from '../../features/map/world';
+import { spotsOn, timesOf, type TaskSpot } from '../logic/plan';
 import { goalDone, progressOf } from '../logic/progress';
-import type { Exit, Goal, Spot, Task } from '../types';
-import { traderColor } from '../ui/parts';
+import {
+  sideOf,
+  termsOf,
+  type Exit,
+  type Spot,
+  type Stash,
+  type Task,
+} from '../types';
+import { oneMap } from '../logic/codes';
+import { exitSubject, placeSubject } from '../pictures/list';
 import { useNow } from '../ui/useNow';
-import { useExit } from './RouteTab';
+import { exitOf, useExit, useShut, useStart } from './choice';
+import {
+  choosable,
+  layerTiles,
+  stashId,
+  useAlone,
+  useChoices,
+  useThings,
+  type Thing,
+} from './things';
 
 /** What the card below the map says about the pressed mark. */
 export interface Info {
   spot: Omit<Spot, 'mapId'>;
   lines: string[];
   task?: Task;
-  goal?: Goal;
+  /** Tasks that need the key of this door. */
+  needed?: Task[];
+  stash?: Stash;
   exit?: Exit;
   pin?: Pin;
+  /** Id of a place or key that can be put into the raid. */
+  choice?: string;
+  /** What its pictures are filed under. */
+  subject?: string;
 }
 
 /** Everything drawn on the map, derived from the plan and the settings. */
-export function useStage(card: string, open: (id: string) => void) {
+export function useStage(
+  card: string,
+  open: (id: string, task?: string) => void,
+) {
   const app = useApp();
-  const { map, book, prefs, state, catalog, letters, picked, pictures } = app;
-  const { routeId, remote, traders, change, setPrefs } = app;
+  // Read from the plan, so that tasks of teammates are on the map as well.
+  const { map, plan: book, prefs, state, catalog, picked, pictures } = app;
+  const { planned, codes, colors, shownFor, mates, guests, initials, name } =
+    app;
+  const { routeId, change, setPrefs, focus, crew } = app;
+  const { verdicts, found } = app;
   const aligning = app.tool.kind === 'align';
   const now = useNow(5000);
-  const exit = useExit();
+  const exit = useExit(),
+    begun = useStart();
+  const shut = useShut();
+  const things = useThings(),
+    choices = useChoices(),
+    alone = useAlone();
+  const { spots: taken, seen } = app;
 
   const custom = map ? prefs.customMaps.includes(map.id) : false;
   const sheetFloors = useMemo(() => {
@@ -57,17 +96,36 @@ export function useStage(card: string, open: (id: string) => void) {
   const drawn = useDrawing(own ? undefined : map, floor);
   const image = own ?? drawn?.image ?? null;
   const drawing = drawn?.drawing;
-  const projection =
+  // While a picture is being aligned, it stays as it is in the file.
+  const quarters = (!aligning && map && prefs.turns[map.id]) || 0;
+  const flat =
     sheet?.projection ??
     northUp(picture ? 0 : (drawing?.turn ?? map?.turn ?? 0));
+  const projection = spun(flat, quarters);
+  const north = map
+    ? northAt(projection, map, map.exits[0] ?? { x: size / 2, y: size / 2 })
+    : 0;
+  const start = useMemo(() => {
+    if (!sheet?.start) return null;
+    const { width: w, height: h } = flat,
+      { cx, cy, half } = sheet.start;
+    const [x, y] = [
+      [cx, cy],
+      [h - cy, cx],
+      [w - cx, h - cy],
+      [cy, w - cx],
+    ][quarters] as [number, number];
+    return { cx: x, cy: y, half };
+  }, [sheet, flat, quarters]);
   const frame = useMemo(
     () => (drawing ? frameIn(drawing, projection) : null),
     [drawing, projection],
   );
 
+  const separate = sheetFloors && sheetFloors.length > 1 ? sheetFloors : null;
   const floors = useMemo(() => {
     if (!map) return [];
-    if (sheetFloors && sheetFloors.length > 1) return sheetFloors;
+    if (separate) return separate;
     const used = [
       ...map.exits,
       ...book.pins,
@@ -77,84 +135,201 @@ export function useStage(card: string, open: (id: string) => void) {
     ].flatMap((p) => (p.mapId === map.id && p.floor ? [p.floor] : []));
     const known = new Set([
       '1F',
+      ...floorsOf(map.key),
       ...(own ? [] : Object.keys(drawings[map.key]?.floors ?? {})),
       ...used,
     ]);
     return levels.filter((f) => known.has(f));
-  }, [map, own, sheetFloors, book, state.friends]);
+  }, [map, own, separate, book, state.friends]);
+  // Unless it is switched, the map shows other tasks while a filter asks for them.
+  const rest = prefs.rest ?? !!found;
 
-  const { marks, lines, areas, infos } = useMemo(() => {
+  const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
       lines: Line[] = [],
       areas: Area[] = [],
-      infos = new Map<string, Info>();
-    if (!map) return { marks, lines, areas, infos };
+      infos = new Map<string, Info>(),
+      perFloor = new Map<string, number>();
+    if (!map) return { marks, lines, areas, infos, perFloor };
     const shown = (layer: string) => !prefs.hidden.includes(layer);
     const here = (s: { mapId: string; floor?: string }) =>
-      s.mapId === map.id && (!floor || !s.floor || s.floor === floor);
+      s.mapId === map.id &&
+      (!floor ||
+        !s.floor ||
+        s.floor === floor ||
+        // A picture without this floor can only show it on the ones it has.
+        !!(separate && !separate.includes(s.floor)));
     const add = (mark: Mark, info: Info) => {
+      const level = info.spot.storey ?? info.spot.floor,
+        upper = level && level !== '1F';
       marks.push({
         ...mark,
+        level: upper ? level : undefined,
+        badge: !floor && mark.look !== 'rest',
+        named:
+          mark.named ||
+          (prefs.labels &&
+            mark.look !== 'rest' &&
+            mark.look !== 'stash' &&
+            // One name is enough for the places of one task.
+            !(mark.group && marks.some((m) => m.group === mark.group))),
         selected: card === mark.id || mark.selected,
-        pick: () => open(mark.id),
+        pick: () => open(mark.id, info.task?.id),
       });
-      infos.set(mark.id, info);
+      infos.set(mark.id, {
+        ...info,
+        subject:
+          info.subject ??
+          (info.choice
+            ? placeSubject(info.choice)
+            : info.exit && exitSubject(map.key, info.exit.title)),
+      });
       if (card === mark.id && info.spot.outline)
         areas.push({
           points: info.spot.outline,
-          color: mark.color ?? '#d9cfa0',
+          color: mark.ring ?? mark.color ?? '#efc374',
         });
     };
 
     for (const task of catalog.tasks) {
-      const text = letters.get(task.id);
-      if (!text && picked !== task.id) continue;
-      const color = traderColor(traders.get(task.trader)?.name);
-      spotsOn(task, map.id, book).forEach((spot, i) => {
-        if (!here(spot)) return;
+      const chosen = planned.has(task.id),
+        code = codes.get(task.id)!,
+        { status } = progressOf(book, task.id);
+      const kind =
+        chosen || picked === task.id
+          ? 'task'
+          : status === 'active' ||
+              // Somebody looked for just this task, so it is worth a full mark.
+              (found && found.length < 4 && found.includes(task))
+            ? 'active'
+            : (
+                  found
+                    ? found.includes(task)
+                    : status === 'open' &&
+                      verdicts.get(task.id)?.state !== 'locked'
+                )
+              ? 'rest'
+              : null;
+      if (!kind || (chosen && picked !== task.id && !shownFor(task.id)))
+        continue;
+      // Who needs it, in the same order on every screen.
+      const mine = chosen && !guests.has(task.id),
+        people = chosen ? (mates.needs.get(task.id) ?? []) : [];
+      if (
+        picked !== task.id &&
+        !(kind === 'rest' ? rest : shown(kind)) &&
+        !(rest && found?.includes(task))
+      )
+        continue;
+      // Looking up a finished task shows where it was.
+      const all = status === 'done' && !chosen;
+      // Goals at the same place share one mark.
+      const places = new Map<string, TaskSpot[]>();
+      spotsOn(task, map.id, book, all).forEach((spot, i) => {
+        const key = spot.goal ? spot.letter : 'own' + i;
+        places.set(key, [...(places.get(key) ?? []), spot]);
+      });
+      for (const [key, spots] of places) {
+        const spot = spots[0]!,
+          text = code + spot.letter,
+          candidate = spots.every((s) => s.candidate),
+          hours = timesOf(spots.flatMap((s) => s.goal ?? []));
+        if (kind !== 'rest' && spot.floor)
+          perFloor.set(spot.floor, (perFloor.get(spot.floor) ?? 0) + 1);
+        if (!here(spot)) continue;
         add(
           {
-            id: 'task/' + task.id + '/' + (spot.goal?.id ?? '') + '/' + i,
+            id: 'task/' + task.id + '/' + key,
             group: task.id,
-            look: 'task',
+            look: kind,
             x: spot.x,
             y: spot.y,
-            text: text ?? '?',
-            title: (text ? text + ' ' : '') + task.name,
-            color,
-            dashed: spot.candidate,
+            text: kind === 'rest' ? '' : text,
+            title: text + ' ' + task.name,
+            // The letter of the code names the trader.
+            color: hues.plain,
+            ring: colors.get(task.id),
+            dashed: candidate,
+            mine,
+            people: mates.names.length
+              ? [...people, ...(mine ? [name] : [])]
+                  .filter(Boolean)
+                  .sort((a, b) => (a < b ? -1 : 1))
+                  .map((n) => initials.get(n))
+                  .join('')
+              : '',
           },
           {
-            spot: { ...spot, title: task.name },
+            spot: { ...spot, title: text + ' ' + task.name },
             task,
-            goal: spot.goal,
+            // The letters start anew on every map.
+            subject: oneMap(task) ? text : code,
             lines: [
-              spot.goal?.text ?? '手動で補った地点。出典: ' + spot.title,
-              ...(spot.candidate
-                ? ['候補の 1 つです。ここにない場合もあります。']
+              ...(people.length
+                ? [
+                    '対象：' +
+                      [...(mine ? ['自分'] : []), ...people]
+                        .map((n) => n || '仲間')
+                        .join('、'),
+                  ]
+                : []),
+              ...new Set(
+                spots.map(
+                  (s) => s.goal?.text ?? '手動で追加した地点。出典：' + s.title,
+                ),
+              ),
+              ...(hours.length ? ['進められる時間：' + hours.join('、')] : []),
+              ...(candidate
+                ? ['候補地点の1つです。ほかの候補地点の場合もあります。']
                 : []),
             ],
           },
         );
-      });
+      }
     }
 
+    // What was just looked up in a list is shown in any case.
+    const asked = (...at: Spot[]) =>
+      !!focus?.points.some((p) => at.some((s) => p.x === s.x && p.y === s.y));
     map.exits.forEach((e, i) => {
       if (!here(e)) return;
       const scav = e.faction === 'scav',
         chosen = e === exit;
-      if (!chosen && !shown(scav ? 'scav' : 'exit')) return;
+      const theirs = crew.filter(
+        (c) =>
+          c.person.exit.mapId === map.id &&
+          e === exitOf(map, c.person.exit.title),
+      );
+      if (!chosen && !theirs.length && !asked(e)) {
+        if (exit && !prefs.otherExits) return;
+        if (!(shown(scav ? 'scav' : 'exit') || (e.scav && shown('scav'))))
+          return;
+      }
       add(
         {
           id: 'exit/' + i,
           look: 'exit',
-          glyph: 'exit',
+          tiles: exitTiles(e.ways, scav),
           x: e.x,
           y: e.y,
-          title: e.title,
-          named: chosen,
+          title: e.title + (termsOf(e) && '（' + termsOf(e) + '）'),
+          name: e.title,
+          note: shut(e)
+            ? '使用不可'
+            : [
+                e.unsure && '不確定',
+                e.brief,
+                theirs.length &&
+                  !chosen &&
+                  theirs.map((c) => c.name).join('、') + 'が選択',
+              ]
+                .filter(Boolean)
+                .join('・'),
+          dashed: e.unsure,
+          named: true,
           selected: chosen,
           dim: scav,
+          shut: shut(e),
           // While a picture is being aligned, dragging an exit moves the picture.
           move:
             aligning && sheet
@@ -169,72 +344,148 @@ export function useStage(card: string, open: (id: string) => void) {
                     }));
                 }
               : undefined,
-          color: scav ? '#a39f8b' : '#8fcf9f',
+          color: hues.exitFrame,
         },
         {
           spot: e,
           exit: e,
           lines: [
-            scav
-              ? 'Scav 用の脱出地点'
-              : e.faction === 'shared'
-                ? 'PMC と Scav が一緒に使う脱出地点'
-                : 'PMC の脱出地点',
-            ...(e.cost ? ['必要: ' + e.cost] : []),
-            ...(e.power ? ['スイッチの操作が必要'] : []),
+            sideOf(e) + 'の脱出地点' + (termsOf(e) && '。種類：' + termsOf(e)),
+            ...(e.unsure
+              ? ['不確定の脱出地点です。使えないレイドがあります。']
+              : []),
+            ...(e.english ? ['英語版の表示：' + e.english] : []),
+            ...(theirs.length
+              ? ['選んだ仲間：' + theirs.map((c) => c.name).join('、')]
+              : []),
           ],
         },
       );
     });
-    const spots = (
-      layer: string,
-      look: Mark['look'],
-      list: Spot[],
-      color: string,
-      note: string,
-    ) => {
-      if (shown(layer))
-        list.forEach((s, i) => {
-          if (here(s) && isGlyph(look))
-            add(
-              {
-                id: layer + '/' + s.title + '/' + i,
-                look,
-                glyph: look,
-                x: s.x,
-                y: s.y,
-                title: s.title,
-                color,
-                dashed: s.candidate,
-              },
-              { spot: s, lines: [note] },
-            );
-        });
-    };
-    spots(
-      'transit',
-      'transit',
-      map.transits,
-      '#9cc8e0',
-      '別マップへの移動地点',
+    if (shown('transit'))
+      map.transits.forEach((t, i) => {
+        if (here(t))
+          add(
+            {
+              id: 'transit/' + i,
+              look: 'transit',
+              tiles: layerTiles.transit!.tiles,
+              x: t.x,
+              y: t.y,
+              title: t.title,
+              named: true,
+              color: looks.transit[1],
+            },
+            { spot: t, lines: ['別マップへの移動地点です。'] },
+          );
+      });
+    /** Kinds of which the map only shows the chosen ones. */
+    const narrow = new Set(
+      alone ? choices.map((c) => c.thing?.look ?? 'stash') : [],
     );
-    spots('lock', 'lock', map.locks, '#d2b98a', 'この鍵で開く扉');
-    spots('hazard', 'hazard', map.hazards, '#ef8d7a', '入ると危険な場所');
+    for (const s of map.stashes ?? []) {
+      const id = stashId(s),
+        chosen = taken.has(id);
+      if (
+        here(s) &&
+        (chosen || asked(s) || (shown('stash') && !narrow.has('stash')))
+      )
+        add(
+          {
+            id: 'stash/' + s.n,
+            group: id,
+            chosen,
+            dim: seen.has(id),
+            look: 'stash',
+            shape: s.kind,
+            tag: String(s.n),
+            x: s.x,
+            y: s.y,
+            title: '隠しスタッシュ' + s.n + '（' + s.title + '）',
+            color: looks.stash[1],
+          },
+          {
+            spot: { ...s, title: '隠しスタッシュ' + s.n },
+            stash: s,
+            lines: [],
+            choice: id,
+          },
+        );
+    }
     if (shown('hazard'))
       for (const h of map.hazards)
         if (h.outline && here(h))
-          areas.push({ points: h.outline, color: '#ef8d7a' });
-    if (shown('boss'))
-      map.bosses.forEach((b) =>
-        spots(
-          'boss',
-          'boss',
-          b.spots,
-          '#e58ba0',
-          'マップへの出現率 ' + Math.round(b.chance * 100) + '%',
-        ),
-      );
+          areas.push({
+            points: h.outline,
+            color: looks.hazard[1],
+            // The edge of the map and shelling cover much more than mines.
+            dashed: h.kind === 'mortar',
+            fill: { mortar: 0.04, border: 0.1 }[h.kind as string] ?? 0.22,
+          });
+    /** A class of keys stands for the ones that the player has. */
+    const held = (t: Thing, layer: string) =>
+      t.look !== 'key' || layer === 'keyTask' || t.own || shown('keyRest');
+    for (const t of things) {
+      if (
+        !t.urgent &&
+        !t.chosen &&
+        !asked(...t.spots) &&
+        (narrow.has(t.look) || !t.layers.some((l) => shown(l) && held(t, l)))
+      )
+        continue;
+      t.spots.forEach((s, i) => {
+        if (!here(s)) return;
+        if (t.look === 'loot' && s.outline)
+          areas.push({
+            points: s.outline,
+            color: looks.loot[1],
+            fill: 0.13,
+            bare: !t.chosen,
+          });
+        add(
+          {
+            id: t.id + '/' + i,
+            group: t.id,
+            look: t.look,
+            tiles: t.tiles,
+            x: s.x,
+            y: s.y,
+            title: t.title,
+            note: t.note,
+            // The door of an unknown key is not worth the room for its name.
+            named: t.look !== 'key' || t.urgent || t.chosen || !!t.own,
+            color: t.color,
+            dashed: t.dashed,
+            chosen: t.chosen,
+            dim: seen.has(t.id),
+          },
+          {
+            spot: { ...s, title: t.title },
+            lines: t.lines,
+            needed: t.tasks,
+            choice: choosable(t) ? t.id : undefined,
+          },
+        );
+      });
+    }
 
+    if (begun)
+      add(
+        {
+          id: 'start',
+          look: 'pin',
+          glyph: 'start',
+          x: begun.x,
+          y: begun.y,
+          title: '湧いた地点',
+          named: true,
+          color: hues.plain,
+        },
+        {
+          spot: { ...begun, title: '湧いた地点' },
+          lines: ['使える脱出地点とルートの判定に使います。'],
+        },
+      );
     const members = [
       { name: '自分', userId: '', color: state.color, book, fix: state.fix },
       ...state.friends,
@@ -263,7 +514,7 @@ export function useStage(card: string, open: (id: string) => void) {
                             x.id === p.id ? { ...x, ...to } : x,
                           ),
                         }),
-                        '「' + p.name + '」を動かしました。',
+                        '「' + p.name + '」を移動しました。',
                         (b) => ({
                           ...b,
                           pins: b.pins.map((x) =>
@@ -279,12 +530,17 @@ export function useStage(card: string, open: (id: string) => void) {
                 pin: own ? p : undefined,
                 lines: [
                   ...(p.note ? [p.note] : []),
-                  ...(own ? [] : [m.name + ' のピン']),
+                  ...(own ? [] : [m.name + 'のピン']),
                 ],
               },
             );
       const visible = (fix: Fix) => own || fresh(fix, now);
-      if (m.fix && here(m.fix) && visible(m.fix) && (own || shown('friend')))
+      if (
+        m.fix &&
+        here(m.fix) &&
+        visible(m.fix) &&
+        shown(own ? 'me' : 'friend')
+      )
         add(
           {
             id: 'fix/' + m.userId,
@@ -293,28 +549,33 @@ export function useStage(card: string, open: (id: string) => void) {
             text: m.name.slice(0, 1),
             x: m.fix.x,
             y: m.fix.y,
-            title: own ? '自分の位置' : m.name,
+            title: own ? '現在地' : m.name,
             named: !own,
             color: markerColors[m.color].hex,
             dim: !fresh(m.fix, now),
-            heading: m.fix.heading,
+            // Typed in as the compass of the game shows it.
+            heading:
+              m.fix.heading === undefined ? undefined : m.fix.heading + north,
           },
           {
-            spot: { ...m.fix, title: own ? '自分の位置' : m.name + ' の位置' },
+            spot: { ...m.fix, title: own ? '現在地' : m.name + 'の位置' },
             lines: [
-              new Date(m.fix.at).toLocaleTimeString('ja-JP') + ' に手動で指定',
+              new Date(m.fix.at).toLocaleTimeString('ja-JP') + 'に手動で指定',
             ],
           },
         );
       const routes = m.book.routes.filter((r) => r.mapId === map.id);
-      const route = own
-        ? (routes.find((r) => r.id === routeId) ?? routes[0])
-        : undefined;
+      // Without a marked starting point, routes are not in use.
+      const route =
+        own && begun
+          ? (routes.find((r) => r.id === routeId) ?? routes[0])
+          : undefined;
       for (const r of own ? (route ? [route] : []) : routes) {
-        if (!own && !shown('friend')) continue;
-        const color = own ? '#ece9dc' : markerColors[m.color].hex;
+        if (!shown(own ? 'route' : 'friend')) continue;
+        const color = own ? '#eef1f0' : markerColors[m.color].hex;
         lines.push({
-          points: r.points.filter(here),
+          // The own route leaves from the place where the raid began.
+          points: [...(own && begun ? [begun] : []), ...r.points.filter(here)],
           color,
           dashed: !own,
         });
@@ -333,7 +594,7 @@ export function useStage(card: string, open: (id: string) => void) {
               },
               {
                 spot: { ...p, title: i + 1 + ' ' + p.name },
-                lines: [own ? r.name : m.name + ' の「' + r.name + '」'],
+                lines: [own ? r.name : m.name + 'の「' + r.name + '」'],
               },
             );
         });
@@ -341,7 +602,7 @@ export function useStage(card: string, open: (id: string) => void) {
       if (!own && shown('friend'))
         for (const task of catalog.tasks) {
           const p = progressOf(m.book, task.id);
-          if (!p.chosen || p.status === 'done' || letters.has(task.id))
+          if (!p.chosen || p.status === 'done' || planned.has(task.id))
             continue;
           spotsOn(task, map.id, m.book).forEach((spot, i) => {
             if (!here(spot) || (spot.goal && goalDone(m.book, task, spot.goal)))
@@ -351,7 +612,7 @@ export function useStage(card: string, open: (id: string) => void) {
                 id: 'their/' + m.userId + task.id + '/' + i,
                 group: task.id,
                 look: 'task',
-                text: m.name.slice(0, 1),
+                text: codes.get(task.id)! + spot.letter,
                 x: spot.x,
                 y: spot.y,
                 title: m.name + ': ' + task.name,
@@ -361,16 +622,21 @@ export function useStage(card: string, open: (id: string) => void) {
               {
                 spot: { ...spot, title: task.name },
                 task,
-                goal: spot.goal,
-                lines: [m.name + ' のタスク', spot.goal?.text ?? ''],
+                lines: [m.name + 'のタスク', spot.goal?.text ?? ''],
               },
             );
           });
         }
     }
-    return { marks, lines, areas, infos };
+    return { marks, lines, areas, infos, perFloor };
   }, [
-    traders,
+    north,
+    things,
+    choices,
+    alone,
+    taken,
+    seen,
+    crew,
     change,
     setPrefs,
     aligning,
@@ -378,21 +644,50 @@ export function useStage(card: string, open: (id: string) => void) {
     map,
     book,
     prefs.hidden,
+    prefs.labels,
+    rest,
+    separate,
     floor,
     card,
     open,
     catalog,
-    letters,
+    planned,
+    shownFor,
+    mates,
+    guests,
+    initials,
+    name,
+    codes,
+    colors,
+    verdicts,
+    found,
     picked,
     exit,
     state,
     routeId,
+    focus,
+    prefs.otherExits,
+    begun,
+    shut,
     now,
   ]);
   return {
+    north,
+    quarters,
+    start,
     map,
     floor,
     floors,
+    /** False for a place on a floor that is not shown now. */
+    onFloor: (f?: string) =>
+      !floor || !f || f === floor || !!(separate && !separate.includes(f)),
+    /** Floors that neither a picture nor a mark of this map uses. */
+    spare: separate ? [] : levels.filter((f) => !floors.includes(f)),
+    /** Places of chosen and held tasks on each floor. */
+    perFloor,
+    /** True when the drawing has nothing of its own for a floor. */
+    unseen: (f: string) => !!drawing && f !== '1F' && !drawing.floors?.[f],
+    rest,
     image,
     frame,
     /** The dots stand in for a drawing that is missing or failed to load. */
@@ -403,7 +698,6 @@ export function useStage(card: string, open: (id: string) => void) {
     lines,
     areas,
     info: infos.get(card),
-    remote,
     adjustment,
     now,
   };

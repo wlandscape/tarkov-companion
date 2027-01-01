@@ -11,29 +11,31 @@ export interface Player {
 }
 export const newPlayer: Player = { level: 1, faction: '', ll: {}, rep: {} };
 
-export type State = 'active' | 'ready' | 'locked' | 'done';
+/** 'open' only says that nobody judged whether the task can be taken. */
+export type State = 'active' | 'ready' | 'open' | 'locked' | 'done';
 export const stateText: Record<State, string> = {
   active: '受注中',
-  ready: '着手できる',
+  ready: '受注可能',
+  open: '未受注',
   locked: '未解放',
   done: '完了',
 };
 // The data does not say how a trader opens. Conditions follow wikiwiki.jp/eft.
 const access: Record<string, { text: string; tasks?: string[] }> = {
   '5c0647fdd443bc2504c2d371': {
-    text: '「Introduction」を終えて Jaeger を解放する',
+    text: '「Introduction」を完了してJaegerを解放する',
     tasks: ['5d2495a886f77425cd51e403'],
   },
   '6617beeaa9cfa777ca915b7c': {
-    text: '「Easy Money - Part 1」を終えて Ref を解放する',
+    text: '「Easy Money - Part 1」を完了してRefを解放する',
     // PvP and PvE have separate copies of this task.
     tasks: ['66058cb22cee99303f1ba067', '6834145ebc1f443d7603c8a7'],
   },
   '638f541a29ffd1183d187f57': {
-    text: '灯台で Lightkeeper と会えるようにする',
+    text: 'Lighthouseの灯台でLightkeeperに会えるようにする',
   },
   '656f0f98d80a697f855d34b1': {
-    text: 'ストーリーを進めて BTR 運転手のタスクを開く',
+    text: 'ストーリーを進めてBTR運転手のタスクを解放する',
   },
 };
 export interface Reason {
@@ -95,7 +97,16 @@ const compare = (a: number, op: string, b: number) =>
           ? a < b
           : a === b;
 
-export function assess(catalog: Catalog, book: Book, player: Player) {
+/**
+ * Without `judge`, tasks only carry the status the player gave them. Guessing
+ * level 1 for someone who entered nothing would hide tasks they can take.
+ */
+export function assess(
+  catalog: Catalog,
+  book: Book,
+  player: Player,
+  judge = true,
+) {
   const index = taskIndex(catalog);
   const names = new Map(catalog.traders.map((t) => [t.id, t.name]));
   const effective = inferPlayer(catalog, book, player);
@@ -118,6 +129,10 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
       verdicts.set(t.id, { state: status, reasons: [] });
       continue;
     }
+    if (!judge) {
+      verdicts.set(t.id, { state: 'open', reasons: [] });
+      continue;
+    }
     const reasons: Reason[] = [];
     let estimate = false;
     const gate = access[t.trader];
@@ -133,14 +148,14 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
     for (const id of t.failsWith)
       if (progressOf(book, id).status === 'done')
         reasons.push({
-          text: '「' + index.get(id)?.name + '」を完了したため受けられない',
+          text: '「' + index.get(id)?.name + '」を完了したため受注できません',
           task: id,
         });
     if (t.faction !== 'Any' && player.faction && t.faction !== player.faction)
-      reasons.push({ text: t.faction + ' だけのタスク' });
+      reasons.push({ text: t.faction + '限定のタスク' });
     if (t.level > effective.level)
       reasons.push({
-        text: 'レベル ' + t.level + ' にする',
+        text: 'プレイヤーレベル' + t.level + 'に到達する',
         near: t.level - effective.level <= 3,
       });
     for (const { task, status: wanted } of t.before) {
@@ -154,10 +169,10 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
         text:
           name +
           (wanted.includes('complete')
-            ? 'を終える'
+            ? 'を完了する'
             : wanted.includes('active')
-              ? 'を受ける'
-              : 'の失敗が条件'),
+              ? 'を受注する'
+              : 'に失敗する'),
         task,
       });
     }
@@ -165,14 +180,14 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
       const name = names.get(r.trader) ?? 'トレーダー';
       if (r.type === 'level') {
         if (!compare(loyalty(r.trader), r.op, r.value))
-          reasons.push({ text: name + ' を LL' + r.value + ' にする' });
+          reasons.push({ text: name + 'のLLを' + r.value + 'に上げる' });
       } else if (!compare(effective.rep[r.trader] ?? 0, r.op, r.value))
         reasons.push({
           text:
             name +
-            ' の評判を ' +
+            'の信頼度を' +
             r.value +
-            (r.op.startsWith('>') ? ' 以上' : ' 以下') +
+            (r.op.startsWith('>') ? '以上' : '以下') +
             'にする',
         });
     }
@@ -181,25 +196,27 @@ export function assess(catalog: Catalog, book: Book, player: Player) {
         name = names.get(t.trader) ?? 'トレーダー';
       const left = count - (finished.get(t.trader + '/' + level) ?? 0);
       if (loyalty(t.trader) < level)
-        reasons.push({ text: name + ' を LL' + level + ' にする' });
+        reasons.push({ text: name + 'のLLを' + level + 'に上げる' });
       else if (left > 0 && loyalty(t.trader) === level) {
         estimate = level === 1;
         reasons.push({
           near: left <= 2,
           text:
             name +
-            ' の LL' +
+            'のLL' +
             level +
-            ' タスクをあと ' +
+            'タスクをあと' +
             left +
-            ' 件' +
-            (level < 4 ? '、または LL' + (level + 1) : ''),
+            '件完了する' +
+            (level < 4 ? '、またはLLを' + (level + 1) + 'に上げる' : ''),
         });
       }
     }
-    if (t.prestige) reasons.push({ text: 'プレステージ後に受けられる' });
+    if (t.prestige) reasons.push({ text: 'プレステージ後に受注できます' });
     if (t.dialogue)
-      reasons.push({ text: 'ゲーム内の会話で開く(自動では判定できない)' });
+      reasons.push({
+        text: 'ゲーム内の会話で解放する（このサイトでは判定できません）',
+      });
     verdicts.set(t.id, {
       state: reasons.length ? 'locked' : 'ready',
       reasons,

@@ -104,7 +104,7 @@ it('reports a full device instead of pretending to save', () => {
     throw Error('quota');
   });
   expect(store.change(done('x'))).toBe(false);
-  expect(store.get().problem).toContain('端末に保存できません');
+  expect(store.get().problem).toContain('ブラウザに保存できません');
   expect(store.get().book.progress).toEqual({});
   spy.mockRestore();
 });
@@ -259,7 +259,7 @@ it('does not clear a room again after another device saved', async () => {
       'old',
     ]),
   );
-  expect(store.get().problem).toContain('置き換えていません');
+  expect(store.get().problem).toContain('処理を中止しました');
   store.dismiss();
   store.change(replaceAll(store.get().book, blank()));
   await vi.waitFor(() => expect(store.get().pending).toBe(0));
@@ -314,7 +314,7 @@ it('replaces everything only when nothing else is waiting', async () => {
   server.down = true;
   store.change(done('waiting'));
   expect(store.change(replaceAll(store.get().book, blank()))).toBe(false);
-  expect(store.get().problem).toContain('保存が終わって');
+  expect(store.get().problem).toContain('保存が完了して');
   expect(store.get().book.progress.waiting?.status).toBe('done');
   stop();
 });
