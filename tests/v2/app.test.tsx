@@ -847,6 +847,56 @@ it('shows the keys for the tasks in the raid, and no others', async () => {
   fireEvent.click(await ready());
   await waitFor(() => expect(marks()).toBe(0));
 });
+it('leaves only the keys on the map that the player has', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const data: Record<string, unknown> = raw();
+  const marked = '5780cf7f2459777de4559322';
+  const maps = (data.maps as { maps: Record<string, { locks?: object[] }> })
+    .maps;
+  maps[customs]!.locks!.push({ position: { x: 50, y: 0, z: 50 }, key: marked });
+  Object.assign(data.items_ja as object, {
+    [marked + ' Name']: 'マークの刻まれた鍵',
+  });
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
+  );
+  await open();
+  fireEvent.click(await ready());
+  const marks = () =>
+    [...document.querySelectorAll('.leaflet-marker-pane .mark-key')].length;
+  await waitFor(() => expect(marks()).toBe(1));
+  fireEvent.click(screen.getByRole('tab', { name: /^鍵/ }));
+  press('マークの刻まれた鍵を持っている');
+  expect(marks()).toBe(2);
+  // The one for the task is missing, so it goes, and comes back.
+  const tab = () =>
+    screen.getByLabelText<HTMLInputElement>('持っている鍵のみを地図に表示する');
+  fireEvent.click(tab());
+  expect([marks(), tab().checked]).toEqual([1, true]);
+  fireEvent.click(tab());
+  expect([marks(), tab().checked]).toEqual([2, false]);
+  // The same with the button above the map, also during the raid.
+  press(/^レイド開始/);
+  const button = () =>
+    within(
+      screen.getByRole('group', { name: '地図の表示の切り替え' }),
+    ).getByRole('button', { name: /^鍵/ });
+  const seen: [number, boolean][] = [];
+  for (let i = 0; i < 4; i++) {
+    seen.push([marks(), button().textContent.includes('所持')]);
+    fireEvent.click(button());
+  }
+  expect(seen).toEqual([
+    [2, false],
+    [1, true],
+    [0, false],
+    [2, false],
+  ]);
+});
 it('switches each kind of mark, their names and the exits in the list', async () => {
   await open();
   await ready();
@@ -1564,6 +1614,18 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
   expect(marks()).toBe(1);
   expect(layers().hidden).not.toContain('keyRare');
   expect(layers().hidden).toContain('keyRest');
+  // Without a task, the map already shows nothing but this key.
+  const mine = () =>
+    screen.getByRole<HTMLInputElement>('switch', { name: '持っている鍵のみ' });
+  fireEvent.click(screen.getByLabelText('持っていない鍵'));
+  expect([marks(), mine().checked]).toEqual([2, false]);
+  fireEvent.click(mine());
+  expect([marks(), mine().checked]).toEqual([1, true]);
+  // Any other switch for keys ends it, so both never disagree.
+  fireEvent.click(screen.getByLabelText('レアな鍵'));
+  expect([marks(), mine().checked]).toEqual([0, false]);
+  fireEvent.click(mine());
+  expect([marks(), mine().checked]).toEqual([1, true]);
   press('マークの刻まれた鍵を持ち物に入れる');
   expect(
     screen.getByRole('region', { name: '必要なもの' }).textContent,
