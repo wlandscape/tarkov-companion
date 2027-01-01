@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css';
 import { createLocalWorkspaceRepository } from '../repositories/localWorkspaceRepository';
 import { App } from './App';
 import { devLine, serverLine } from './room/line';
+import { keepCopy } from './offline/register';
 import './styles.css';
 
 // Trial: there is no login, and every record stays on this device. Rooms only
@@ -26,3 +27,4 @@ createRoot(document.getElementById('root')!).render(
     />
   </StrictMode>,
 );
+keepCopy();

@@ -87,7 +87,7 @@ export function Settings({ part }: { part: string }) {
         </button>
         {data.error && <p role="alert">{data.error}</p>}
         <p className="note">
-          ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。
+          ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。一度開いたサイトは、通信できないときも開けます。
         </p>
       </section>
       <WikiPass />
