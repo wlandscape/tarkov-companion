@@ -1649,6 +1649,115 @@ summary {
   position: absolute;
   transform: translate(-50%, -50%);
 }
+/* Floors that are drawn beside the map, and the buttons that open them. */
+.canvas .room {
+  fill: #fff;
+  stroke: #101516;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.canvas .room.locked {
+  fill: #d3b2ff;
+}
+.canvas .room.shut {
+  fill: #93a1a5;
+}
+.canvas .figure {
+  stroke: var(--edge);
+  stroke-width: 1;
+  fill: var(--panel);
+  fill-opacity: 1;
+}
+.canvas .figure-of {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+.sheet-title > span,
+.building > span {
+  position: absolute;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.sheet-title > span {
+  bottom: 4px;
+  left: 0;
+}
+.sheet-title.leaflet-interactive > span,
+.building > span {
+  border: 1px solid var(--edge);
+  background: var(--button);
+}
+.sheet-title.leaflet-interactive:hover > span,
+.building:hover > span {
+  background: var(--picked);
+}
+.sheet-title:focus-visible,
+.building:focus-visible {
+  outline: none;
+}
+.sheet-title:focus-visible > span,
+.building:focus-visible > span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sheet-title.name > span {
+  top: 8px;
+  bottom: auto;
+  left: 8px;
+  padding-inline: 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sheet-title.name small {
+  color: var(--soft);
+}
+.sheet-title.above > span {
+  padding-inline: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sheet-title.close > span {
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+}
+.sheet-title.floor > span {
+  bottom: 0;
+  padding-inline: 0;
+  font-weight: 700;
+}
+.sheet-title small {
+  margin-left: 8px;
+  color: #ff9f45;
+  font-size: 12px;
+  font-weight: 400;
+}
+.building.top > span {
+  bottom: 4px;
+  transform: translateX(-50%);
+}
+.building.bottom > span {
+  top: 4px;
+  transform: translateX(-50%);
+}
+.building.left > span {
+  right: 4px;
+  transform: translateY(-50%);
+}
+.building.right > span {
+  left: 4px;
+  transform: translateY(-50%);
+}
 .mark-box {
   outline-offset: 14px;
 }
@@ -1724,10 +1833,33 @@ summary {
   background: var(--mark);
 }
 .tiles.mark-key,
-.tiles.mark-loot {
+.tiles.mark-loot,
+.tiles.mark-landmark {
   --side: 17px;
   border-width: 1.5px;
   border-radius: 5px;
+}
+.tiles.mark-gate {
+  --side: 17px;
+  border-width: 1.5px;
+  border-radius: 5px;
+}
+.tiles.mark-gate .tile {
+  min-width: var(--side);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.tiles.mark-piece {
+  --side: 20px;
+  border-width: 1.5px;
+}
+/* The pieces are filled, so that black and white can be told apart. */
+.tiles .tile svg.solid,
+.glyph .solid {
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke: none;
 }
 /* Dashes: not there in every raid, or only perhaps at this place. */
 .tiles.dashed {

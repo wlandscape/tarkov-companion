@@ -5,12 +5,23 @@ import { useHours } from './useHours';
 import { isDark, isOpen } from '../logic/time';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
+import { gates } from '../data/gates';
+import { isExact, landmarks } from '../data/landmarks';
 import type { LayerName } from '../data/usePrefs';
 import type { Point } from '../../types/domain';
 import { floors, type Book } from '../../types/raid';
 import { goalDone, progressOf } from '../logic/progress';
+import { project } from '../../features/map/world';
 import { onLevel } from '../map/levels';
-import { dangerTiles, hues, keyTiles, looks, type Tile } from '../map/glyphs';
+import {
+  dangerTiles,
+  hues,
+  keyTiles,
+  looks,
+  gateTiles,
+  sightTile,
+  type Tile,
+} from '../map/glyphs';
 import {
   dangerNames,
   goodsNames,
@@ -32,7 +43,7 @@ export interface Thing {
   id: string;
   /** Shown while one of these is switched on. Listed under the first. */
   layers: LayerName[];
-  look: 'lever' | 'key' | 'foe' | 'hazard' | 'closed' | 'loot';
+  look: 'lever' | 'key' | 'foe' | 'hazard' | 'closed' | 'loot' | 'landmark';
   tiles: Tile[];
   color: string;
   /** Not there in every raid, or only perhaps at this place. */
@@ -125,7 +136,7 @@ export const goodsText = (has: Partial<Record<Goods, number>>) =>
     .filter((g) => has[g])
     .map((g) => goodsNames[g] + has[g] + (g === 'hideout' ? 'か所' : ''));
 /** The two or three things that make a place worth the way. */
-const headline = (has: Partial<Record<Goods, number>>) =>
+export const headline = (has: Partial<Record<Goods, number>>) =>
   (
     [
       ['safe', '金庫'],
@@ -345,6 +356,37 @@ function listed(
       spots: c.spots,
       lines: [c.text + '。'],
     })),
+    ...(landmarks[map.key] ?? []).map(([sight, title, ...places]): Thing => {
+      const exact = isExact(places[0]!);
+      return {
+        id: 'landmark/' + title,
+        layers: ['landmark'],
+        look: 'landmark',
+        tiles: [sightTile(sight)],
+        color: hues.sight,
+        title,
+        spots: places.map((p): Spot => {
+          const [x, height, z, floor] = isExact(p)
+              ? p
+              : [p[0], undefined, p[1]],
+            at = project({ x, y: height ?? 0, z });
+          return {
+            x: at.x,
+            y: at.y,
+            altitude: height,
+            mapId: map.id,
+            title,
+            floor,
+          };
+        }),
+        lines: [
+          '今いる場所を見分けるための目印です。',
+          exact
+            ? '位置は、ゲームのタスクのデータで確認しています。'
+            : '位置は、地図から読み取ったおおよその場所です。',
+        ],
+      };
+    }),
   ];
 }
 
@@ -440,7 +482,7 @@ export const layerTiles: Partial<
   Record<
     LayerName,
     {
-      look: Thing['look'] | 'exit' | 'transit';
+      look: Thing['look'] | 'exit' | 'transit' | 'gate';
       tiles: Tile[];
       color: string;
       dashed?: boolean;
@@ -497,6 +539,12 @@ export const layerTiles: Partial<
     tiles: [{ glyph: 'closed', color: looks.closed[1], dark: true }],
     color: hues.danger,
   },
+  landmark: {
+    look: 'landmark',
+    tiles: [sightTile('heli')],
+    color: hues.sight,
+  },
+  gate: { look: 'gate', tiles: gateTiles(1).slice(0, 1), color: hues.way },
 };
 
 /** Tells whether the open map has anything of a layer. */
@@ -518,6 +566,7 @@ export function usePresent() {
     if (l === 'scav')
       return map!.exits.some((e) => e.faction === 'scav' || e.scav);
     if (l === 'transit') return map!.transits.length > 0;
+    if (l === 'gate') return !!gates[map!.key];
     if (l === 'stash') return !!map!.stashes?.length;
     if (l === 'keyRest') return things.some((t) => t.look === 'key' && !t.own);
     const every = !prefs.hidden.includes('keyRest');

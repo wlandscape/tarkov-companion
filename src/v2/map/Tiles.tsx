@@ -10,7 +10,16 @@ export function Tiles({
   dashed,
 }: {
   look:
-    'exit' | 'transit' | 'lever' | 'key' | 'foe' | 'hazard' | 'closed' | 'loot';
+    | 'exit'
+    | 'transit'
+    | 'lever'
+    | 'key'
+    | 'foe'
+    | 'hazard'
+    | 'closed'
+    | 'loot'
+    | 'landmark'
+    | 'gate';
   tiles: Tile[];
   color: string;
   dashed?: boolean;
@@ -26,7 +35,7 @@ export function Tiles({
           className={'tile' + (t.dark ? ' dark' : '')}
           style={{ '--tile': t.color } as CSSProperties}
         >
-          <Icon name={t.glyph} />
+          {t.text ?? <Icon name={t.glyph} />}
         </i>
       ))}
     </span>

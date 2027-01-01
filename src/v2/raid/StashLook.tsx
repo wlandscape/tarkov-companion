@@ -1,6 +1,9 @@
 import { Image } from 'lucide-react';
 import { stashNames } from '../data/normalize';
 import pictures from '../data/stash-pictures.json';
+import { useApp } from '../context';
+import { filePage } from '../pictures/seal';
+import { fileAt, WikiPhoto } from '../pictures/WikiShots';
 import type { Stash } from '../types';
 
 const table = pictures as Record<string, (string | number)[][]>;
@@ -108,9 +111,12 @@ function Crate() {
 export function StashLook({ map, stash }: { map: string; stash: Stash }) {
   const { kind } = stash,
     { text, size, page } = about[kind],
-    photo = photoOf(map, stash);
+    photo = photoOf(map, stash),
+    { vault } = useApp(),
+    shown = !!photo && vault.has(filePage + photo);
   return (
     <>
+      {shown && <WikiPhoto file={photo} name={stash.title} />}
       <figure className="stash-look">
         <svg
           viewBox="0 0 240 132"
@@ -129,18 +135,21 @@ export function StashLook({ map, stash }: { map: string; stash: Stash }) {
           <span>収納：{size}マス</span>
         </figcaption>
       </figure>
-      <a
-        className="pictures"
-        href={
-          'https://escapefromtarkov.fandom.com/wiki/' +
-          (photo ? 'File:' + encodeURIComponent(photo) : page)
-        }
-        target="_blank"
-        rel="noreferrer"
-      >
-        <Image />
-        {photo ? 'この場所の写真を見る' : '実物の写真を見る'}（英語版Wiki）
-      </a>
+      {/* The picture above has its own link to the page. */}
+      {!shown && (
+        <a
+          className="pictures"
+          href={
+            'https://escapefromtarkov.fandom.com/wiki/' +
+            (photo ? fileAt(photo) : page)
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Image />
+          {photo ? 'この場所の写真を見る' : '実物の写真を見る'}（英語版Wiki）
+        </a>
+      )}
     </>
   );
 }

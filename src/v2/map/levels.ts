@@ -11,9 +11,10 @@ type Level = readonly [string, number, number, (readonly Box[])?];
 /**
  * Heights of the floors, from the table Tarkov.dev uses for the same maps
  * (tarkov-dev, src/data/maps.json, see tarkov-dev-LICENSE.txt).
- * The first row that fits counts. Two changes: Shoreline is limited to the
- * health resort, because its hills are higher than an upper floor, and
- * Interchange is named after its drawings, with the parking deck as B1.
+ * The first row that fits counts. Three changes: Shoreline is limited to the
+ * health resort, because its hills are higher than an upper floor, Interchange
+ * is named after its drawings, with the parking deck as B1, and the passage
+ * under the hill of Lighthouse was added.
  */
 const levels: Record<string, readonly Level[]> = {
   customs: [
@@ -90,6 +91,21 @@ const levels: Record<string, readonly Level[]> = {
     ['1F', 25, 34, [[-222, -327, 120, 218]]],
     ['2F', 34, Infinity, [[-222, -327, 120, 218]]],
     ['B1', -Infinity, 25, [[-222, -327, 120, 218]]],
+  ],
+  lighthouse: [
+    [
+      'B1',
+      -Infinity,
+      9,
+      [
+        [-71, 306, -40, 338],
+        [-94, 330, -49, 352],
+        [-86, 346, -74, 382],
+        [-121, 366, -73, 387],
+        [-127, 375, -104, 409],
+        [-184, 402, -111, 433],
+      ],
+    ],
   ],
   reserve: [
     ['2F', 22.1, 25.7, [[-17, 164, 1, 199]]],
@@ -189,7 +205,7 @@ const same: Record<string, string> = {
   'the-lab-dark': 'the-lab',
 };
 /** Only the rows of one building are known, so the rest stays open. */
-const partly = ['shoreline', 'interchange'];
+const partly = ['shoreline', 'interchange', 'lighthouse'];
 const table = (key: string) => levels[same[key] ?? key];
 
 /** Every floor the table knows for a map, in order from the bottom. */

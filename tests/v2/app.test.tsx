@@ -27,7 +27,8 @@ import { localKey } from '../../src/v2/data/store';
 import { defaultPrefs, type Prefs } from '../../src/v2/data/usePrefs';
 import { setProgress } from '../../src/v2/logic/progress';
 import type { Catalog } from '../../src/v2/types';
-import { customs, factory, prapor, raw } from './fixture';
+import { project } from '../../src/features/map/world';
+import { customs, factory, prapor, raw, reserve } from './fixture';
 
 const stored = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../src/repositories/cache', () => ({
@@ -288,6 +289,158 @@ it('takes pins and the start off the map from their cards', async () => {
   expect(mark('湧いた地点')).toBeNull();
   press(/^元に戻す：湧いた地点/);
   expect(mark('湧いた地点')).not.toBeNull();
+});
+/** Pins on two floors, in the book of the mode that is open. */
+function pinsOn(mapId: string, x: number, y: number, floors: string[]) {
+  localStorage[localKey('book', 'regular')] = JSON.stringify({
+    ...blank(),
+    pins: floors.map((floor) => ({
+      id: 'p' + floor,
+      name: '集合場所' + floor,
+      mapId,
+      x,
+      y,
+      floor,
+      color: 'amber',
+      icon: 'pin',
+      note: '',
+      shared: false,
+      temporary: false,
+    })),
+  });
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId,
+  });
+}
+const placed = (name: string) =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      `.leaflet-marker-pane [aria-label^="${name}"]`,
+    ),
+  ].map((e) => e.style.transform);
+const titles = () =>
+  [...document.querySelectorAll('.sheet-title')].map((e) => e.textContent);
+it('shows all floors of Factory side by side until one is chosen', async () => {
+  const { x, y } = project({ x: 20, y: 0, z: 30 });
+  pinsOn(factory, x, y, ['1F', '2F']);
+  await open();
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  const floor = screen.getByLabelText<HTMLSelectElement>('階');
+  expect([floor.value, floor.selectedOptions[0]!.text]).toEqual([
+    '',
+    '全階を並べて表示',
+  ]);
+  // Both are at the same place, each on the drawing of its floor.
+  const [[first], [second]] = [placed('集合場所1F'), placed('集合場所2F')];
+  expect(first).toBeTruthy();
+  expect(second).toBeTruthy();
+  expect(first).not.toBe(second);
+  expect(document.querySelectorAll('.canvas .drawing')).toHaveLength(4);
+  press('2Fだけを表示');
+  expect(prefs().floor).toBe('2F');
+  expect([placed('集合場所1F').length, placed('集合場所2F').length]).toEqual([
+    0, 1,
+  ]);
+  press('全階を並べて表示');
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  // Without it, the floors lie on top of each other as on other maps.
+  press('表示');
+  fireEvent.click(screen.getByRole('switch', { name: '全階を並べて表示' }));
+  expect([prefs().sheets, titles()]).toEqual([false, []]);
+  expect(placed('集合場所1F')).toEqual(placed('集合場所2F'));
+  expect(floor.selectedOptions[0]!.text).toBe('すべての階');
+});
+it('shows every floor of a building beside the map', async () => {
+  const { x, y } = project({ x: 178, y: 0, z: 170 });
+  pinsOn(customs, x, y, ['1F', '3F']);
+  await open();
+  await ready();
+  await waitFor(() => expect(document.querySelector('.building')).toBeTruthy());
+  const building = (name: string) =>
+    document.querySelector<HTMLElement>(
+      `.building[aria-label^="社員寮（3階建て）の${name}"]`,
+    );
+  expect([placed('集合場所3F').length, titles()]).toEqual([1, []]);
+  fireEvent.click(building('詳細図を表示')!);
+  await waitFor(() => expect(titles()).toHaveLength(5));
+  expect(titles().map((t) => t!.slice(0, 2))).toEqual([
+    '社員',
+    '閉じ',
+    '3F',
+    '2F',
+    '1F',
+  ]);
+  const rooms = [...document.querySelectorAll('.room')].map(
+    (e) => e.textContent,
+  );
+  for (const name of ['314', '監督の部屋', '101'])
+    expect(rooms).toContain(name);
+  // On the map and on its floor, whichever floor the map shows.
+  expect(new Set(placed('集合場所3F')).size).toBe(2);
+  fireEvent.change(screen.getByLabelText('階'), { target: { value: '1F' } });
+  expect([placed('集合場所1F').length, placed('集合場所3F').length]).toEqual([
+    2, 1,
+  ]);
+  // The card of the one beside the map is the card of the same pin.
+  const [pin] = document.querySelectorAll(
+    '.leaflet-marker-pane [aria-label^="集合場所3F"]',
+  );
+  fireEvent.click(pin!);
+  press('ピンを削除する');
+  expect(placed('集合場所3F')).toEqual([]);
+  press(/^元に戻す：「集合場所3F」/);
+  // The keyboard goes from the button that closes to the one that opens.
+  const close = document.querySelector<HTMLElement>('.sheet-title.close')!;
+  close.focus();
+  fireEvent.keyDown(close, { key: 'Enter' });
+  expect(titles()).toEqual([]);
+  expect(document.activeElement).toBe(building('詳細図を表示'));
+  // A card offers the same as the button on the map.
+  fireEvent.change(screen.getByLabelText('階'), { target: { value: '' } });
+  fireEvent.keyDown(
+    document.querySelector('.leaflet-marker-pane [aria-label^="集合場所3F"]')!,
+    { key: 'Enter' },
+  );
+  const card = screen.getByRole('region', { name: '選択した地点' });
+  fireEvent.click(
+    within(card).getByRole('button', {
+      name: '社員寮（3階建て）の詳細図を表示',
+    }),
+  );
+  await waitFor(() => expect(titles()).toHaveLength(5));
+  for (const left of [5, 0]) {
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(titles()).toHaveLength(left);
+  }
+});
+it('gives each way up the same number below the ground and above', async () => {
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId: reserve,
+  });
+  await open();
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  const marks = (name: string) => [
+    ...document.querySelectorAll<HTMLElement>(
+      `.leaflet-marker-pane [aria-label^="${name}"]`,
+    ),
+  ];
+  const gate = () => marks('地下の出入口9：キング');
+  expect(gate().map((e) => e.querySelectorAll('.tile').length)).toEqual([2, 3]);
+  // The one that is pressed shows the other one.
+  fireEvent.click(gate()[0]!);
+  expect(gate().every((e) => e.querySelector('.selected'))).toBe(true);
+  const card = screen.getByRole('region', { name: '選択した地点' });
+  expect(card.textContent).toContain('地下から上がると、ここに出ます');
+  expect(card.textContent).not.toContain('高さ');
+  press('この種類を隠す');
+  expect([gate().length, marks('地下の出入口').length]).toEqual([0, 0]);
+  // The chess pieces stay on every floor, and nothing switches them off.
+  const all = () => document.querySelectorAll('.mark-piece').length;
+  expect(all()).toBe(9);
+  fireEvent.change(screen.getByLabelText('階'), { target: { value: 'B1' } });
+  expect([all(), marks('キング（').length]).toEqual([9, 1]);
 });
 it('shows the time in the game and keeps the one that was chosen for the raid', async () => {
   // Midnight UTC: 3:00 and 15:00 in the game.

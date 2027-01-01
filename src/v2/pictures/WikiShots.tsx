@@ -3,6 +3,7 @@ import { useApp } from '../context';
 import type { Task } from '../types';
 import { copy } from '../ui/copy';
 import { go } from '../ui/route';
+import { filePage } from './seal';
 import { Shown, Viewer } from './Shots';
 import type { Shot } from './useShots';
 
@@ -10,12 +11,31 @@ import type { Shot } from './useShots';
 export function WikiShots({ task }: { task: Task }) {
   const { vault } = useApp();
   return vault.has(task.id) && task.wikiEn ? (
-    <Found key={task.id} task={task} page={task.wikiEn} />
+    <Found key={task.id} id={task.id} page={task.wikiEn} name={task.name} />
   ) : null;
 }
 
+/** The picture of a hidden stash, once the wiki has one and it can be opened. */
+export function WikiPhoto({ file, name }: { file: string; name: string }) {
+  return (
+    <Found
+      key={file}
+      id={filePage + file}
+      page={'https://escapefromtarkov.fandom.com/wiki/' + fileAt(file)}
+      name={name}
+    />
+  );
+}
+export const fileAt = (file: string) => filePage + encodeURIComponent(file);
+
 const few = 4;
-function Found({ task, page }: { task: Task; page: string }) {
+interface Props {
+  /** What the pictures are filed under. */
+  id: string;
+  page: string;
+  name: string;
+}
+function Found({ id, page, name }: Props) {
   const { look } = useApp().vault;
   const [shots, set] = useState<Shot[] | null>([]),
     [turn, retry] = useState(0),
@@ -23,14 +43,14 @@ function Found({ task, page }: { task: Task; page: string }) {
     [all, more] = useState(false);
   useEffect(() => {
     let gone = false;
-    look(task.id, page).then(
+    look(id, page).then(
       (found) => !gone && set(found),
       () => !gone && set(null),
     );
     return () => {
       gone = true;
     };
-  }, [look, task.id, page, turn]);
+  }, [look, id, page, turn]);
   if (!shots)
     return (
       <div className="shots">
@@ -77,7 +97,7 @@ function Found({ task, page }: { task: Task; page: string }) {
       <small className="shot-source">
         出典：
         <a href={page} target="_blank" rel="noreferrer">
-          英語版Wiki「{task.name}」
+          英語版Wiki「{name}」
         </a>
         。ゲーム画像の権利はBattlestate Gamesにあります。
       </small>
@@ -86,7 +106,7 @@ function Found({ task, page }: { task: Task; page: string }) {
           shots={shots}
           at={open}
           turn={show}
-          name={task.name}
+          name={name}
           close={() => show(-1)}
         />
       )}
@@ -113,12 +133,13 @@ export function WikiPass() {
     <section id="set-wiki">
       <h2>Wikiの画像（仲間用）</h2>
       <p>
-        タスクの詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
+        タスクと隠しスタッシュの詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
       </p>
       {phase === 'open' ? (
         <>
           <p role="status">
-            {vault.tasks}件のタスクで、Wikiの画像を表示できます。
+            {vault.tasks}件のタスクと、{vault.stashes}
+            か所の隠しスタッシュで、Wikiの画像を表示できます。
           </p>
           <div className="row">
             <button

@@ -12,12 +12,13 @@ import type { Point } from '../../types/domain';
 import { world } from '../../features/map/world';
 import type { MapInfo } from '../types';
 import { glyph, type Glyph, type Tile } from './glyphs';
-import type { Frame } from './drawings';
+import type { Frame, Turned } from './drawings';
+import { boardOf, type Layout, type Panel, type Placed } from './panels';
 import { frameOf, type Projection } from './projection';
-import { layLabels, layNames, overlap, spread } from './labels';
+import { layLabels, layNames, nameAt, overlap, spread } from './labels';
 import { drawTerrain, type Gap } from './terrain';
 
-export interface Mark extends Point {
+export interface Mark extends Placed {
   id: string;
   /** Marks of the same task share a group and light up together. */
   group?: string;
@@ -33,6 +34,9 @@ export interface Mark extends Point {
     | 'hazard'
     | 'closed'
     | 'loot'
+    | 'landmark'
+    | 'gate'
+    | 'piece'
     | 'pin'
     | 'me'
     | 'friend'
@@ -52,6 +56,8 @@ export interface Mark extends Point {
   note?: string;
   /** Shows the title beside the mark at all times. */
   named?: boolean;
+  /** The name is there even where it covers something else. */
+  firm?: boolean;
   /** Shown beside the mark instead of the title, wherever there is room. */
   tag?: string;
   color?: string;
@@ -65,27 +71,68 @@ export interface Mark extends Point {
   /** An exit that is not open from where the raid began. */
   shut?: boolean;
   heading?: number;
-  /** Floor of a place that is not at ground level. */
+  /** Floor of a place that is not at ground level, as it is written down. */
   level?: string;
+  /** Floor in the data. Undefined when it is not known. */
+  floor?: string;
   /** Writes the floor on the mark. */
   badge?: boolean;
   /** Letters and colors of the people who want to go there. */
   people?: { text: string; color: string }[];
   pick?: () => void;
-  move?: (p: Point) => void;
+  /** The floor is there when the place tells it. */
+  move?: (p: Point & { floor?: string }) => void;
 }
 export interface Line {
-  points: Point[];
+  points: Placed[];
   color: string;
   dashed?: boolean;
+  /** Leads from one floor to another. */
+  faint?: boolean;
 }
 export interface Area {
   points: Point[];
+  panel?: string;
   color: string;
   dashed?: boolean;
   /** How strongly the area is filled, and whether it has an edge. */
   fill?: number;
   bare?: boolean;
+}
+/** One floor that is drawn beside the others, with what is written on it. */
+export interface Sheet {
+  panel: Panel;
+  /** Address of the drawing, once it is there. */
+  url?: string;
+  /** Names and numbers, on the plane of the map. Sizes are in metres. */
+  rooms: {
+    text: string;
+    x: number;
+    y: number;
+    size: number;
+    /** Needs a key, or cannot be entered at all. */
+    door?: 'locked' | 'shut';
+  }[];
+}
+/** The name of a floor above its drawing. */
+export interface Title {
+  text: string;
+  /** What is there to loot, or what the colours of the numbers mean. */
+  note?: string;
+  at: Point;
+  /** What pressing it does, and how that is called. */
+  action?: string;
+  press?: () => void;
+  look?: 'name' | 'above' | 'floor' | 'close';
+}
+/** A building with a button beside it that shows all of its floors. */
+export interface Place {
+  id: string;
+  name: string;
+  frame: Frame;
+  side: 'top' | 'right' | 'bottom' | 'left';
+  open: boolean;
+  press: () => void;
 }
 interface Props {
   map: MapInfo;
@@ -93,19 +140,27 @@ interface Props {
   image: Blob | string | null;
   /** Place of a bundled drawing. Other pictures cover the whole projection. */
   frame: Frame | null;
-  /** Quarter turns to the right that the picture needs to fit. */
-  quarters: number;
+  /** Where the picture lies, and how far it is turned to fit. */
+  picture: Turned;
   /** Dots are drawn when there is no picture. */
   terrain: boolean;
   /** What the drawing leaves out is filled with the same dots. */
   gaps?: Gap[];
-  places: boolean;
+  /** Names written on the map. */
+  places: (Placed & { name: string })[];
+  /** Floors that are drawn beside the map. */
+  layout: Layout | null;
+  sheets: Sheet[];
+  titles: Title[];
+  buildings: Place[];
+  /** Finds the panel for a place that is brought into view. */
+  seat: (p: Point & { floor?: string }) => Placed;
   start: { cx: number; cy: number; half: number } | null;
   marks: Mark[];
   lines: Line[];
   areas: Area[];
   hot: string;
-  focus: { points: Point[]; at: number } | null;
+  focus: { points: (Point & { floor?: string })[]; at: number } | null;
   /** Size of the marks in percent. */
   size: number;
   aiming: boolean;
@@ -138,44 +193,102 @@ const order = {
   key: 20,
   hazard: -50,
   loot: -60,
+  landmark: -80,
+  gate: 60,
+  piece: 65,
 };
 
-/** A picture turned by quarters to the right, filling the given space. */
-function leaning(
-  url: string,
-  width: number,
-  height: number,
-  quarters: number,
-  failed: () => void,
-) {
-  const ns = 'http://www.w3.org/2000/svg',
-    svg = document.createElementNS(ns, 'svg'),
-    picture = document.createElementNS(ns, 'image');
-  svg.setAttribute('viewBox', [0, 0, width, height].join(' '));
+const ns = 'http://www.w3.org/2000/svg';
+/** An empty picture of a part of the plane. */
+function cutout({ left, top, right, bottom }: Frame) {
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute(
+    'viewBox',
+    [left, top, right - left, bottom - top].join(' '),
+  );
   svg.setAttribute('preserveAspectRatio', 'none');
-  const lying = quarters !== 2;
+  return svg;
+}
+/** A part of a drawing that may have to be turned. */
+function piece(
+  url: string,
+  { x, y, width, height, angle }: Turned,
+  part: Frame,
+  failed?: () => void,
+) {
+  const svg = cutout(part),
+    picture = document.createElementNS(ns, 'image');
   picture.setAttribute('href', url);
-  picture.setAttribute('width', String(lying ? height : width));
-  picture.setAttribute('height', String(lying ? width : height));
+  picture.setAttribute('width', String(width));
+  picture.setAttribute('height', String(height));
   picture.setAttribute('preserveAspectRatio', 'none');
   picture.setAttribute(
     'transform',
-    'matrix(' +
-      (quarters === 1
-        ? [0, 1, -1, 0, width, 0]
-        : quarters === 2
-          ? [-1, 0, 0, -1, width, height]
-          : [0, -1, 1, 0, 0, height]
-      ).join(' ') +
-      ')',
+    `translate(${x} ${y}) rotate(${angle}) translate(${-width / 2} ${-height / 2})`,
   );
-  picture.addEventListener('error', failed);
+  if (failed) picture.addEventListener('error', failed);
   svg.append(picture);
   return svg;
 }
+/** The names and numbers of rooms. They keep upright when the map is turned. */
+function roomNames({ panel, rooms }: Sheet) {
+  const svg = cutout(panel.from);
+  // A name at the edge is written to its end.
+  svg.style.overflow = 'visible';
+  for (const { text, x, y, size, door = '' } of rooms) {
+    const name = document.createElementNS(ns, 'text');
+    name.setAttribute('class', 'room ' + door);
+    name.setAttribute('x', String(x));
+    name.setAttribute('y', String(y));
+    name.setAttribute('font-size', String(size));
+    name.setAttribute('stroke-width', String(size * 0.22));
+    name.textContent = text;
+    svg.append(name);
+  }
+  return svg;
+}
+const boundsOf = ({
+  left,
+  top,
+  right,
+  bottom,
+}: Frame): L.LatLngBoundsLiteral => [
+  [-bottom, left],
+  [-top, right],
+];
+/** Leaflet only reports presses of the mouse. */
+const onEnter = (el: HTMLElement, press: () => void) =>
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    press();
+  });
+/** Something to read or to press that keeps its size when the map is zoomed. */
+function tag(
+  to: L.LayerGroup,
+  p: Point,
+  html: HTMLElement,
+  className: string,
+  press?: () => void,
+) {
+  const marker = L.marker(at(p), {
+    icon: L.divIcon({ html, className, iconSize: [0, 0] }),
+    pane: 'tags',
+    interactive: !!press,
+    keyboard: !!press,
+  });
+  marker.addTo(to);
+  const el = marker.getElement()!;
+  if (press) {
+    marker.on('click', press);
+    onEnter(el, press);
+  }
+  return el;
+}
 
 /** Marks that show the code of a task are kept readable at any scale. */
-const coded = (mark: Mark) => mark.look === 'task' || mark.look === 'active';
+const coded = (mark: Mark) =>
+  ['task', 'active', 'gate', 'piece'].includes(mark.look);
 
 /** A line from the true place to a mark that had to move, below all marks. */
 function lead(place: [number, number], to: Point, color = '') {
@@ -211,7 +324,7 @@ function face(mark: Mark) {
       const cell = document.createElement('i');
       cell.className = 'tile' + (tile.dark ? ' dark' : '');
       cell.style.setProperty('--tile', tile.color);
-      cell.append(glyph(tile.glyph));
+      cell.append(tile.text ?? glyph(tile.glyph));
       el.append(cell);
     }
   } else if (mark.glyph) {
@@ -268,10 +381,15 @@ export function MapCanvas({
   projection,
   image,
   frame,
-  quarters,
+  picture,
   terrain,
   gaps,
   places,
+  layout,
+  sheets,
+  titles,
+  buildings,
+  seat,
   start,
   marks,
   lines,
@@ -293,28 +411,50 @@ export function MapCanvas({
     latest = useRef(new Map<string, Mark>()),
     pending = useRef<Point[] | null>(null),
     base = useRef(0),
-    fitted = useRef(false);
+    fitted = useRef(false),
+    /** The button on the map that had the keyboard. */
+    returned = useRef(''),
+    /** What was in view before the floors of a building were opened. */
+    before = useRef<{ center: L.LatLng; zoom: number; fitted: boolean } | null>(
+      null,
+    );
   const [cursor, point] = useState(''),
     [scale, measure] = useState({ width: 0, meters: 100 }),
     [broken, fail] = useState<Blob | string | null>(null);
 
+  const board = useMemo(
+    () => boardOf(projection, layout),
+    [projection, layout],
+  );
+  /** The floors that lie beside the map. */
+  const figure = layout && !layout.ground ? layout : null;
+
   // Only the positions matter here, so other changes keep the labels still.
-  const spots = marks.map((m) => Math.round(m.x) + ',' + Math.round(m.y));
+  const spots = marks.map((m) =>
+    [Math.round(m.x), Math.round(m.y), m.panel ?? ''].join(),
+  );
   const spotKey = spots.join(' ');
   const obstacles = useMemo(
     () =>
       spotKey.split(' ').flatMap((s) => {
-        const [x, y] = s.split(',').map(Number);
-        return x !== undefined && y !== undefined ? [{ x, y }] : [];
+        const [x, y, panel] = s.split(',');
+        return x && y ? [{ x: Number(x), y: Number(y), panel }] : [];
       }),
     [spotKey],
   );
 
+  // The drawing of a tilted file tells where the map is, as its corners are
+  // empty.
+  const tilted = !!frame && picture.angle % 90 !== 0;
   /** Leaves room for the tools around the map and the names beside marks. */
   const margins = () => {
-    const narrow = leaflet.current!.getSize().x < 600;
+    const width = leaflet.current!.getSize().x,
+      narrow = width < 600,
+      // The names above the map must not be under the tools, which take two
+      // lines when there is little room.
+      top = !layout?.steady && !tilted ? 40 : width < 950 ? 112 : 84;
     return {
-      paddingTopLeft: (narrow ? [20, 60] : [66, 40]) as [number, number],
+      paddingTopLeft: (narrow ? [20, 60] : [66, top]) as [number, number],
       paddingBottomRight: (narrow
         ? [20, 96]
         : [Math.max(40, side + 20), 84]) as [number, number],
@@ -328,6 +468,8 @@ export function MapCanvas({
       );
     if (image && !frame)
       return L.latLngBounds([-projection.height, 0], [0, projection.width]);
+    if (layout?.ground) return L.latLngBounds(boundsOf(layout.whole));
+    if (tilted && !layout) return L.latLngBounds(boundsOf(frame!));
     // Loose items and spawns can lie far outside, so buildings decide.
     const pairs = map.dots.length > 80 ? map.dots : map.faint,
       points: Point[] = [];
@@ -341,6 +483,9 @@ export function MapCanvas({
     if (!area && ways.length < 2)
       return L.latLngBounds([-projection.height, 0], [0, projection.width]);
     const all = L.latLngBounds(ways);
+    if (figure) all.extend(L.latLngBounds(boundsOf(figure.whole)));
+    // The name above the map belongs to it as well.
+    if (figure?.steady && frame) all.extend(L.latLngBounds(boundsOf(frame)));
     return area
       ? all.extend([-area.bottom, area.left]).extend([-area.top, area.right])
       : all;
@@ -369,7 +514,7 @@ export function MapCanvas({
     const near = Math.min(2.5, base.current + 1.25),
       animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
         .matches;
-    const [first, ...more] = spots.map((p) => at(projection.forward(p)));
+    const [first, ...more] = spots.map((p) => at(board.forward(seat(p))));
     if (more.length)
       m.fitBounds(L.latLngBounds([first!, ...more]), {
         ...margins(),
@@ -388,7 +533,7 @@ export function MapCanvas({
     leaflet.current?.setZoom(leaflet.current.getZoom() + step);
   };
   const place = useEffectEvent((e: L.LeafletMouseEvent) => {
-    const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
+    const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
     if (p) click(p);
   });
   const press = useEffectEvent((id: string) => {
@@ -398,12 +543,12 @@ export function MapCanvas({
       click({
         x: mark.x,
         y: mark.y,
-        floor: mark.level,
+        floor: mark.floor,
         title: mark.name ?? mark.title,
       });
   });
   const track = useEffectEvent((e: L.LeafletMouseEvent) => {
-    const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
+    const p = board.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
     point(
       p ? 'X ' + Math.round(world(p).x) + '  Z ' + Math.round(world(p).z) : '',
     );
@@ -430,7 +575,9 @@ export function MapCanvas({
     }).setView([-projection.height / 2, projection.width / 2], -1);
     leaflet.current = m;
     m.createPane('leads').style.zIndex = '590'; // Marks are at 600.
+    m.createPane('tags').style.zIndex = '580';
     m.createPane('ground').style.zIndex = '350'; // Drawings are at 400.
+    before.current = null;
     let done = fitFirst();
     m.on('click', place);
     const moved = () => {
@@ -467,20 +614,17 @@ export function MapCanvas({
     const m = leaflet.current!;
     if (!image) return;
     const url = typeof image === 'string' ? image : URL.createObjectURL(image);
-    const { left, top, right, bottom } = frame ?? {
+    const whole = frame ?? {
       left: 0,
       top: 0,
       right: projection.width,
       bottom: projection.height,
     };
-    const corners: L.LatLngBoundsLiteral = [
-        [-bottom, left],
-        [-top, right],
-      ],
+    const corners = boundsOf(whole),
       options = { className: frame ? 'drawing' : '' };
-    const overlay = quarters
+    const overlay = picture.angle
       ? L.svgOverlay(
-          leaning(url, right - left, bottom - top, quarters, () => fail(image)),
+          piece(url, picture, whole, () => fail(image)),
           corners,
           options,
         )
@@ -490,7 +634,138 @@ export function MapCanvas({
       overlay.remove();
       if (typeof image !== 'string') URL.revokeObjectURL(url);
     };
-  }, [image, frame, quarters, projection, map]);
+  }, [image, frame, picture, projection, map]);
+
+  useEffect(() => {
+    if (!frame || !sheets.length) return;
+    const m = leaflet.current!,
+      group = L.layerGroup().addTo(m);
+    if (figure) {
+      L.rectangle(boundsOf(figure.whole), {
+        pane: 'ground',
+        className: 'figure',
+        interactive: false,
+      }).addTo(group);
+      // The building, and a line from it to its floors.
+      const near = (low: number, high: number, other: number) =>
+        Math.min(Math.max(other, low), high);
+      const style = { className: 'figure-of', interactive: false };
+      for (const { from, to } of figure.ties ?? []) {
+        const end = {
+          x: near(to.left, to.right, (from.left + from.right) / 2),
+          y: near(to.top, to.bottom, (from.top + from.bottom) / 2),
+        };
+        L.rectangle(boundsOf(from), style).addTo(group);
+        L.polyline(
+          [
+            at({
+              x: near(from.left, from.right, end.x),
+              y: near(from.top, from.bottom, end.y),
+            }),
+            at(end),
+          ],
+          style,
+        ).addTo(group);
+      }
+    }
+    for (const sheet of sheets) {
+      const { url, panel, rooms } = sheet,
+        to = boundsOf(panel.to);
+      if (url)
+        L.svgOverlay(piece(url, picture, panel.from), to, {
+          className: 'drawing',
+        }).addTo(group);
+      // Whichever drawing arrives last, the names stay above it.
+      if (rooms.length)
+        L.svgOverlay(roomNames(sheet), to, { zIndex: 2 }).addTo(group);
+    }
+    return () => {
+      group.remove();
+    };
+  }, [sheets, figure, frame, picture, projection, map]);
+  useEffect(() => {
+    const group = L.layerGroup().addTo(leaflet.current!);
+    let close: HTMLElement | undefined;
+    for (const { text, note, at: p, action, press, look = '' } of titles) {
+      const el = document.createElement('span');
+      el.textContent = text;
+      if (note) {
+        const more = document.createElement('small');
+        more.textContent = note;
+        el.append(more);
+      }
+      const box = tag(group, p, el, 'sheet-title ' + look, press);
+      if (action) {
+        box.setAttribute('aria-label', action);
+        box.title = action;
+      }
+      if (look === 'close') close = box;
+    }
+    if (close && returned.current === 'close') {
+      returned.current = '';
+      close.focus({ preventScroll: true });
+    }
+    return () => {
+      if (close && close === document.activeElement) returned.current = 'close';
+      group.remove();
+    };
+  }, [titles, projection, map]);
+  useEffect(() => {
+    const m = leaflet.current!,
+      group = L.layerGroup().addTo(m);
+    const shown = buildings.map(({ id, name, frame, side, open, press }) => {
+      const { left, top, right, bottom } = frame;
+      const el = document.createElement('span');
+      el.textContent = open ? '詳細図を閉じる' : '詳細図を表示';
+      const p = {
+        x:
+          side === 'left'
+            ? left
+            : side === 'right'
+              ? right
+              : (left + right) / 2,
+        y:
+          side === 'top'
+            ? top
+            : side === 'bottom'
+              ? bottom
+              : (top + bottom) / 2,
+      };
+      const box = tag(
+        group,
+        p,
+        el,
+        'building ' + side + (open ? ' open' : ''),
+        press,
+      );
+      box.setAttribute('aria-label', name + 'の' + el.textContent);
+      box.setAttribute('aria-expanded', String(open));
+      box.title = name;
+      return { id, box, size: Math.max(right - left, bottom - top), open };
+    });
+    // Each press makes new buttons, and the keyboard stays where it was. From
+    // the button that closes the floors it goes to the one that opens them.
+    shown
+      .find(({ id }) => id === returned.current)
+      ?.box.focus({ preventScroll: true });
+    returned.current = '';
+    // Beside a building that is only a speck, the button would be in the way.
+    const sift = () => {
+      const pixels = 2 ** m.getZoom();
+      for (const { box, size, open } of shown)
+        box.hidden = !open && size * pixels < 18;
+    };
+    sift();
+    m.on('zoomend', sift);
+    return () => {
+      m.off('zoomend', sift);
+      returned.current =
+        shown.find(({ box, open }) =>
+          returned.current ? open : box === document.activeElement,
+        )?.id ?? '';
+      group.remove();
+    };
+  }, [buildings, projection, map]);
 
   useEffect(() => {
     if (!terrain) return;
@@ -505,15 +780,15 @@ export function MapCanvas({
   }, [gaps, map, projection]);
 
   useEffect(() => {
-    if (!places) return;
+    if (!places.length) return;
     const m = leaflet.current!,
       group = L.layerGroup().addTo(m);
-    const labels = map.places
-      .filter((p) => projection.covers(p))
+    const labels = places
+      .filter((p) => board.covers(p))
       .map((p) => {
         const el = document.createElement('span');
         el.textContent = p.name;
-        const position = at(projection.forward(p));
+        const position = at(board.forward(p));
         L.marker(position, {
           icon: L.divIcon({ html: el, className: 'place', iconSize: [0, 0] }),
           interactive: false,
@@ -521,13 +796,17 @@ export function MapCanvas({
           zIndexOffset: -500,
         }).addTo(group);
         // Rounded up: Japanese letters are as wide as the font size.
-        return { el, position, width: p.name.length * 13 };
+        return {
+          el,
+          position,
+          width: p.name.length * (/^\w+$/.test(p.name) ? 8 : 13),
+        };
       });
     const arrange = () => {
       const pixel = (p: [number, number]) => m.latLngToContainerPoint(p);
       const shifts = layLabels(
         labels.map((l) => ({ ...pixel(l.position), width: l.width })),
-        obstacles.map((p) => pixel(at(projection.forward(p)))),
+        obstacles.map((p) => pixel(at(board.forward(p)))),
       );
       labels.forEach(({ el }, i) => {
         const shift = shifts[i];
@@ -541,14 +820,14 @@ export function MapCanvas({
       m.off('zoomend', arrange);
       group.remove();
     };
-  }, [places, map, projection, obstacles]);
+  }, [places, map, projection, board, obstacles]);
 
   useEffect(() => {
     const group = L.layerGroup().addTo(leaflet.current!);
-    for (const { points, color, dashed, fill = 0.12, bare } of areas)
+    for (const { points, panel, color, dashed, fill = 0.12, bare } of areas)
       if (points.every((p) => projection.covers(p)))
         L.polygon(
-          points.map((p) => at(projection.forward(p))),
+          points.map((p) => at(board.forward({ ...p, panel }))),
           {
             color,
             weight: 1.5,
@@ -558,15 +837,16 @@ export function MapCanvas({
             interactive: false,
           },
         ).addTo(group);
-    for (const { points, color, dashed } of lines) {
+    for (const { points, color, dashed, faint } of lines) {
       const shown = points.filter((p) => projection.covers(p));
       if (shown.length > 1)
         L.polyline(
-          shown.map((p) => at(projection.forward(p))),
+          shown.map((p) => at(board.forward(p))),
           {
             color,
-            weight: 2.5,
-            dashArray: dashed ? '4 7' : undefined,
+            weight: faint ? 1.5 : 2.5,
+            opacity: faint ? 0.5 : 1,
+            dashArray: faint ? '2 8' : dashed ? '4 7' : undefined,
             interactive: false,
           },
         ).addTo(group);
@@ -574,8 +854,11 @@ export function MapCanvas({
     return () => {
       group.remove();
     };
-  }, [areas, lines, projection, map]);
+  }, [areas, lines, projection, board, map]);
 
+  // A marker is kept while the floors around it change, so it asks each time.
+  const drop = useEffectEvent((p: Point) => board.inverse(p));
+  const home = useEffectEvent((p: Placed) => board.forward(p));
   // Marks are updated one by one so that keyboard focus stays where it was.
   useEffect(() => {
     const m = leaflet.current!,
@@ -602,7 +885,7 @@ export function MapCanvas({
       });
       const marker =
         known?.marker ??
-        L.marker(at(projection.forward(mark)), {
+        L.marker(at(board.forward(mark)), {
           icon,
           draggable: !!mark.move,
         })
@@ -610,13 +893,13 @@ export function MapCanvas({
           .on('dragend', () => {
             const now = latest.current.get(mark.id),
               to = marker.getLatLng(),
-              p = projection.inverse({ x: to.lng, y: -to.lat });
-            if (now) marker.setLatLng(at(projection.forward(now)));
+              p = drop({ x: to.lng, y: -to.lat });
+            if (now) marker.setLatLng(at(home(now)));
             if (p) now?.move?.(p);
           })
           .addTo(m);
       const held = marker.getElement() === document.activeElement;
-      marker.setIcon(icon).setLatLng(at(projection.forward(mark)));
+      marker.setIcon(icon).setLatLng(at(board.forward(mark)));
       marker.setZIndexOffset(
         mark.selected
           ? 1500
@@ -634,6 +917,7 @@ export function MapCanvas({
       if (el) {
         el.setAttribute('aria-label', label(mark));
         el.dataset.group = mark.group ?? '';
+        if (!known) onEnter(el, () => press(mark.id));
         if (held) el.focus();
       }
       old.set(mark.id, { sign, marker });
@@ -659,7 +943,7 @@ export function MapCanvas({
         stashes.at((i + step) % stashes.length)?.focus();
       };
     });
-  }, [marks, projection, map]);
+  }, [marks, projection, board, map]);
 
   // Names go to the free side of their mark, or wait until the pointer is on it.
   useEffect(() => {
@@ -672,7 +956,7 @@ export function MapCanvas({
       const scale = size / 100;
       leads.clearLayers();
       const all = marks.map((mark) => {
-        const { x, y } = m.latLngToContainerPoint(at(projection.forward(mark)));
+        const { x, y } = m.latLngToContainerPoint(at(board.forward(mark)));
         const box = drawn.current.get(mark.id)?.marker.getElement(),
           el = box?.querySelector<HTMLElement>('.mark-name');
         return {
@@ -692,7 +976,7 @@ export function MapCanvas({
           tall: undefined as number | undefined,
           width: el?.offsetWidth ?? 0,
           height: el?.offsetHeight || undefined,
-          firm: mark.look === 'exit' || mark.look === 'signal',
+          firm: mark.look === 'exit' || mark.look === 'signal' || mark.firm,
           soft: mark.look === 'rest' || mark.look === 'stash',
           rank:
             mark.selected || mark.look === 'signal'
@@ -701,12 +985,34 @@ export function MapCanvas({
                 (mark.chosen ? 3 : 0),
         };
       });
+      const frame = container.getBoundingClientRect();
+      const inFrame = (b: DOMRect) => ({
+        left: b.left - frame.left,
+        right: b.right - frame.left,
+        top: b.top - frame.top,
+        bottom: b.bottom - frame.top,
+      });
+      // The buttons beside buildings stay free for pressing.
+      const buttons = [
+        ...container.querySelectorAll(
+          '.building:not([hidden]) > span, .sheet-title > span',
+        ),
+      ].map((e) => {
+        const b = e.getBoundingClientRect();
+        return {
+          x: b.left - frame.left + b.width / 2,
+          y: b.top - frame.top + b.height / 2,
+          width: b.width,
+          height: b.height,
+        };
+      });
       const fixed = all
         .filter(
           ({ mark }) =>
             mark.look === 'exit' || mark.look === 'transit' || mark.chosen,
         )
-        .map(({ x, y, half }) => ({ x, y, width: 2 * half, height: 2 * half }));
+        .map(({ x, y, half }) => ({ x, y, width: 2 * half, height: 2 * half }))
+        .concat(buttons);
       const codes = all
         .filter((a) => coded(a.mark) && a.box)
         .sort((a, b) => b.rank - a.rank)
@@ -725,12 +1031,12 @@ export function MapCanvas({
         });
       spread(codes, fixed).forEach((to, i) => {
         const { a, body, width, height } = codes[i]!;
-        body.classList.toggle('crowded', !to);
+        body.classList.toggle('crowded', !to && !a.mark.tiles);
         body.style.left = (to?.x ?? 0) + 'px';
         body.style.top = (to?.y ?? 0) + 'px';
         if (to && (to.x || to.y))
           lead(
-            at(projection.forward(a.mark)),
+            at(board.forward(a.mark)),
             to,
             a.mark.ring ?? a.mark.color,
           ).addTo(leads);
@@ -769,30 +1075,38 @@ export function MapCanvas({
       }
       const named = all.filter((a) => a.el).sort((a, b) => b.rank - a.rank);
       const { x: width, y: height } = m.getSize();
-      const frame = container.getBoundingClientRect();
       const covers = [
         ...(container
           .closest('.stage')
-          ?.querySelectorAll('.zoom, .toolset, .compass, .card, .hint') ?? []),
-      ].map((e) => {
-        const b = e.getBoundingClientRect();
-        return {
-          left: b.left - frame.left,
-          right: b.right - frame.left,
-          top: b.top - frame.top,
-          bottom: b.bottom - frame.top,
-        };
-      });
+          ?.querySelectorAll(
+            '.zoom, .toolset, .compass, .card, .hint, .building > span, .sheet-title > span',
+          ) ?? []),
+      ].map((e) => inFrame(e.getBoundingClientRect()));
       const view = { left: 0, top: 0, right: width - side, bottom: height };
-      const seats = layNames(named, all, view, covers);
-      seats.forEach((to, i) => {
-        const el = named[i]!.el!;
+      // Names on the map keep away from the floors beside it.
+      const aside = container.querySelector('.figure')?.getBoundingClientRect(),
+        figures = aside ? [inFrame(aside)] : [];
+      const beside: ReturnType<typeof nameAt>[] = [];
+      const seats = [true, false].flatMap((there) => {
+        const group = named.filter((a) => !!a.mark.panel === there);
+        return layNames(
+          group,
+          all,
+          view,
+          there ? covers : [...covers, ...figures, ...beside],
+        ).map((to, i) => {
+          // Names on the map keep away from those on the floors beside it.
+          if (to) beside.push(nameAt(group[i]!, to.side, to.far));
+          return { to, el: group[i]!.el! };
+        });
+      });
+      seats.forEach(({ to, el }) => {
         el.dataset.side = to?.side ?? 'none';
         el.style.setProperty('--far', (to?.far ?? 0) + 'px');
       });
       // Names of places give way to the names of marks.
-      const over = named.flatMap((a, i) =>
-        seats[i] ? a.el!.getBoundingClientRect() : [],
+      const over = seats.flatMap(({ to, el }) =>
+        to ? el.getBoundingClientRect() : [],
       );
       for (const place of container.querySelectorAll('.place > span')) {
         const at = place.getBoundingClientRect();
@@ -813,7 +1127,7 @@ export function MapCanvas({
       fonts?.removeEventListener('loadingdone', arrange);
       leads.remove();
     };
-  }, [marks, projection, map, size, side]);
+  }, [marks, projection, board, map, size, side, buildings, titles]);
 
   useEffect(() => {
     for (const { marker } of drawn.current.values()) {
@@ -825,6 +1139,51 @@ export function MapCanvas({
   useEffect(() => {
     if (fitted.current) fitFirst();
   }, [side]);
+
+  // The floors of a building come into view together with the building. Once
+  // they are closed, the map is where it was.
+  const opened = figure && !figure.steady ? sheets[0]?.panel.id : undefined;
+  const turnTo = useEffectEvent(() => {
+    const m = leaflet.current!;
+    if (!m.getSize().x) return;
+    const animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)')
+      .matches;
+    if (figure && opened) {
+      before.current ??= {
+        center: m.getCenter(),
+        zoom: m.getZoom(),
+        fitted: fitted.current,
+      };
+      fitted.current = false;
+      // The building is in view as well, unless that makes its floors small.
+      const own = L.latLngBounds(boundsOf(figure.whole)),
+        both = L.latLngBounds(boundsOf(figure.whole)).extend(
+          L.latLngBounds(boundsOf(figure.ties![0]!.from)),
+        ),
+        { paddingTopLeft: a, paddingBottomRight: b } = margins(),
+        room = L.point(a).add(b),
+        loss =
+          m.getBoundsZoom(own, false, room) -
+          m.getBoundsZoom(both, false, room);
+      m.fitBounds(loss > 0.2 ? own : both, {
+        ...margins(),
+        maxZoom: 4,
+        animate,
+        duration: 0.2,
+      });
+    } else if (before.current) {
+      const { center, zoom, fitted: whole } = before.current;
+      before.current = null;
+      if (whole) fit();
+      else m.setView(center, zoom, { animate, duration: 0.2 });
+    }
+  });
+  useEffect(() => turnTo(), [opened, projection, map]);
+  // The whole map is another one once its floors are side by side.
+  const side_by_side = !!(layout?.ground || layout?.steady);
+  useEffect(() => {
+    fitFirst();
+  }, [side_by_side]);
 
   useEffect(() => {
     if (focus) go(focus.points);

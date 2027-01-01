@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { project } from '../../features/map/world';
 import type { MapInfo } from '../types';
-import type { Projection } from './projection';
+import { turned, type Projection } from './projection';
 import type { Gap } from './terrain';
+import { sideTunnel } from './tunnel';
 
 /** Where a drawing lies on the projected plane. One unit is one meter. */
 export interface Frame {
@@ -11,12 +12,18 @@ export interface Frame {
   right: number;
   bottom: number;
 }
-interface Drawing {
+export interface Drawing {
   file: string;
   /** World X and Z of two opposite corners. */
   corners: [[number, number], [number, number]];
-  /** Angle the drawing was made for, when it differs from the map data. */
+  /** Angle at which the map is shown, when it differs from the map data. */
   turn?: number;
+  /** Angle the file was drawn for, when it is turned a little to be shown. */
+  made?: number;
+  /** World X and Z of places on its edge, as a turned file has empty corners. */
+  rim?: [number, number][];
+  /** Quarter turns to the right with which the map is shown at first. */
+  quarters?: number;
   ground: string;
   /** Rooms on the entrance level that belong on top of the ground. */
   rooms?: string;
@@ -25,7 +32,46 @@ interface Drawing {
   stretched?: boolean;
   /** Parts of the map that it leaves out, as two corners in world X and Z. */
   gaps?: [[number, number], [number, number]][];
+  /** The map is small and has floors above each other, so they are all shown
+   *  side by side: in this order, and with so many in a row. */
+  sheets?: {
+    floors: string[];
+    columns: number;
+    names: Record<string, string>;
+  };
+  /** Floors that lie next to the map from the start, because on the map they
+   *  would be hidden under it or mixed up with what is outside. */
+  beside?: {
+    /** What stands above the map and above them. */
+    names: readonly [map: string, beside: string];
+    /** In metres of the figure for each metre of the map. */
+    scale: number;
+    /** From the top to the bottom, and from the left to the right. */
+    rows: Inset[][];
+    /** The view of the map itself meanwhile. */
+    view?: string;
+    /** Each of them has a line to its place on the map. */
+    tied?: boolean;
+  };
+  /** Other ways to show the drawing than one of its floors, as a style. */
+  views?: Record<string, string>;
+  /** What was drawn for this site on top of the file, as a group with an id. */
+  added?: string;
 }
+/** A part of one floor that is cut out of the drawing. */
+export interface Inset {
+  floor: string;
+  name: string;
+  /** World X and Z of two opposite corners. */
+  box: readonly [number, number, number, number];
+  /** One of the views, if the floor alone is not what is meant. */
+  view?: string;
+  /** Corners of the box that belong to the surroundings. */
+  gaps?: readonly Inset['box'][];
+}
+
+const show = (id: string, opacity = 1) =>
+  `svg>g#${id}{display:inline!important;opacity:${opacity}!important}`;
 
 const ground = 'Ground_Level',
   rooms = 'First_Floor';
@@ -37,7 +83,14 @@ const factory: Drawing = {
   ],
   ground: 'Ground_Floor',
   floors: { B1: 'Basement', '2F': 'Second_Floor', '3F': 'Third_Floor' },
+  sheets: {
+    floors: ['3F', '2F', '1F', 'B1'],
+    columns: 4,
+    names: { '3F': '最上階', '2F': '中間階', '1F': '地上階', B1: '地下通路' },
+  },
 };
+/** The names on all maps with something below the ground. */
+const below = ['地上', '地下'] as const;
 const groundZero: Drawing = {
   file: 'GroundZero',
   corners: [
@@ -51,6 +104,21 @@ const groundZero: Drawing = {
     '2F': 'Second_Floor',
     '3F': 'Third_Floor',
   },
+  beside: {
+    names: below,
+    scale: 1.5,
+    rows: [
+      [{ floor: 'B1', name: '地下道と駐車場', box: [158, -104, 40, 194] }],
+    ],
+  },
+};
+/** The shopping mall, which fills the middle of Interchange. */
+const mall = {
+  box: [111, -318, -201, 205] as const,
+  gaps: [
+    [-153, -318, -201, -197],
+    [-153, 86, -201, 205],
+  ] as const,
 };
 // The project has no corners for this file. They were worked out from the 17
 // locked doors, and the lifts, switches and containers of all three floors fit.
@@ -63,6 +131,12 @@ const lab: Drawing = {
   ],
   ground: 'First_Level',
   floors: { B1: 'Technical_Level', '2F': 'Second_Level' },
+  // The fourth place stays empty. The list of layers lies over that corner.
+  sheets: {
+    floors: ['2F', '', '1F', 'B1'],
+    columns: 2,
+    names: { '2F': '第2層', '1F': '第1層', B1: '技術層' },
+  },
   stretched: true,
   // The quarters behind the cargo lift, and the room with the black card.
   gaps: [
@@ -106,6 +180,32 @@ export const drawings: Record<string, Drawing> = {
     ground,
     rooms,
     floors: { B1: ground, '2F': 'Second_Floor' },
+    views: {
+      // From outside, the mall is one building like the others.
+      outdoors:
+        show(ground) +
+        '#Garage path,#Garage rect,#Structure path{fill:#55646c!important}' +
+        '#Ramps{display:none}',
+      garage:
+        show(ground) +
+        `#${ground}>g:not(#Structure,#Pavement,#Ramps),#Outdoors{display:none}` +
+        '#Structure path{fill:#1a2632!important}' +
+        '#Garage path,#Garage rect{fill:#70777f!important}',
+      shops: show(rooms),
+    },
+    beside: {
+      names: ['屋外', '屋内（ショッピングモール）'],
+      scale: 1.5,
+      view: 'outdoors',
+      tied: true,
+      rows: [
+        [
+          { floor: 'B1', name: '駐車場', ...mall, view: 'garage' },
+          { floor: '1F', name: '店舗', ...mall, view: 'shops' },
+          { floor: '2F', name: '店舗', box: [111, -182, -76, 74] },
+        ],
+      ],
+    },
   },
   lighthouse: {
     file: 'Lighthouse',
@@ -114,16 +214,56 @@ export const drawings: Record<string, Drawing> = {
       [-545, 725],
     ],
     ground,
+    floors: { B1: 'Side_Tunnel' },
+    added: sideTunnel,
+    beside: {
+      names: below,
+      scale: 4,
+      tied: true,
+      rows: [
+        [
+          {
+            floor: 'B1',
+            name: '地下通路（Side Tunnel）',
+            box: [-26, 302, -186, 438],
+          },
+        ],
+      ],
+    },
   },
   reserve: {
     file: 'Reserve',
-    turn: 180,
+    made: 180,
+    rim: [
+      [201, -275],
+      [-303, -92],
+      [283, 29],
+      [72, 141],
+      [-191, 274],
+      [-278, 78],
+      [240, 141],
+      [-140, -189],
+    ],
     corners: [
       [289, -274],
       [-303, 272],
     ],
     ground,
     floors: { B1: 'Bunkers' },
+    beside: {
+      names: below,
+      scale: 1.25,
+      rows: [
+        [
+          { floor: 'B1', name: '地下倉庫', box: [100.6, -209.7, 37, -31.8] },
+          {
+            floor: 'B1',
+            name: '司令部の地下壕',
+            box: [-49.7, -57, -131.8, 224.3],
+          },
+        ],
+      ],
+    },
   },
   shoreline: {
     file: 'Shoreline',
@@ -154,14 +294,40 @@ export const drawings: Record<string, Drawing> = {
       '4F': 'Fourth_Floor',
       '5F': 'Fifth_Floor',
     },
+    beside: {
+      names: below,
+      scale: 3,
+      tied: true,
+      rows: [
+        [{ floor: 'B1', name: '地下道', box: [37, -21, -19, 35] }],
+        [
+          {
+            floor: 'B1',
+            name: 'コンコルディアの地下駐車場',
+            box: [278, 338, 148, 417],
+          },
+        ],
+      ],
+    },
   },
   'the-lab': lab,
   'the-lab-dark': lab,
   terminal: {
     file: 'Terminal',
+    turn: 165.3,
+    made: 180,
+    quarters: 1,
     corners: [
       [463, -580],
       [-433, 475],
+    ],
+    rim: [
+      [-392, 336],
+      [-30, 430],
+      [207, 278],
+      [360, -210],
+      [311, -400],
+      [145, -525],
     ],
     ground,
     rooms,
@@ -194,6 +360,61 @@ export function frameIn(drawing: Drawing, projection: Projection): Frame {
   };
 }
 
+/** Where the map is on the plane, without the empty corners of its file. */
+export const spreadOf = (drawing: Drawing, projection: Projection): Frame => {
+  if (!drawing.rim) return frameIn(drawing, projection);
+  const rim = drawing.rim.map(([x, z]) =>
+    projection.forward(project({ x, y: 0, z })),
+  );
+  return {
+    left: Math.min(...rim.map((p) => p.x)),
+    right: Math.max(...rim.map((p) => p.x)),
+    top: Math.min(...rim.map((p) => p.y)),
+    bottom: Math.max(...rim.map((p) => p.y)),
+  };
+};
+/** A picture on the plane, turned around its middle. */
+export interface Turned {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** In degrees to the right. */
+  angle: number;
+}
+/** Where the file of a drawing lies, whichever way the map is turned. */
+export function pictureIn(
+  drawing: Drawing,
+  projection: Projection,
+  quarters: number,
+): Turned {
+  const made = turned(drawing.made ?? 0),
+    file = drawing.made === undefined ? null : frameIn(drawing, made),
+    frame = frameIn(drawing, projection),
+    at = {
+      x: (frame.left + frame.right) / 2,
+      y: (frame.top + frame.bottom) / 2,
+    };
+  const width = frame.right - frame.left,
+    height = frame.bottom - frame.top;
+  if (!file)
+    return {
+      ...at,
+      width: quarters % 2 ? height : width,
+      height: quarters % 2 ? width : height,
+      angle: 90 * quarters,
+    };
+  // Where the plane of the file has its right, and where that is now.
+  const from = projection.forward(made.inverse({ x: 2000, y: 2000 })!),
+    to = projection.forward(made.inverse({ x: 2100, y: 2000 })!);
+  return {
+    ...at,
+    width: file.right - file.left,
+    height: file.bottom - file.top,
+    angle: (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI,
+  };
+}
+
 export const gapsOf = (drawing?: Drawing): Gap[] | undefined =>
   drawing?.gaps?.map((corners) => {
     const [a, b] = corners.map(([x, z]) => project({ x, y: 0, z }));
@@ -215,17 +436,23 @@ export function drawingAt(map: MapInfo, { x, y }: { x: number; y: number }) {
     : drawing;
 }
 
-/** Shows one floor by hiding the other groups. The file itself stays as is. */
-export function withFloor(svg: string, drawing: Drawing, floor: string) {
+/** Shows one floor or view by hiding the other groups. The file itself stays as
+ *  it is. */
+export function withFloor(
+  svg: string,
+  drawing: Drawing,
+  floor: string,
+  /** How much of the ground floor shines through below another one. */
+  ghost = 0.3,
+) {
   const upper = drawing.floors?.[floor];
-  const show = (id: string, opacity = 1) =>
-    `svg>g#${id}{display:inline!important;opacity:${opacity}!important}`;
   const style =
     'svg>g[id]{display:none!important}' +
-    (upper && upper !== drawing.ground
-      ? show(drawing.ground, 0.3) + show(upper)
-      : show(drawing.ground) +
-        (drawing.rooms && !upper ? show(drawing.rooms) : ''));
+    (drawing.views?.[floor] ??
+      (upper && upper !== drawing.ground
+        ? show(drawing.ground, ghost) + show(upper)
+        : show(drawing.ground) +
+          (drawing.rooms && !upper ? show(drawing.rooms) : '')));
   const end = svg.lastIndexOf('</svg>');
   if (end < 0) throw Error('地図画像の形式が不正です');
   const whole = drawing.stretched
@@ -233,7 +460,12 @@ export function withFloor(svg: string, drawing: Drawing, floor: string) {
     : svg;
   const cut = whole.length - svg.length + end;
   return (
-    whole.slice(0, cut) + '<style>' + style + '</style>' + whole.slice(cut)
+    whole.slice(0, cut) +
+    (drawing.added ?? '') +
+    '<style>' +
+    style +
+    '</style>' +
+    whole.slice(cut)
   );
 }
 
@@ -252,15 +484,17 @@ function read(file: string) {
 }
 
 const sheets = new Map<string, Promise<string>>();
-/** The address of the drawing with one floor, for the small pictures of places.
- *  They share it, so it stays as long as the page is open. */
-export function sheetOf(drawing: Drawing, floor: string) {
-  const key = drawing.file + '/' + floor,
+/** The address of the drawing with one floor. Small pictures of places and the
+ *  floors beside a map share it, so it stays as long as the page is open. */
+export function sheetOf(drawing: Drawing, floor: string, ghost?: number) {
+  const key = [drawing.file, floor, ghost].join('/'),
     known = sheets.get(key);
   if (known) return known;
   const sheet = read(drawing.file).then((svg) =>
     URL.createObjectURL(
-      new Blob([withFloor(svg, drawing, floor)], { type: 'image/svg+xml' }),
+      new Blob([withFloor(svg, drawing, floor, ghost)], {
+        type: 'image/svg+xml',
+      }),
     ),
   );
   sheets.set(key, sheet);
@@ -300,4 +534,40 @@ export function useDrawing(map: MapInfo | undefined, floor: string) {
     image: ready ? found.image : null,
     failed: ready && !found.image,
   };
+}
+
+/** The addresses of several floors of one drawing, as they arrive. */
+export function useSheets(
+  drawing: Drawing | undefined,
+  floors: readonly string[],
+  ghost: number,
+) {
+  const key =
+    drawing && floors.length ? [drawing.file, ghost, ...floors].join() : '';
+  const [found, set] = useState<{
+    key: string;
+    urls: Record<string, string>;
+    failed: boolean;
+  }>({ key: '', urls: {}, failed: false });
+  useEffect(() => {
+    const [, , ...wanted] = key.split(',');
+    if (!drawing || !wanted.length) return;
+    let active = true;
+    Promise.all(wanted.map((f) => sheetOf(drawing, f, ghost)))
+      .then((urls) => {
+        if (active)
+          set({
+            key,
+            urls: Object.fromEntries(wanted.map((f, i) => [f, urls[i]!])),
+            failed: false,
+          });
+      })
+      .catch(() => {
+        if (active) set({ key, urls: {}, failed: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [drawing, key, ghost]);
+  return found.key === key ? found : { key, urls: {}, failed: false };
 }

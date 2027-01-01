@@ -14,7 +14,7 @@
 
 `npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 11 枚（The Lab を含む）、IBM Plex Sans JP のフォント、暗号化した Wiki の画像だけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。読み取り先は、tarkov.dev、Google スプレッドシート、[TarkovTracker](SECURITY.md#tarkovtracker-のトークン) に限る。`dist/v2/sw.js` は、[通信できないとき](v2/README.md#通信できないとき) に画面を開くための Service Worker。対象は `/v2/` だけで、現行バージョンには影響しない。
 
-`dist/v2/assets` の `.bin` は、[仲間だけに表示する Wiki の画像](v2/README.md#wiki-の画像-仲間用) を暗号化したもの (合計 37.2 MB)。パスワードはリポジトリにも配信ファイルにも含めない。配信をやめるときは `src/v2/pictures/wiki` を削除する PR を出す。サイトからは消えるが、Git の履歴には残る。
+`dist/v2/assets` の `.bin` は、[仲間だけに表示する Wiki の画像](v2/README.md#wiki-の画像-仲間用) を暗号化したもの (486 ファイル、合計 47.8 MB)。パスワードはリポジトリにも配信ファイルにも含めない。配信をやめるときは `src/v2/pictures/wiki` を削除する PR を出す。サイトからは消えるが、Git の履歴には残る。
 
 検証ジョブのリポジトリ権限は読み取り専用。PR のコードを `pull_request_target` で実行しない。公開前には `npm run check:access` で照合先・一般登録・匿名ログイン・メール認証と匿名アクセス拒否を読み取り確認する。公開設定で再ビルドし、`npm run check:dist` でファイル構成、CSP の接続先、アプリの公開設定を確認する。配信専用ジョブだけに Pages 書き込みと OIDC の権限を渡す。SQL 適用、アカウント変更、利用者提供の地図の配布は行わない。
 

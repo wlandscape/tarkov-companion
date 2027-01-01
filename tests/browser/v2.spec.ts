@@ -56,6 +56,64 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await fits(page);
 });
 
+test('a place knows its floor where all floors are shown', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + 'v2/');
+  const title = (name: string) =>
+    page.locator('.sheet-title > span', { hasText: name });
+  /** A free place on a floor, seen from its title. */
+  const on = async (name: string) => {
+    const box = (await title(name).boundingBox())!;
+    return [box.x + 60, box.y + 120] as const;
+  };
+  const floor = page.locator('.card', { hasText: '階：' });
+
+  // Dormitories: their floors are beside the map once they are asked for.
+  // The sample tasks lie elsewhere, so the keyboard gets there first.
+  await page.getByLabel('社員寮（3階建て）の詳細図を表示').press('Enter');
+  await expect(title('3F')).toBeInViewport();
+  await expect(title('1F')).toBeInViewport();
+  await expect(page.locator('.room', { hasText: '314' })).toBeInViewport();
+  await page.locator('.sheet-title.close > span').click();
+  await expect(title('3F')).toHaveCount(0);
+
+  // Factory: side by side from the start.
+  await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
+  await page.getByRole('button', { name: /^factory/i }).click();
+  await expect(title('B1')).toBeInViewport();
+  await page
+    .locator('.dock')
+    .getByRole('button', { name: 'ピン', exact: true })
+    .click();
+  await page.mouse.click(...(await on('2F')));
+  await page.locator('dialog button.primary').click();
+  await pin(page).locator('svg').first().click();
+  await expect(floor).toContainText('2F');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(...(await on('2F')));
+  await page.mouse.down();
+  await page.mouse.move(...(await on('B1')), { steps: 8 });
+  await page.mouse.up();
+  await pin(page).locator('svg').first().click();
+  await expect(floor).toContainText('B1');
+  await fits(page);
+
+  // Reserve: what is below the ground is beside the map, and the number of a
+  // way up is in both places.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
+  await page.getByRole('button', { name: /^reserve/i }).click();
+  const gate = page.getByLabel(/^地下の出入口9：キング/);
+  await expect(gate).toHaveCount(2);
+  for (const one of await gate.all()) await expect(one).toBeInViewport();
+  await gate.last().press('Enter');
+  await expect(page.locator('.card')).toContainText('ここに出ます');
+  await expect(page.locator('.mark-piece')).toHaveCount(9);
+  await fits(page);
+});
+
 test('two players share a room', async ({ player }) => {
   const [host, guest] = await Promise.all([player(), player()]);
   await host.goto(local + 'v2/#/friends');

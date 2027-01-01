@@ -65,6 +65,42 @@
 
 階の高さも同じ `maps.json` の値を `src/v2/map/levels.ts` で使用している。MIT の表示は `src/v2/map/tarkov-dev-LICENSE.txt` に保存し、配信する `v2/THIRD_PARTY_LICENSES.md` にも加える。値は 2026-12-31 に、Tarkov.dev の部屋番号付きの扉 (Shoreline の保養所、Customs の寮) と照合した。Shoreline は丘が上の階と判定されるため保養所だけに限り、Interchange の階の名前は地図画像に合わせた。
 
+## 建物の号室と区画の番号
+
+詳細図と展開表示の番号は、2027-01-01 に英語版 Wiki の最新の地図で確認し、`src/v2/data/buildings.ts` に名前と座標だけを書いた。地図の画像は配布していない。
+
+| 対象                 | 参照した地図                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Customs の社員寮     | [Customs](https://escapefromtarkov.fandom.com/wiki/Customs) の `CustomsDormsByre3mr.jpg` (RE3MR) と `DormsMap.png` |
+| Shoreline の保養所   | [Shoreline](https://escapefromtarkov.fandom.com/wiki/Shoreline) の `ShorelineResortRoomsByreemr.png` (RE3MR)       |
+| The Lab の区画       | [The Lab](https://escapefromtarkov.fandom.com/wiki/The_Lab) の `TheLabMapFull.png`                                 |
+| Factory の階の並べ方 | [Factory](https://escapefromtarkov.fandom.com/wiki/Factory) の RE3MR の地図                                        |
+
+- 位置は、Tarkov.dev の鍵の扉の座標と、表示に使う地図画像の壁に合わせた。号室の付いた鍵は、すべて同じ階の同じ番号の部屋に入る。テストで確認している。
+- 「鍵が必要」の表示は、Tarkov.dev の鍵の扉から判定する。「入れない部屋」は Wiki の地図で塞がっている部屋。
+- Wiki の地図に番号がない部屋には、番号を付けない。表示に使う地図画像にない区画 (The Lab の住居区画など) にも付けない。
+
+## 地図の配置、地下の出入口、目印
+
+2027-01-01 に、英語版 Wiki の各マップのページにある最新の 2D マップを資料にして決めた。使ったのは、配置、位置、名前だけ。地図の画像は配布していない。表示しているのは、[同梱の地図画像](#新バージョンで配布する地図画像) と自作の図。
+
+| マップ                    | 参照した地図                                                                                                                   | 使った内容                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Factory                   | RE3MR の地図 v1.7c                                                                                                             | 最上階から地下まで 1 列に並べる           |
+| Interchange               | `InterchangeMapByre3mr.jpg`                                                                                                    | 左に地図、右に B1、1F、2F。駐車場の出入口 |
+| Ground Zero               | `GroundZeroByxTycho.png`                                                                                                       | 地下の出入口                              |
+| Reserve                   | `JindouzReserve v1 2dmap.png` (V2.9、2025-12-31)、`ReserveUnderground2DMapByRe3mr.png`、`Re3mrReserveCardinalNorthWikiVer.jpg` | 地図の傾き、地下の並び、出入口、駒の建物  |
+| Lighthouse                | `Jindouz Lighthouse Map V1.png` と、タスク Signal - Part 3 のページ                                                            | 地下通路の形と出入口                      |
+| Streets                   | `StreetsOfTarkov2DMapByJindouz.png`                                                                                            | 地下の出入口                              |
+| Terminal                  | `Terminal2DMapByRE3MR.jpg`                                                                                                     | 西を上にした向き                          |
+| Customs、Woods、Shoreline | 各マップのページの RE3MR などの地図                                                                                            | 目印の位置                                |
+
+- 依頼者の指定は wikiwiki.jp の 2D マップ。wikiwiki.jp は自動での取得を受け付けないため、依頼者から受け取った Factory の地図と、同じ作者の英語版 Wiki の地図に合わせた。wikiwiki.jp の画像との照合はしていない。
+- 地下の出入口 (`src/v2/data/gates.ts`) は、Wiki の地図と同梱の地図画像の階段や坂を見比べて読み取った。ゲームデータには出入口の座標がない。Interchange は 1F と B1 の両方で読み取り、ずれは 15 m 以内。
+- 目印 (`src/v2/data/landmarks.ts`) のうち、タスクの目標になっているもの (墜落したヘリコプターなど) は、Tarkov.dev の座標を使った。ほかは地図から読み取ったおおよその位置で、選ぶとどちらか分かる。
+- Lighthouse の地下通路は同梱の地図画像にないため、`src/v2/map/tunnel.ts` に描いた。ゲームデータの 24 個の物の位置が、すべて通路の中に入る。
+- Reserve と Terminal の地図画像は、建物の壁が Wiki と同じ水平と垂直になるよう、表示するときに傾けている。ファイルは変えていない。
+
 ## タスクの場所の画像
 
 設置や偵察の場所を画像で確認できるようにするため、Wiki の画像をサイト内に表示できるかを 2026-12-31 に調べた。画像はサイト内に表示せず、画像がある箇所へのリンクだけを付ける。
@@ -90,7 +126,7 @@
 
 - 座標と種類は、Tarkov.dev の公開データ (`lootContainers`) のうち、隠しバレルと埋没クレートを使用する。通常 PvP では Customs 65、Woods 45、Lighthouse 24、Shoreline 63、Interchange 89、Streets of Tarkov 32 の計 318 か所 (2026-12-31)。ほかのマップのデータにはない。
 - 見た目のイラストは、このサイトのために `src/v2/raid/StashLook.tsx` で描いた。形と色は英語版 Wiki の [Buried barrel cache](https://escapefromtarkov.fandom.com/wiki/Buried_barrel_cache) と [Ground cache](https://escapefromtarkov.fandom.com/wiki/Ground_cache) を参考にした。Wiki の画像は利用条件の表示がないため配布せず、リンクだけを付ける。
-- 場所ごとの写真は、英語版 Wiki のマップ別のインタラクティブマップにある。Customs、Woods、Lighthouse、Shoreline、Streets of Tarkov の 229 か所すべてを位置と写真の風景で対応付け、`src/v2/data/stash-pictures.json` に座標とファイル名だけを保存した。写真は利用条件の表示がないため配布せず、リンクだけを付ける。Interchange のインタラクティブマップにはスタッシュがない。
+- 場所ごとの写真は、英語版 Wiki のマップ別のインタラクティブマップにある。Customs、Woods、Lighthouse、Shoreline、Streets of Tarkov の 229 か所すべてを位置と写真の風景で対応付け、`src/v2/data/stash-pictures.json` に座標とファイル名だけを保存した。写真は利用条件の表示がないため、公開の形では配布しない。タスクの画像と同じく暗号化し、パスワードを知っている仲間だけに、元のページと一緒に表示する。ほかの人にはリンクだけを付ける。Interchange のインタラクティブマップにはスタッシュがない。
 
 ## タスクと脱出地点の照合
 

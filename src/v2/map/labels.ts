@@ -113,7 +113,11 @@ const around: Side[] = [
   'up-right',
   'up-left',
 ];
-function nameAt({ x, y, half, width, height = 18 }: Name, side: Side, far = 0) {
+export function nameAt(
+  { x, y, half, width, height = 18 }: Name,
+  side: Side,
+  far = 0,
+) {
   const beside = half + 3 + width / 2,
     below = 15 + far + height / 2,
     // The name starts at the edge of its mark and runs away from it.

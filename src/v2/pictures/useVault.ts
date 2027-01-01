@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { Saved } from '../data/saved';
-import { keyOf, openIndex, openPictures, saltSize, type Index } from './seal';
+import {
+  filePage,
+  keyOf,
+  openIndex,
+  openPictures,
+  saltSize,
+  type Index,
+} from './seal';
 import { sealed } from './sealed';
 import type { Shot } from './useShots';
 
@@ -113,6 +120,8 @@ export function useVault() {
     },
     [opened, ready],
   );
+  const filed = Object.keys(opened?.index ?? {}),
+    photos = filed.filter((id) => id.startsWith(filePage)).length;
   return {
     /** Whether the site has such pictures at all. */
     possible: sealed.size > 0,
@@ -122,7 +131,8 @@ export function useVault() {
       : now?.pass === pass
         ? now.phase
         : ('load' as const),
-    tasks: opened ? Object.keys(opened.index).length : 0,
+    tasks: filed.length - photos,
+    stashes: photos,
     has: (task: string) =>
       !!opened &&
       Object.hasOwn(opened.index, task) &&

@@ -97,7 +97,7 @@ function Sketch({
       active = false;
     };
   }, [drawing, floor]);
-  const projection = northUp(drawing?.turn ?? map.turn),
+  const projection = northUp(drawing?.made ?? drawing?.turn ?? map.turn),
     frame = drawing && frameIn(drawing, projection);
   const middle = projection.forward(spot),
     width = widthOf(spot, near),
