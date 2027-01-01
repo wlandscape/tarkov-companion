@@ -15,18 +15,24 @@ export function PinForm({
   initial: Pin;
   close: () => void;
 }) {
-  const { change, book, together, reveal } = useApp();
+  const { change, book, together, reveal, live, room, isShared } = useApp();
   const remove = useRemove();
-  const [pin, set] = useState(initial);
+  const existing = book.pins.some((p) => p.id === initial.id);
+  const [pin, set] = useState(
+    existing ? { ...initial, shared: isShared(initial) } : initial,
+  );
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
-  const existing = book.pins.some((p) => p.id === pin.id);
   return (
     <Dialog title={existing ? 'ピンを編集' : '新しいピン'} close={close}>
       <form
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!change(putPin({ ...pin, name: pin.name.trim() }))) return;
+          const next = { ...pin, name: pin.name.trim() };
+          // A room keeps its own list, so that the next one gets nothing.
+          if (live.code) next.shared = false;
+          if (!change(putPin(next))) return;
+          if (live.code) room.show([pin.id], pin.shared);
           reveal('pin');
           close();
         }}
