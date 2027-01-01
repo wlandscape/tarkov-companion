@@ -11,6 +11,7 @@ import { Icon } from '../ui/parts';
 import { useExit, useStart } from './choice';
 import { StartPoint } from './Exits';
 import { useChoices } from './things';
+import { useRemove } from './useRemove';
 
 export const putRoute =
   (route: Route): Patch =>
@@ -36,6 +37,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
     [withFriends, include] = useState(false);
   const exit = useExit(),
     start = useStart(),
+    remove = useRemove(),
     choices = useChoices();
   if (!map) return null;
   const routes = book.routes.filter((r) => r.mapId === map.id),
@@ -431,6 +433,15 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 onClick={() => editPin(p)}
               >
                 編集
+              </button>
+              <button
+                type="button"
+                className="quiet square"
+                aria-label={'ピン「' + p.name + '」を削除する'}
+                title="ピンを削除する"
+                onClick={() => remove.pin(p)}
+              >
+                <Trash2 />
               </button>
             </li>
           ))}

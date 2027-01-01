@@ -5,6 +5,7 @@ import { Tiles } from '../map/Tiles';
 import { sideOf, termsOf, wayNames, type Exit, type Way } from '../types';
 import { areaAt, startRule } from '../data/starts';
 import { useExit, useShut, useStart } from './choice';
+import { useRemove } from './useRemove';
 
 const order = Object.keys(wayNames) as Way[];
 /** Exits that are always open come first, then one kind after another. The
@@ -50,8 +51,9 @@ export const HowTo = ({ exit }: { exit: Exit }) => (
 
 /** Marks where the raid began. Exits and routes depend on it. */
 export function StartPoint() {
-  const { setPrefs, setTool, turn, show } = useApp();
-  const start = useStart();
+  const { setTool, turn, show } = useApp();
+  const start = useStart(),
+    remove = useRemove();
   const mark = () => {
     setTool({ kind: 'start' });
     turn('map');
@@ -72,8 +74,8 @@ export function StartPoint() {
       <button type="button" onClick={mark}>
         変更する
       </button>
-      <button type="button" onClick={() => setPrefs({ start: null })}>
-        取り消す
+      <button type="button" onClick={remove.start}>
+        削除
       </button>
     </div>
   );

@@ -7,6 +7,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Route as RouteIcon,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
@@ -43,6 +44,7 @@ import { useAlone, useChoices, usePresent } from './things';
 import { useShut, useStart } from './choice';
 import { putRoute } from './RouteTab';
 import { StashLook } from './StashLook';
+import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
 
 const tools = [
@@ -117,15 +119,22 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   useEffect(() => {
     if (focus) follow();
   }, [focus]);
-  // Escape closes the card first, and then puts the tool away.
+  // Escape closes the card first, and then puts the tool away. Delete takes
+  // away what the player has put there.
+  const remove = useRemove();
   const leave = useEffectEvent((e: KeyboardEvent) => {
     if (
-      e.key !== 'Escape' ||
+      (e.key !== 'Escape' && e.key !== 'Delete') ||
       document.querySelector('dialog[open]') ||
       (e.target as Element).closest?.('input, select, textarea')
     )
       return;
-    if (info) open('');
+    if (e.key === 'Delete') {
+      if (info?.pin) remove.pin(info.pin);
+      else if (info?.mark === 'start') remove.start();
+      else return;
+      open('');
+    } else if (info) open('');
     else if (tool.kind !== 'pan') setTool({ kind: 'pan' });
   });
   useEffect(() => {
@@ -426,8 +435,10 @@ function Card({
 }) {
   const { plan, map, setExit, put, holds, ownSpots, crewSpots, putSpots } =
     useApp();
-  const shut = useShut();
-  const { spot, task, exit, pin, stash, choice } = info;
+  const shut = useShut(),
+    remove = useRemove(),
+    { setTool } = useApp();
+  const { spot, task, exit, pin, mark, stash, choice } = info;
   const chosen = task && progressOf(plan, task.id).chosen,
     key = choice?.startsWith('key/') ? choice.slice(4) : '';
   return (
@@ -511,6 +522,36 @@ function Card({
         {pin && (
           <button type="button" onClick={() => editPin(pin)}>
             ピンを編集する
+          </button>
+        )}
+        {mark === 'start' && (
+          <button
+            type="button"
+            onClick={() => {
+              setTool({ kind: 'start' });
+              close();
+            }}
+          >
+            湧いた地点を変更する
+          </button>
+        )}
+        {(pin || mark) && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (pin) remove.pin(pin);
+              else if (mark === 'start') remove.start();
+              else remove.fix();
+              close();
+            }}
+          >
+            <Trash2 />
+            {pin
+              ? 'ピンを削除する'
+              : mark === 'start'
+                ? '湧いた地点を削除する'
+                : '現在地を削除する'}
           </button>
         )}
         {addStop && (

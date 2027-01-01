@@ -329,6 +329,14 @@ export function heart(positions: World[]) {
     away = (p: World) => Math.hypot(p.x - cx, p.z - cz);
   return positions.reduce((a, p) => (away(p) < away(a) ? p : a));
 }
+/** Maps for which the wiki gives the hours of cultists. */
+const nightly = [
+  'customs',
+  'woods',
+  'shoreline',
+  'ground-zero',
+  'ground-zero-21',
+];
 const percent = (chance: number) => Math.round(chance * 100) + '%';
 const guard = /guard|護衛|follower/i;
 
@@ -436,6 +444,9 @@ export function foesOf(
     return {
       name,
       sure,
+      // Cultists come from 22 to 7 o'clock, says the wiki.
+      ...(/^sectant/i.test(row.mob) &&
+        nightly.includes(key) && { time: '22:00〜7:00' }),
       chance: Math.max(...rows.map((r) => (waits(r) ? 0 : r.spawnChance!))),
       spots,
       lines: [
@@ -491,13 +502,19 @@ export function lootOf(
   return (hauls[key] ?? []).flatMap(([name, x, z, radius, by, note]) => {
     const inside = ({ position: p }: { position: World }) =>
       Math.hypot(p.x - x, p.z - z) <= radius;
-    const has: Loot['has'] = {};
+    const has: Loot['has'] = {},
+      found: NonNullable<Loot['parts']> = [];
+    const keep = (kind: Goods, p: World) =>
+      found.push(...at(p, '').map((spot) => ({ kind, spot })));
     for (const c of containers) {
       const goods = goodsOf[c.kind ?? ''];
-      if (goods && inside(c)) has[goods] = (has[goods] ?? 0) + 1;
+      if (!goods || !inside(c)) continue;
+      has[goods] = (has[goods] ?? 0) + 1;
+      keep(goods, c.position);
     }
-    const n = parts.filter(inside).length;
-    if (n) has.hideout = n;
+    const loose = parts.filter(inside);
+    if (loose.length) has.hideout = loose.length;
+    for (const p of loose) keep('hideout', p.position);
     const round = Array.from({ length: 32 }, (_, i) => ({
       x: x + radius * Math.cos((i * Math.PI) / 16),
       y: 0,
@@ -508,6 +525,7 @@ export function lootOf(
       // The place has an extent and maybe several floors, so it has no height.
       altitude: undefined,
       has,
+      parts: found,
       by,
       note,
     }));

@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 import { useApp } from '../context';
 import { useExit, useStart } from './choice';
+import { useHours } from './useHours';
+import { isDark, isOpen } from '../logic/time';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
 import type { LayerName } from '../data/usePrefs';
 import type { Point } from '../../types/domain';
-import type { Book } from '../../types/raid';
+import { floors, type Book } from '../../types/raid';
 import { goalDone, progressOf } from '../logic/progress';
+import { onLevel } from '../map/levels';
 import { dangerTiles, hues, keyTiles, looks, type Tile } from '../map/glyphs';
 import {
   dangerNames,
@@ -51,10 +54,49 @@ export interface Thing {
   short?: string;
   /** The player has this key. */
   own?: boolean;
+  /** Hours in which an enemy comes, and whether the raid is outside of them. */
+  time?: string;
+  absent?: boolean;
+  /** What a place has on each floor, in place of the first line, and which
+   *  rooms are locked there. */
+  levels?: Record<string, { note: string; text: string; rooms: string[] }>;
 }
 /** The rest is there to be avoided, or comes along with the exit. */
 export const choosable = (t: Thing) =>
   t.spots.length > 0 && ['loot', 'key', 'foe'].includes(t.look);
+/** When an absent enemy comes. */
+export const comesAt = (time: string) =>
+  time.endsWith('のみ') ? time + '出現します。' : time + 'に出現します。';
+const locked = '鍵のかかった部屋：';
+/** The sentences about a thing for the chosen floor. Empty means every floor. */
+export function linesOn({ levels, lines }: Thing, floor: string) {
+  if (!levels) return lines;
+  const known = floors.filter((f) => levels[f]),
+    here = levels[floor] ? [floor] : known;
+  return [
+    ...here.map((f) =>
+      known.length > 1 || f !== '1F'
+        ? f + '：' + levels[f]!.text
+        : levels[f]!.text,
+    ),
+    ...lines
+      .slice(1)
+      .flatMap((l) =>
+        here.length === 1 && l.startsWith(locked)
+          ? levels[here[0]!]!.rooms
+          : [l],
+      ),
+  ];
+}
+/** Whether a thing is on a floor, at one of its places. */
+export const thingOn = (t: Thing, floor: string, mapId?: string) =>
+  !t.spots.length ||
+  (t.levels
+    ? onLevel(t, floor)
+    : t.spots.some(
+        // One key can open doors on several maps.
+        (s) => (!mapId || s.mapId === mapId) && onLevel(s, floor),
+      ));
 /** Numbers of stashes shift when the game adds one, so the place counts. */
 export const stashId = ({ x, y }: Stash) =>
   'stash/' + Math.round(x) + '/' + Math.round(y);
@@ -115,17 +157,17 @@ const dangers: Record<Danger, string> = {
 };
 
 /** Names and numbers of the rooms in a circle that need a key. */
-function lockedRooms(l: Loot, map: MapInfo) {
+function lockedRooms(l: Loot, map: MapInfo, floor = '') {
   const far = (p: Point) => Math.hypot(p.x - l.x, p.y - l.y),
     radius = Math.max(0, ...(l.outline ?? []).map(far));
   const rooms = new Set(
     map.locks
-      .filter((d) => far(d) <= radius)
+      .filter((d) => far(d) <= radius && onLevel(d, floor))
       .map((d) => keys[d.key ?? '']?.[3])
       .filter((r) => r !== undefined)
       .sort((a, b) => a.localeCompare(b, 'ja', { numeric: true })),
   );
-  return rooms.size ? ['鍵のかかった部屋：' + [...rooms].join('、')] : [];
+  return rooms.size ? [locked + [...rooms].join('、')] : [];
 }
 
 /** One entry for each key, with all the doors that it opens. */
@@ -182,8 +224,10 @@ export function thingsOn(
   chosen: ReadonlySet<string> = new Set(),
   /** Ids of the keys that the player has. */
   owned: ReadonlySet<string> = new Set(),
+  /** The night version of Factory. */
+  dark = false,
 ): Thing[] {
-  const list = listed(map, needs, planned, owned, exit),
+  const list = listed(map, needs, planned, owned, dark, exit),
     used = new Map<string, number>();
   return list.map((t) => {
     // Several groups of the same enemy can begin at the same place.
@@ -198,6 +242,7 @@ function listed(
   needs: Map<string, Task[]>,
   planned: ReadonlySet<string>,
   owned: ReadonlySet<string>,
+  dark: boolean,
   exit?: string,
 ): Thing[] {
   return [
@@ -220,6 +265,18 @@ function listed(
       color: hues.money,
       title: l.title,
       note: headline(l.has),
+      levels:
+        l.levels &&
+        Object.fromEntries(
+          Object.entries(l.levels).map(([floor, has]) => [
+            floor,
+            {
+              note: headline(has),
+              text: goodsText(has).join('、'),
+              rooms: lockedRooms(l, map, floor),
+            },
+          ]),
+        ),
       spots: [l],
       lines: [
         goodsText(l.has).join('、'),
@@ -248,8 +305,11 @@ function listed(
           color: hues.danger,
           dashed: !f.sure || away,
           title: f.name,
+          time: f.time,
           note:
-            (f.sure ? '確定' : Math.round(f.chance * 100) + '%') +
+            (f.sure
+              ? '確定'
+              : Math.round(((dark && f.night) || f.chance) * 100) + '%') +
             (away ? '・候補地点' : '') +
             (f.time ? '・' + f.time : ''),
           spots: drawn ? f.spots : [],
@@ -291,14 +351,23 @@ function listed(
 export function useThings() {
   const { catalog, map, plan, planned, prefs, spots, ownKeys } = useApp();
   const { faction } = prefs.player,
-    exit = useExit()?.title;
+    exit = useExit()?.title,
+    { begun, fixed } = useHours(),
+    // All known hours begin and end on the hour.
+    hour = Math.floor(begun / 60),
+    dark = fixed && isDark(begun);
   const needs = useMemo(
     () => keyNeeds(catalog, plan, faction),
     [catalog, plan, faction],
   );
   return useMemo(
-    () => (map ? thingsOn(map, needs, planned, exit, spots, ownKeys) : []),
-    [map, needs, planned, exit, spots, ownKeys],
+    () =>
+      map
+        ? thingsOn(map, needs, planned, exit, spots, ownKeys, dark).map((t) =>
+            t.time && !isOpen(hour * 60, t.time) ? { ...t, absent: true } : t,
+          )
+        : [],
+    [map, needs, planned, exit, spots, ownKeys, dark, hour],
   );
 }
 

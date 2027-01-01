@@ -201,6 +201,8 @@ export interface Foe {
   chance: number;
   /** They are there in every raid. */
   sure: boolean;
+  /** The same in the night version of Factory, if it is another one. */
+  night?: number;
   /** When they come, if they do not come at any time. */
   time?: string;
   /** Empty when the data does not know a place. */
@@ -224,6 +226,10 @@ export interface Loot extends Spot {
   /** Whether guides name it, or only the game data shows it. */
   by: 'guide' | 'data';
   note?: string;
+  /** Each thing with its place, to tell which floor it is on. */
+  parts?: { kind: Goods; spot: Spot }[];
+  /** What is there by floor. Undefined when nobody knows the floors. */
+  levels?: Record<string, Partial<Record<Goods, number>>>;
 }
 export interface MapInfo extends GameMap {
   key: string;
@@ -252,14 +258,14 @@ export interface MapInfo extends GameMap {
 }
 export interface Catalog {
   /** Raised when names or links that `normalize` writes change. */
-  version: 3;
+  version: 4;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 3,
+  version: 4,
   updated: 0,
   maps: [],
   tasks: [],

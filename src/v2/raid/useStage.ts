@@ -2,11 +2,12 @@ import { useMemo } from 'react';
 import { markerColors } from '../../types/domain';
 import { floors as levels, fresh, type Fix, type Pin } from '../../types/raid';
 import { useApp } from '../context';
-import { drawings, frameIn, useDrawing } from '../map/drawings';
+import { frameIn, useDrawing } from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
 import { exitTiles, hues, looks } from '../map/glyphs';
-import { floorsOf } from '../map/levels';
+import { onLevel } from '../map/levels';
+import { useFloor } from './useFloor';
 import { northAt, spun } from '../map/projection';
 import { size } from '../../features/map/world';
 import { spotsOn, timesOf, type TaskSpot } from '../logic/plan';
@@ -25,7 +26,9 @@ import { useNow } from '../ui/useNow';
 import { exitOf, useExit, useShut, useStart } from './choice';
 import {
   choosable,
+  comesAt,
   layerTiles,
+  linesOn,
   stashId,
   useAlone,
   useChoices,
@@ -43,6 +46,8 @@ export interface Info {
   stash?: Stash;
   exit?: Exit;
   pin?: Pin;
+  /** What the player has marked by hand besides pins. */
+  mark?: 'start' | 'me';
   /** Id of a place or key that can be put into the raid. */
   choice?: string;
   /** What its pictures are filed under. */
@@ -71,18 +76,7 @@ export function useStage(
     alone = useAlone();
   const { spots: taken, seen } = app;
 
-  const custom = map ? prefs.customMaps.includes(map.id) : false;
-  const sheetFloors = useMemo(() => {
-    const view = map && !custom && sheetView(map, pictures.images, '1F');
-    return view ? Object.keys(view.sheet.sections ?? {}) : null;
-  }, [map, custom, pictures.images]);
-  // Sheets with one drawing per floor cannot show all floors at once.
-  const floor =
-    sheetFloors && sheetFloors.length > 1
-      ? sheetFloors.includes(prefs.floor)
-        ? prefs.floor
-        : '1F'
-      : prefs.floor;
+  const { custom, floor, floors, separate } = useFloor();
   const adjustment = map && prefs.adjustments[map.id + '/' + (floor || '1F')];
   const sheet = useMemo(
     () =>
@@ -122,25 +116,6 @@ export function useStage(
     [drawing, projection],
   );
 
-  const separate = sheetFloors && sheetFloors.length > 1 ? sheetFloors : null;
-  const floors = useMemo(() => {
-    if (!map) return [];
-    if (separate) return separate;
-    const used = [
-      ...map.exits,
-      ...book.pins,
-      ...book.manual,
-      ...book.routes.flatMap((r) => r.points),
-      ...state.friends.flatMap((m) => m.book.pins),
-    ].flatMap((p) => (p.mapId === map.id && p.floor ? [p.floor] : []));
-    const known = new Set([
-      '1F',
-      ...floorsOf(map.key),
-      ...(own ? [] : Object.keys(drawings[map.key]?.floors ?? {})),
-      ...used,
-    ]);
-    return levels.filter((f) => known.has(f));
-  }, [map, own, separate, book, state.friends]);
   // Unless it is switched, the map shows other tasks while a filter asks for them.
   const rest = prefs.rest ?? !!found;
 
@@ -152,13 +127,15 @@ export function useStage(
       perFloor = new Map<string, number>();
     if (!map) return { marks, lines, areas, infos, perFloor };
     const shown = (layer: string) => !prefs.hidden.includes(layer);
-    const here = (s: { mapId: string; floor?: string }) =>
+    const here = (s: {
+      mapId: string;
+      floor?: string;
+      levels?: Record<string, unknown>;
+    }) =>
       s.mapId === map.id &&
-      (!floor ||
-        !s.floor ||
-        s.floor === floor ||
+      (onLevel(s, floor) ||
         // A picture without this floor can only show it on the ones it has.
-        !!(separate && !separate.includes(s.floor)));
+        !!(separate && s.floor && !separate.includes(s.floor)));
     const add = (mark: Mark, info: Info) => {
       const level = info.spot.storey ?? info.spot.floor,
         upper = level && level !== '1F';
@@ -436,7 +413,9 @@ export function useStage(
         !wanted &&
         !t.chosen &&
         !asked(...t.spots) &&
-        (narrow.has(t.look) || !t.layers.some((l) => shown(l) && held(t, l)))
+        (t.absent ||
+          narrow.has(t.look) ||
+          !t.layers.some((l) => shown(l) && held(t, l)))
       )
         continue;
       t.spots.forEach((s, i) => {
@@ -457,7 +436,9 @@ export function useStage(
             x: s.x,
             y: s.y,
             title: t.title,
-            note: t.note,
+            note: t.absent
+              ? 'この時刻には出現しません'
+              : (t.levels?.[floor]?.note ?? t.note),
             // The door of an unknown key is not worth the room for its name.
             named: t.look !== 'key' || t.urgent || t.chosen || !!t.own,
             color: t.color,
@@ -467,7 +448,10 @@ export function useStage(
           },
           {
             spot: { ...s, title: t.title },
-            lines: t.lines,
+            lines: [
+              ...(t.absent ? [comesAt(t.time!)] : []),
+              ...linesOn(t, floor),
+            ],
             needed: t.tasks,
             choice: choosable(t) ? t.id : undefined,
           },
@@ -490,6 +474,7 @@ export function useStage(
         {
           spot: { ...begun, title: '湧いた地点' },
           lines: ['使える脱出地点とルートの判定に使います。'],
+          mark: 'start',
         },
       );
     const members = [
@@ -568,6 +553,7 @@ export function useStage(
             lines: [
               new Date(m.fix.at).toLocaleTimeString('ja-JP') + 'に手動で指定',
             ],
+            mark: own ? 'me' : undefined,
           },
         );
       const routes = m.book.routes.filter((r) => r.mapId === map.id);

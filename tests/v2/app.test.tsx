@@ -211,6 +211,71 @@ it('switches what the map shows with one press while in a raid', async () => {
   press('表示');
   expect(bar()).toBeNull();
 });
+it('takes pins and the start off the map from their cards', async () => {
+  const pin = {
+    id: 'p',
+    name: '集合場所',
+    mapId: customs,
+    x: 50,
+    y: 50,
+    floor: '1F',
+    color: 'amber',
+    icon: 'pin',
+    note: '',
+    shared: false,
+    temporary: false,
+  } as const;
+  localStorage[localKey('book', 'regular')] = JSON.stringify({
+    ...blank(),
+    pins: [pin],
+  });
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId: customs,
+    start: { mapId: customs, x: 40, y: 40, floor: '1F' },
+  });
+  await open();
+  await ready();
+  const mark = (name: string) =>
+    document.querySelector(`.leaflet-marker-pane [aria-label^="${name}"]`);
+  fireEvent.click(mark('集合場所')!);
+  press('ピンを削除する');
+  expect([saved().pins, mark('集合場所')]).toEqual([[], null]);
+  press(/^元に戻す：「集合場所」/);
+  expect(saved().pins).toEqual([pin]);
+  // The same with the keyboard.
+  if (!screen.queryByRole('button', { name: 'ピンを削除する' }))
+    fireEvent.click(mark('集合場所')!);
+  fireEvent.keyDown(window, { key: 'Delete' });
+  expect(saved().pins).toEqual([]);
+  fireEvent.click(mark('湧いた地点')!);
+  press('湧いた地点を削除する');
+  expect(mark('湧いた地点')).toBeNull();
+  press(/^元に戻す：湧いた地点/);
+  expect(mark('湧いた地点')).not.toBeNull();
+});
+it('shows the time in the game and keeps the one that was chosen for the raid', async () => {
+  // Midnight UTC: 3:00 and 15:00 in the game.
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T00:00:00Z'));
+  await open();
+  await ready();
+  const choice = () => screen.getByRole('group', { name: 'ゲーム内の時刻' });
+  const time = (name: string) => within(choice()).getByRole('button', { name });
+  expect(time('15:00').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(time('3:00'));
+  expect(time('3:00').getAttribute('aria-pressed')).toBe('true');
+  const header = () => document.querySelector('.game-time')!.textContent;
+  expect(header()).toBe('ゲーム内3:0015:00');
+  press(/^レイド開始/);
+  expect(header()).toBe('ゲーム内3:00');
+  // To correct a plan, the choice stays. The next raid begins anew.
+  press('レイドを中止する');
+  expect(time('3:00').getAttribute('aria-pressed')).toBe('true');
+  press(/^レイド開始/);
+  press('レイドを終了して記録する');
+  press('記録して終了する');
+  expect(time('15:00').getAttribute('aria-pressed')).toBe('true');
+});
 it('cancels a raid as if it had never begun, and takes that back', async () => {
   await open();
   fireEvent.click(await ready());
