@@ -1931,3 +1931,42 @@ it('shows pictures from the cloud to everybody who has the link', async () => {
   fireEvent.error(shot);
   expect(screen.getByText(/リンクを知っている全員/)).toBeTruthy();
 });
+
+it('takes over the progress of TarkovTracker once it is agreed to, and back', async () => {
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  const token = 'PVP_' + 'x'.repeat(20);
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).includes('tracker')
+      ? Response.json({
+          data: {
+            playerLevel: 12,
+            tasksProgress: [{ id: 'hunt', complete: true }],
+            taskObjectivesProgress: [{ id: 'bring', count: 2 }],
+          },
+        })
+      : before(input, init),
+  );
+  await open();
+  await ready();
+  await visit('#/settings');
+  const field = screen.getByLabelText<HTMLInputElement>('APIトークン');
+  const read = async (text: string) => {
+    fireEvent.change(field, { target: { value: text } });
+    await act(async () => press('読み込む'));
+  };
+  await read('PVE_' + 'x'.repeat(20));
+  expect(screen.getByText(/^PvEのトークンです/)).toBeTruthy();
+  await read(token);
+  expect(field.value).toBe('');
+  const dialog = document.querySelector<HTMLElement>('dialog')!;
+  expect(dialog.textContent).toContain('完了にするタスク1件');
+  expect(dialog.textContent).toContain('1から12に変更');
+  fireEvent.click(within(dialog).getByRole('button', { name: '取り込む' }));
+  expect(saved().progress.hunt?.status).toBe('done');
+  expect(saved().progress.first?.counts).toEqual({ bring: 2 });
+  press(/^元に戻す：TarkovTracker/);
+  expect(saved().progress.hunt).toBeUndefined();
+  expect(saved().progress.first).toBeUndefined();
+  expect(JSON.stringify({ ...localStorage })).not.toContain(token);
+  expect(document.body.innerHTML).not.toContain(token);
+});

@@ -16,6 +16,7 @@ import { ShotList } from '../pictures/ShotList';
 import { noPlans } from '../data/usePrefs';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
+import { Tracker } from './Tracker';
 
 const kindNames: Record<Kind, string> = {
   all: 'すべて',
@@ -90,6 +91,7 @@ export function Settings({ part }: { part: string }) {
           ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。
         </p>
       </section>
+      <Tracker />
       <WikiPass />
       <ShotList />
       <MapImages />

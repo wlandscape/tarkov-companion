@@ -181,6 +181,14 @@ Wiki の脱出地点の表にない地点は、消さずに「Wikiに記載な�
 
 目撃の報告は tarkov.dev の利用者によるもので、件数は少ない。応答には 8 日間のキャッシュが許可されているため、更新を求めたときは、変更の有無をサーバーに確認してから使う。
 
+## TarkovTracker の進捗
+
+利用者本人のトークンで、本人の進捗を読む。データは配布しない。2027-01-01 に次を確認した。
+
+- `https://tarkovtracker.io/api/v2/progress`: 公開サイトのオリジンと `Authorization` ヘッダーを許可する応答 (CORS) を確認した。応答の形は [TarkovTracker のソース](https://github.com/TarkovTracker/TarkovTracker) で確かめた。
+- `https://api.tarkovtracker.org/progress`: 送信先、トークンの先頭の文字とゲームモードの対応を [API の説明](https://github.com/tarkovtracker-org/TarkovTracker-API/blob/main/docs/api.md) で確かめた。実際の接続は未確認。
+- どちらも GPL-3.0 のため、コードは取り込まず、公開された形式に合わせて新しく書いた。
+
 ## The Lab の画像の位置
 
 `Labs.svg` には、配布元の座標の表に対応する値がない。以前は地図の範囲に合わせたため、扉が 20 m 以上ずれていた。2027-01-01 に、鍵のかかった扉 17 か所の座標と、画像の 1F・2F にある扉との距離が最小になる縮尺と位置を求め直した。

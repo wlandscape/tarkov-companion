@@ -35,9 +35,10 @@ const socket = url.replace(/^https:/, 'wss:');
  * login and must not know the shared server at all. Only with rooms it knows
  * the address, and its page may open the connection for messages, no other.
  * It may also show pictures that players keep on a few hosts, and read the
- * lists of them.
+ * lists of them, and the progress that a player has at TarkovTracker.
  */
-const lists = 'https://docs.google.com';
+const lists =
+  'https://docs.google.com https://tarkovtracker.io https://api.tarkovtracker.org';
 const pictures =
   ' https://lh3.googleusercontent.com https://raw.githubusercontent.com https://i.imgur.com';
 

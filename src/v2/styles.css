@@ -348,7 +348,7 @@ legend,
   justify-items: start;
 }
 .stack > *,
-.page section > :not(button, .button, .segmented, .link),
+.page section > :not(button, .button, .segmented, .link, dialog),
 .page form > :not(button) {
   width: 100%;
 }
@@ -2806,6 +2806,12 @@ dialog::backdrop {
 }
 .dialog-foot .danger:not(:only-child):first-child {
   margin-inline-end: auto;
+}
+dialog .facts {
+  margin-block: 12px;
+}
+dialog .facts > div {
+  grid-template-columns: 11em 1fr;
 }
 dialog .group {
   padding-inline: 0;
