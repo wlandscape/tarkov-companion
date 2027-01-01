@@ -170,7 +170,8 @@ function useModel(session: Session) {
         : local,
     [local, crew, live.code, shades, live.sharing],
   );
-  /** Positions are only ever set by hand, and only sent while shared. */
+  /** Positions are only ever set by hand, and only sent while shared. Each of
+   *  them ends by itself, so this is asked for each new one. */
   const locate = (fix: Fix | null, on: boolean) => {
     room.share(on ? fix : null);
     return store.position(fix, on);

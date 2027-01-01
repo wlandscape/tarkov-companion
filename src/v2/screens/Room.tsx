@@ -142,7 +142,7 @@ function Outside() {
       </form>
       <p className="note">
         仲間に表示される内容：{shownItems}
-        。ルーム内で置くピンは、初めから共有されます。ほかのピン、ルート、現在地は、参加したあとに共有を選んだものだけです。
+        。ルーム内で置くピンと現在地は、初めから共有されます。現在地は90秒で消えます。ほかのピンとルートは、参加したあとに共有を選んだものだけです。
       </p>
       <p className="note">{privacy}</p>
     </>
@@ -170,7 +170,7 @@ function Waiting() {
 function Inside() {
   const { live, room, crew, name, setName, notify, mode, book, shades } =
     useApp();
-  const { setColor } = useApp();
+  const { setColor, setPrefs } = useApp();
   const ids = [...book.pins, ...book.routes].map((x) => x.id),
     sent = ids.filter((id) => live.shown.includes(id)),
     pins = book.pins.map((p) => p.id),
@@ -228,7 +228,13 @@ function Inside() {
             {name}
             <small>自分</small>
             {(live.sharing || live.elsewhere) && (
-              <button type="button" onClick={room.hide}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrefs({ beacon: false });
+                  room.hide();
+                }}
+              >
                 現在地の共有を停止
               </button>
             )}
@@ -374,7 +380,7 @@ function Inside() {
           )}
         </p>
         <p className="note">
-          地図の「現在地」で位置を置き、「現在地を仲間と共有」を押すと、指定から90秒間だけ共有できます。「停止」でいつでも解除できます。
+          地図の「現在地」で位置を置くと、90秒間だけ仲間に表示されます。「停止」を押すと共有が止まり、次に置く現在地も共有されません。
         </p>
       </section>
       <section>
@@ -561,7 +567,7 @@ export function Enter({ code: text }: { code: string }) {
       >
         <p>参加すると、次の内容がルームの全員に表示されます。{shownItems}。</p>
         <p>
-          参加中に置くピンは、初めから共有されます。これまでに置いたピン、ルート、現在地は、参加したあとに共有を選んだ場合だけ表示されます。
+          参加中に置くピンと現在地は、初めから共有されます。現在地は90秒で消えます。これまでに置いたピンとルートは、参加したあとに共有を選んだ場合だけ表示されます。
         </p>
         <p className="note">{privacy}</p>
         {live.code && <p role="alert">今のルームからは退出します。</p>}
