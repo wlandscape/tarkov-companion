@@ -169,6 +169,18 @@ Wiki の脱出地点の表にない地点は、消さずに「Wikiに記載な�
 
 地図の北は、Tarkov.dev の `coordinateToCardinalRotation` と、英語版 Wiki の地図の方位を照合して決めた。The Lab は地下にあり、確認できる資料がない。
 
+## ゲーム内の時刻
+
+ゲーム内の時刻は現実の 7 倍の速さで進み、全員に同じ 2 つの時刻が表示される。計算式は [adamburgess/tarkov-time](https://github.com/adamburgess/tarkov-time) (MIT License) による。「UTC の時刻 × 7 + 3 時間」と、その 12 時間後。コードは取り込まず、式だけを `src/v2/logic/time.ts` に書いた。依頼者が示した eft-time.net は、この作業環境から接続できないため照合していない。サイトは外部の時計に接続しない。
+
+カルト集団が出現する時間 (22:00〜7:00) とマップは、英語版 Wiki の [Cultists](https://escapefromtarkov.fandom.com/wiki/Cultists) に従う。データには、ほかのボスが時間帯で変わるという条件はない。Factory の昼と夜は別のマップとして登録されていて、確率の違いはそこから分かる。
+
+## 変わりやすい情報
+
+`json.tarkov.dev` の `prices` (フリマの価格)、`maps` の `goonReports` (目撃の報告)、`traders` の `resetTime` (入荷時刻)、`status` (サーバーの状態) を `src/v2/data/live.ts` で取得する。表示する画面を開いたときだけ取得し、価格と目撃は 30 分、ほかは 10 分の間は同じ結果を使う。保存と再配布はしない。接続先はゲームデータと同じで、CSP の変更はない。
+
+目撃の報告は tarkov.dev の利用者によるもので、件数は少ない。応答には 8 日間のキャッシュが許可されているため、更新を求めたときは、変更の有無をサーバーに確認してから使う。
+
 ## フォント
 
 新バージョンの文字には [IBM Plex Sans JP](https://fonts.google.com/specimen/IBM+Plex+Sans+JP) (Google Fonts で公開、SIL Open Font License 1.1) を使用する。npm の `@fontsource/ibm-plex-sans-jp` に含まれるファイルを、変更せずにサイトから配信する。ライセンスの全文は、配信する `v2/THIRD_PARTY_LICENSES.md` に加える。

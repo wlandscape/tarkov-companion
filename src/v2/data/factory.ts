@@ -13,7 +13,11 @@ export function dayAndNight(day: Foe[], night: Foe[]): Foe[] {
     ...day.map((f) => {
       const late = night.find((n) => at(n) === at(f));
       return late && late.chance !== f.chance
-        ? { ...f, lines: ['夜の確率は' + percent(late) + 'です。', ...f.lines] }
+        ? {
+            ...f,
+            night: late.chance,
+            lines: ['夜の確率は' + percent(late) + 'です。', ...f.lines],
+          }
         : f;
     }),
     ...night

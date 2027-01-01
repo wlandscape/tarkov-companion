@@ -2099,6 +2099,58 @@ summary {
   height: fit-content;
   margin-inline-start: auto;
 }
+/* The switches used most, beside the list that holds all of them. */
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  height: fit-content;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.quick button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--target) + 2px);
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.quick button[aria-pressed='true'] {
+  background: var(--picked);
+  color: var(--text);
+}
+.quick .layer-sign {
+  width: auto;
+}
+.quick button:not([aria-pressed='true']) .layer-sign {
+  opacity: 0.45;
+}
+/* One line beside the other tools on a small laptop. */
+@media (max-width: 1400px) {
+  .quick button {
+    gap: 4px;
+    padding: 4px 5px;
+    font-size: var(--small);
+  }
+}
+.toolset button {
+  white-space: nowrap;
+}
+.quick small {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: var(--small);
+  line-height: 16px;
+  text-align: center;
+}
 .fold {
   height: fit-content;
   border: 1px solid var(--line);
@@ -3094,11 +3146,13 @@ dialog .segmented + .note {
 .mark.shut .mark-name {
   color: var(--soft);
 }
-.item.shut > .tiles {
+.item.shut > .tiles,
+.item.absent > .tiles {
   filter: grayscale(1);
   opacity: 0.6;
 }
-.item.shut .plain {
+.item.shut .plain,
+.item.absent .plain {
   color: var(--soft);
 }
 .goal-place,
@@ -3217,4 +3271,82 @@ dialog .segmented + .note {
 /* A task without room for its code is a dot, which never covers a code. */
 .leaflet-marker-icon:has(> .mark.crowded) {
   z-index: 1 !important;
+}
+
+/* The clock of the game: both times before a raid, one of them in it. */
+.game-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+.game-time b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-size: var(--large);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.game-time b.other {
+  color: var(--soft);
+  font-weight: 400;
+}
+.time-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.time-choice .field-name {
+  margin: 0;
+  white-space: nowrap;
+}
+.time-choice .segmented {
+  flex: 1;
+}
+.time-choice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.hours-warning {
+  display: grid;
+  gap: 4px;
+  font-size: var(--small);
+}
+.hour-state {
+  display: block;
+  color: var(--done);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+.hour-state.shut {
+  color: var(--bad);
+}
+/* The floor above a list, which is also the one of the map. */
+.floor-bar {
+  display: grid;
+  gap: 4px;
+}
+.floor-bar .segmented {
+  flex-wrap: wrap;
+}
+.floor-bar .segmented button {
+  padding-inline: 8px;
+}
+.reports li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.reports span {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
 }

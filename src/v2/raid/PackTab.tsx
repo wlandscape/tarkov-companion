@@ -12,6 +12,7 @@ import { roles, type Role, type Task } from '../types';
 import { doorsOf } from '../map/levels';
 import { Code } from '../ui/parts';
 import { useExit } from './choice';
+import { Restocks } from './LiveData';
 import { useChoices } from './things';
 
 const sections: { title: string; roles: Role[]; hint?: string }[] = [
@@ -343,6 +344,7 @@ export function PackTab() {
           <button disabled={!text.trim()}>追加する</button>
         </form>
       </section>
+      <Restocks />
       {found.length > 0 && (
         <section className="group">
           <h3>レイド内で入手するアイテム</h3>

@@ -23,6 +23,7 @@ import {
   setbacks,
   sinceStart,
 } from '../logic/outcome';
+import { brightSide } from '../logic/time';
 import { assess } from '../logic/unlock';
 import { roles, type Goal, type Task } from '../types';
 import {
@@ -37,6 +38,7 @@ import {
   Hours,
 } from '../ui/parts';
 import { clock, useNow } from '../ui/useNow';
+import { HourState, HoursWarning, TimeChoice } from './GameClock';
 import { GoalLine } from './GoalLine';
 import { usePack } from './PackTab';
 import { CrewPlan } from './CrewPlan';
@@ -49,7 +51,10 @@ export function Departure() {
     useApp();
   const { missing } = usePack();
   if (!map) return null;
-  const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
+  const minutes =
+    book.raidMap === map.id
+      ? book.minutes
+      : (prefs.night && map.nightMinutes) || map.minutes;
   return (
     <div className="departure">
       <div className="fields">
@@ -77,6 +82,8 @@ export function Departure() {
           />
         </label>
       </div>
+      <TimeChoice />
+      <HoursWarning />
       <CrewPlan />
       <ExitNeeds />
       <button
@@ -87,6 +94,9 @@ export function Departure() {
           survey();
           setPrefs({
             seen: [],
+            widened: [],
+            // The brighter time of now is the darker one in two hours.
+            side: prefs.side ?? brightSide(start),
             before: { counts: countsOf(book), guests: prefs.guests },
           });
           change((b) => ({
@@ -243,6 +253,7 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
           {goal.optional && <em>任意 </em>}
           {goal.text}
           <Hours goal={goal} />
+          {!goalDone(plan, task, goal) && <HourState times={[goal.time]} />}
         </span>
         {goal.place && <span className="goal-place">場所：{goal.place}</span>}
         {goal.notes.length > 0 && (
@@ -341,7 +352,13 @@ export function Running() {
 
 const noCounts = {};
 /** What belongs to the running raid alone, and comes back with "undo". */
-const raidOnly = { start: null, seen: [], before: null };
+const raidOnly = {
+  start: null,
+  seen: [],
+  widened: [],
+  before: null,
+  side: null,
+};
 
 export function RaidEnd() {
   const { book, map, openMap, catalog, change, prefs, setPrefs } = useApp();
@@ -349,7 +366,7 @@ export function RaidEnd() {
   const [ending, end] = useState(false);
   /** As if the raid had never begun. The plan stays. */
   function cancel() {
-    const { start, seen, before, guests } = prefs,
+    const { start, seen, before, guests, side } = prefs,
       { start: began } = book;
     const counted = before
       ? sinceStart(
@@ -366,10 +383,10 @@ export function RaidEnd() {
           ? '開始後に付けた達成のチェックも元に戻しました。'
           : ''),
       (b) => ({ ...revertProgress(book, ids)(b), start: began }),
-      { start, seen, before, guests },
+      { start, seen, before, guests, side },
     );
     if (!ok) return;
-    setPrefs({ ...raidOnly, ...(before && { guests: before.guests }) });
+    setPrefs({ ...raidOnly, side, ...(before && { guests: before.guests }) });
     if (state.sharing) void locate(null, false);
   }
   return (
@@ -531,6 +548,7 @@ function Finish({ close }: { close: () => void }) {
         start: prefs.start,
         seen: prefs.seen,
         before: prefs.before,
+        side: prefs.side,
         ...(losing.length && { keys: prefs.keys }),
       },
     );

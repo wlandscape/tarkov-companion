@@ -3,8 +3,19 @@ import { Tiles } from '../map/Tiles';
 import { Names, Pick, Segmented } from '../ui/parts';
 import { go } from '../ui/route';
 import { ExitList } from './Exits';
+import { Goons } from './LiveData';
 import { ChoiceTools, StashPicker } from './Spots';
-import { choosable, soldier, useThings, type Thing } from './things';
+import { FloorBar, useFollow } from './FloorBar';
+import {
+  choosable,
+  comesAt,
+  linesOn,
+  soldier,
+  thingOn,
+  useThings,
+  type Thing,
+} from './things';
+import { useFloor } from './useFloor';
 
 const topics = [
   ['exit', '脱出'],
@@ -19,7 +30,10 @@ export function Guide() {
   const things = useThings();
   const topic = topics.find(([k]) => k === view.topic)?.[0] ?? 'exit';
   const of = (look: Thing['look'], test?: (t: Thing) => boolean) =>
-    things.filter((t) => t.look === look && (!test || test(t)));
+    things.filter(
+      (t) => t.look === look && thingOn(t, floor) && (!test || test(t)),
+    );
+  const { floor } = useFloor();
   const pmc = (t: Thing) => t.title.startsWith(soldier);
   return (
     <>
@@ -35,6 +49,9 @@ export function Guide() {
             ? '名前を押すと、地図で場所を確認できます。'
             : 'ボックスを選択すると、レイドに追加できます。名前を押すと、地図で場所を確認できます。'}
         </p>
+        {(topic === 'loot' || topic === 'foe') && (
+          <FloorBar things={things.filter((t) => t.look === topic)} />
+        )}
         {topic === 'loot' && <ChoiceTools looks={['loot', 'stash']} />}
         {topic === 'foe' && <ChoiceTools looks={['foe']} />}
       </div>
@@ -53,7 +70,11 @@ export function Guide() {
           title="漁る場所"
           note="数は、円の中にあるコンテナと、素材が落ちている可能性のある場所の数です。"
           list={of('loot')}
-          none="このマップには、まとまって漁れる場所の情報がありません。"
+          none={
+            floor
+              ? floor + 'には、まとまって漁れる場所の情報がありません。'
+              : 'このマップには、まとまって漁れる場所の情報がありません。'
+          }
         />
       )}
       {topic === 'loot' && <StashPicker />}
@@ -63,12 +84,15 @@ export function Guide() {
             title="確定で湧く敵"
             note="毎回のレイドで必ず出現します。"
             list={of('foe', (t) => t.layers[0] === 'sure' && !pmc(t))}
-            none="このマップに、必ず出現するボスや敵はいません。"
+            none={
+              (floor || 'このマップ') + 'に、必ず出現するボスや敵はいません。'
+            }
           />
           <Things
             title="確率で湧くボスと敵"
             list={of('foe', (t) => t.layers[0] === 'boss' && !pmc(t))}
           />
+          <Goons />
           <Things
             title="AIのPMC"
             note="PvEで、ほかのプレイヤーの代わりに出現します。確定のものだけを地図に表示します。"
@@ -108,6 +132,8 @@ function Things({
   none?: string;
 }) {
   const { show, ownSpots, crewSpots, putSpots, warm } = useApp();
+  const { floor } = useFloor(),
+    follow = useFollow();
   if (!list.length && !none) return null;
   return (
     <section className="group">
@@ -119,9 +145,10 @@ function Things({
       )}
       <ul>
         {list.map((t) => {
-          const floors = t.spots[0]?.place
-            ? []
-            : [...new Set(t.spots.map((s) => s.floor ?? '1F'))];
+          const floors =
+            t.spots[0]?.place || t.levels
+              ? []
+              : [...new Set(t.spots.map((s) => s.floor ?? '1F'))];
           const text = (
             <>
               {t.title}
@@ -129,14 +156,19 @@ function Things({
               {(t.look === 'foe' || t.look === 'hazard') && (
                 <b className="terms">
                   {t.look === 'foe'
-                    ? t.note?.replace('・候補地点', '')
+                    ? t.absent
+                      ? 'この時刻には出現しません'
+                      : t.note?.replace('・候補地点', '')
                     : t.spots.length + 'か所'}
                 </b>
               )}
               {t.spots[0]?.place && <small>場所：{t.spots[0].place}</small>}
-              {t.lines.filter(Boolean).map((l) => (
-                <small key={l}>{l}</small>
-              ))}
+              {t.absent && <small>{comesAt(t.time!)}</small>}
+              {linesOn(t, floor)
+                .filter(Boolean)
+                .map((l) => (
+                  <small key={l}>{l}</small>
+                ))}
               {floors.some((f) => f !== '1F') && (
                 <small>{floors.join('・')}</small>
               )}
@@ -144,7 +176,7 @@ function Things({
           );
           return (
             <li
-              className="item"
+              className={'item' + (t.absent ? ' absent' : '')}
               key={t.id}
               onPointerEnter={() => warm(t.id)}
               onPointerLeave={() => warm('')}
@@ -153,7 +185,10 @@ function Things({
                 <Pick
                   name={t.title}
                   on={ownSpots.has(t.id)}
-                  change={(on) => putSpots([t.id], on)}
+                  change={(on) => {
+                    putSpots([t.id], on);
+                    if (on) follow(t);
+                  }}
                 />
               )}
               <Tiles

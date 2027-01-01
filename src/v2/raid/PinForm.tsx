@@ -4,6 +4,7 @@ import { floors, icons, type Pin } from '../../types/raid';
 import { useApp } from '../context';
 import { Dialog, Icon } from '../ui/parts';
 import { putPin } from './RouteTab';
+import { useRemove } from './useRemove';
 
 const iconNames = { pin: '地点', flag: '目標', alert: '危険', supply: '物資' };
 
@@ -15,6 +16,7 @@ export function PinForm({
   close: () => void;
 }) {
   const { change, book, together } = useApp();
+  const remove = useRemove();
   const [pin, set] = useState(initial);
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
   const existing = book.pins.some((p) => p.id === pin.id);
@@ -117,14 +119,7 @@ export function PinForm({
               type="button"
               className="danger"
               onClick={() => {
-                change(
-                  (b) => ({
-                    ...b,
-                    pins: b.pins.filter((p) => p.id !== pin.id),
-                  }),
-                  '「' + initial.name + '」を削除しました。',
-                  putPin(initial),
-                );
+                remove.pin(initial);
                 close();
               }}
             >

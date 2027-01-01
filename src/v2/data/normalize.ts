@@ -751,7 +751,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   });
 
   return {
-    version: 3,
+    version: 4,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

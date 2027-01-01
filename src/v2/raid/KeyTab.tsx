@@ -9,7 +9,10 @@ import { Names } from '../ui/parts';
 import { fold } from '../ui/useSearch';
 import { ClearButton } from './Clear';
 import { ChoiceTools } from './Spots';
-import { keyNeeds, keysOf, type Thing } from './things';
+import { usePrices } from '../data/live';
+import { FloorBar, useFollow } from './FloorBar';
+import { keyNeeds, keysOf, thingOn, type Thing } from './things';
+import { useFloor } from './useFloor';
 
 const kinds = [
   [
@@ -28,6 +31,7 @@ const orders = [
   ['', '種類順'],
   ['place', 'マップ・部屋順'],
   ['name', '名前順'],
+  ['price', 'フリマの価格が高い順'],
 ] as const;
 /** What players call the maps, next to their names in the game. */
 const spoken: Record<string, string> = {
@@ -105,7 +109,7 @@ function useKeyring() {
 
 /** All keys: what they are, which ones the player has, and which to bring. */
 export function KeyTab() {
-  const { map, catalog, view, setView, ownKeys } = useApp();
+  const { map, catalog, view, setView, ownKeys, mode } = useApp();
   const ring = useKeyring();
   const [query, type] = useState('');
   const words = useDeferredValue(query).trim();
@@ -131,38 +135,58 @@ export function KeyTab() {
         terms.every((w) => e.text.includes(w)),
     );
   }, [ring, words, kind, own, ownKeys]);
-  const here = found.filter((e) => e.maps.includes(at)),
+  const { floor } = useFloor();
+  const mapKeys = ring.filter((e) => e.maps.includes(map!));
+  // A search looks on every floor, and other maps have floors of their own.
+  const onMap = at === map && !all && !words;
+  const inMap = found.filter((e) => e.maps.includes(at)),
+    here = onMap
+      ? inMap.filter((e) => thingOn(e.thing, floor, map!.id))
+      : inMap,
     list = all ? found : here,
     // A search also finds the keys of other maps, and the maps by their names.
     away = all ? [] : found.filter((e) => !e.maps.includes(at));
   const narrowed = !!words || !!kind || own;
+  const { value: prices, failed } = usePrices(mode);
+  const cost = (e: Entry) => prices?.get(e.id) ?? 0;
   const groups: [id: string, title: string, note: string, list: Entry[]][] =
-    order === 'name'
+    order === 'price'
       ? [
           [
-            'name',
+            'price',
             all ? 'すべての鍵' : at.name + 'の鍵',
-            '',
-            [...list].sort((a, b) =>
-              a.thing.title.localeCompare(b.thing.title, 'ja', {
-                numeric: true,
-              }),
-            ),
+            failed
+              ? '価格を取得できませんでした。'
+              : '直近24時間の平均です。フリマに出品できない鍵は、価格がないため最後に並びます。',
+            [...list].sort((a, b) => cost(b) - cost(a)),
           ],
         ]
-      : order === 'place'
-        ? (all ? places : [at]).map((m) => [
-            m.id,
-            m.name + 'の鍵',
-            '',
-            list.filter((e) => e.maps.includes(m)),
-          ])
-        : kinds.map(([k, title, note]) => [
-            k,
-            title,
-            note,
-            list.filter((e) => e.thing.layers.includes(k)),
-          ]);
+      : order === 'name'
+        ? [
+            [
+              'name',
+              all ? 'すべての鍵' : at.name + 'の鍵',
+              '',
+              [...list].sort((a, b) =>
+                a.thing.title.localeCompare(b.thing.title, 'ja', {
+                  numeric: true,
+                }),
+              ),
+            ],
+          ]
+        : order === 'place'
+          ? (all ? places : [at]).map((m) => [
+              m.id,
+              m.name + 'の鍵',
+              '',
+              list.filter((e) => e.maps.includes(m)),
+            ])
+          : kinds.map(([k, title, note]) => [
+              k,
+              title,
+              note,
+              list.filter((e) => e.thing.layers.includes(k)),
+            ]);
   return (
     <>
       <div className="finder">
@@ -228,6 +252,7 @@ export function KeyTab() {
         <p className="note">
           「持っている」を押すと、その鍵の種類が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
         </p>
+        {onMap && <FloorBar things={mapKeys.map((e) => e.thing)} />}
         <ChoiceTools looks={['key']} />
         {ownKeys.size > 0 && (
           <div className="row">
@@ -265,10 +290,13 @@ export function KeyTab() {
           list={list}
           at={order === 'place' ? catalog.maps.find((m) => m.id === id)! : at}
           wide={all && order !== 'place'}
+          prices={prices}
         />
       ))}
       {!list.length && !narrowed && (
-        <p className="note lead">{at.name}に、鍵のかかった扉はありません。</p>
+        <p className="note lead">
+          {inMap.length ? floor : at.name}に、鍵のかかった扉はありません。
+        </p>
       )}
       {words ? (
         <Group
@@ -277,10 +305,11 @@ export function KeyTab() {
           list={away}
           at={at}
           wide
+          prices={prices}
         />
       ) : (
         away.length > 0 &&
-        (narrowed || !list.length) && (
+        (narrowed || !inMap.length) && (
           <div className="group">
             <button type="button" onClick={() => narrow({ map: 'all' })}>
               ほかのマップの{away.length}件も表示する
@@ -298,6 +327,7 @@ function Group({
   list,
   at,
   wide,
+  prices,
 }: {
   title: string;
   note?: string;
@@ -306,6 +336,7 @@ function Group({
   at: MapInfo;
   /** Keys of other maps are listed as well. */
   wide?: boolean;
+  prices?: Map<string, number>;
 }) {
   const [limit, more] = useState(30);
   if (!list.length) return null;
@@ -323,6 +354,7 @@ function Group({
             entry={e}
             at={e.maps.includes(at) ? at : e.maps[0]!}
             wide={wide}
+            price={prices?.get(e.id)}
           />
         ))}
       </ul>
@@ -343,15 +375,19 @@ function Row({
   entry,
   at,
   wide,
+  price,
 }: {
   entry: Entry;
   at: MapInfo;
   wide?: boolean;
+  /** Roubles on the flea market. */
+  price?: number;
 }) {
   const { map, prefs, show, openMap, warm, putSpots, notify, crewSpots } =
     useApp();
   const { id, thing, maps } = entry,
-    packed = !!prefs.spots[at.id]?.includes(thing.id);
+    packed = !!prefs.spots[at.id]?.includes(thing.id),
+    follow = useFollow();
   const [, ...facts] = thing.lines,
     about = facts.pop();
   return (
@@ -394,6 +430,9 @@ function Row({
           {about}
           <KeyLink id={id} name={thing.title} />
         </small>
+        {price && (
+          <small>フリマの平均価格：{price.toLocaleString('ja-JP')}₽</small>
+        )}
         {!!thing.tasks?.length && (
           <small>使うタスク：{thing.tasks.map((t) => t.name).join('、')}</small>
         )}
@@ -410,6 +449,7 @@ function Row({
               }
               onClick={() => {
                 putSpots([thing.id], !packed, at.id);
+                if (!packed && at === map) follow(thing);
                 if (at !== map)
                   notify(
                     '「' +

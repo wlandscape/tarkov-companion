@@ -16,6 +16,8 @@ import { DataAge } from './ui/DataAge';
 import { stillShared } from './data/store';
 import { useSite } from './data/useSite';
 import { RaidTime } from './raid/Departure';
+import { GameClock } from './raid/GameClock';
+import { ServerTrouble } from './raid/LiveData';
 import { Logo } from './ui/Logo';
 import { Friends } from './screens/Friends';
 import { Enter, Room } from './screens/Room';
@@ -165,11 +167,13 @@ function Shell({ moved }: { moved: boolean }) {
             ]}
             change={(next) => void switchMode(next)}
           />
+          <GameClock />
           {(current !== 'raid' || prefs.folded) && <RaidTime />}
           <DataAge />
           <FullScreen />
         </div>
       </header>
+      <ServerTrouble />
       {state.problem && (
         <div className="problem" role="alert">
           <span className="grow">{state.problem}</span>

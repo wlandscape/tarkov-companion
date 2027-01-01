@@ -134,6 +134,16 @@ const schema = z.object({
   seen: z.array(z.string()).default([]),
   /** Hides the others of their kind. Undefined: only in a raid. */
   alone: z.boolean().optional(),
+  /** Kinds that are shown in full in spite of that, until the raid is over. */
+  widened: z.array(z.string()).default([]),
+  /** Which of the two times in the game the raid is played at. Null: the one
+   *  with more daylight. */
+  side: z
+    .union([z.literal(0), z.literal(1)])
+    .nullable()
+    .default(null),
+  /** Whether it is the night version of Factory. */
+  night: z.boolean().default(false),
   /** Where the running raid began, as the player marked it on the map. */
   start: z
     .object({
@@ -193,6 +203,8 @@ export const noPlans = {
   exits: {},
   keys: [],
   seen: [],
+  widened: [],
+  side: null,
   start: null,
   before: null,
   team: [],
@@ -212,6 +224,7 @@ export const defaultPrefs: Prefs = {
   ...noPlans,
   room: null,
   folded: false,
+  night: false,
   needs: true,
   layers: true,
   labels: false,

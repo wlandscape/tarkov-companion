@@ -2,7 +2,7 @@ import { floors } from '../../types/raid';
 import { world } from '../../features/map/world';
 import { doorOf } from '../data/keys';
 import { goalRooms, storeyOf } from '../data/rooms';
-import type { Catalog, Goal, Spot } from '../types';
+import type { Catalog, Goal, Loot, Spot } from '../types';
 
 type Box = readonly [x1: number, z1: number, x2: number, z2: number];
 /** Floor, lowest and highest altitude, and the buildings it applies to. */
@@ -221,6 +221,24 @@ export function floorAt(
   return found?.[0] ?? (partly.includes(key) ? undefined : '1F');
 }
 
+/** What a place has on each floor. Nobody knows the floors of most places
+ *  outside, so those stay in view on all of them. */
+function byFloor({ parts = [] }: Loot, key: string) {
+  const known = parts.map((p) => floorAt(key, p.spot));
+  if (!known.some(Boolean)) return;
+  const levels: NonNullable<Loot['levels']> = {};
+  parts.forEach(({ kind }, i) => {
+    const has = (levels[known[i] ?? '1F'] ??= {});
+    has[kind] = (has[kind] ?? 0) + 1;
+  });
+  return levels;
+}
+/** Whether something is on the chosen floor. Empty means every floor. */
+export const onLevel = (
+  s: { floor?: string; levels?: Record<string, unknown> },
+  floor: string,
+) => !floor || (s.levels ? floor in s.levels : !s.floor || s.floor === floor);
+
 /** Where the doors of keys are, by the name of the key. */
 export const doorsOf = (catalog: Catalog) =>
   new Map(
@@ -274,7 +292,7 @@ export function withFloors(catalog: Catalog): Catalog {
         m.foes?.map((f) => ({ ...f, spots: f.spots.map((s) => put(s)) })) ?? [],
       // A catalog of an older version has none until the new data is there.
       hazards: m.levers ? m.hazards : [],
-      loot: m.loot ?? [],
+      loot: m.loot?.map((l) => ({ ...l, levels: byFloor(l, m.key) })) ?? [],
       bosses: m.bosses.map((b) => ({
         ...b,
         spots: b.spots.map((s) => put(s)),
