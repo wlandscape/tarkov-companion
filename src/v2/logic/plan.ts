@@ -209,6 +209,8 @@ export function unpacked(
   catalog: Catalog,
   /** Names that the player typed. They stay, but without the tick. */
   own: ReadonlySet<string>,
+  /** Nothing came back from the raid, so the keys are checked again too. */
+  lost = false,
 ): Book['checklist'] {
   const tasks = catalog.tasks.filter((t) => progressOf(book, t.id).chosen),
     // Goals that were done in the raid took something along as well.
@@ -217,6 +219,12 @@ export function unpacked(
     pack(tasks, mapId, before)
       .filter((r) => (r.role === 'key') === keys)
       .map((r) => plain(r.label));
+  const used = new Set([
+    ...named(book.raidMap, true),
+    ...(catalog.maps.find((m) => m.id === book.raidMap)?.locks ?? []).map((l) =>
+      plain(l.title),
+    ),
+  ]);
   const taken = new Set(named(book.raidMap, false)),
     keys = new Set(
       catalog.maps.flatMap((m) => [
@@ -235,6 +243,7 @@ export function unpacked(
   return book.checklist.flatMap((c) => {
     const name = plain(c.name);
     if (own.has(c.name)) return { ...c, done: false };
+    if (lost && used.has(name)) return [];
     return keys.has(name) || (later.has(name) && !taken.has(name)) ? c : [];
   });
 }

@@ -2750,6 +2750,9 @@ dialog::backdrop {
 dialog .group {
   padding-inline: 0;
 }
+dialog .segmented + .note {
+  margin-top: 12px;
+}
 .toasts {
   position: fixed;
   z-index: 4000;

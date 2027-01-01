@@ -25,6 +25,7 @@ import {
   factory,
   factoryNight,
   timeOf,
+  isOnce,
 } from './fixes';
 import { mobs, places, turns, variants, wikiPage } from './places';
 
@@ -650,6 +651,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       maps: inRaid(kind) ? where : [],
       notes,
       time: timeOf(o),
+      ...(isOnce(o.id, text) && { once: true as const }),
       needs,
       spots: spots.filter(
         (s, i) =>

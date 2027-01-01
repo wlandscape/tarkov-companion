@@ -153,6 +153,13 @@ interface Raw {
 const same = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
 
+/** Payback: the Japanese text does not say that it has to be one raid. */
+const oneRaid = ['6397ae22e301557ae24cbfe7', '63a9ad4cc31b00242d28a99d'];
+/** Goals that start over after a raid that went wrong. Only the text says so. */
+export const isOnce = (id: string, text: string) =>
+  oneRaid.includes(id) ||
+  /1 ?回のレイド|一度 ?のレイド|(one|single) raid|without dying/i.test(text);
+
 /** The goal with its corrections, and which keys turned out to be wrong. */
 export function correct<T extends Raw>(goal: T) {
   const fix = fixes[goal.id],
