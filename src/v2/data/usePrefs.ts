@@ -140,6 +140,8 @@ const schema = z.object({
   /** Names beside every mark, and the size of the marks in percent. */
   labels: z.boolean().default(false),
   size: z.number().min(70).max(170).default(100),
+  /** In a room, the others see the own position as soon as it is set. */
+  beacon: z.boolean().default(true),
   /** Small maps with floors above each other show them side by side. */
   sheets: z.boolean().default(true),
   /** Quarter turns to the right, by map. */
@@ -259,6 +261,7 @@ export const defaultPrefs: Prefs = {
   layers: true,
   labels: false,
   size: 100,
+  beacon: true,
   sheets: true,
   turns: {},
   only: {},

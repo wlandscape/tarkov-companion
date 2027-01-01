@@ -71,7 +71,7 @@ const tools = [
 ] as const;
 
 function PositionShare({ fix }: { fix: Fix }) {
-  const { live, locate } = useApp();
+  const { live, locate, setPrefs } = useApp();
   const now = useNow(1000);
   if (!fresh(fix, now)) return null;
   const left = clock(fix.at + positionLifetime - now);
@@ -82,7 +82,11 @@ function PositionShare({ fix }: { fix: Fix }) {
         className={live.sharing ? 'sharing' : undefined}
         disabled={!live.live && !live.sharing}
         aria-label={live.sharing ? '現在地の共有を停止' : '現在地を仲間と共有'}
-        onClick={() => void locate(fix, !live.sharing)}
+        onClick={() => {
+          // It also holds for the next position.
+          setPrefs({ beacon: !live.sharing });
+          void locate(fix, !live.sharing);
+        }}
       >
         <LocateFixed />
         {live.sharing ? (
@@ -252,7 +256,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       app.reveal('me');
       void locate(
         { ...place, at },
-        state.sharing && (!app.live.code || (!!mine && fresh(mine, at))),
+        app.live.code ? prefs.beacon : state.sharing,
       );
     }
     if (tool.kind === 'signal') {
@@ -775,11 +779,17 @@ function Hint({
             )}
           </div>
           {app.live.code ? (
-            <small>
-              {sharing
-                ? '置き直すと、その地点を新たに90秒間共有します。'
-                : '地図に置いてから共有を選べます。指定から90秒で自動停止します。'}
-            </small>
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={app.prefs.beacon}
+                onChange={(e) => {
+                  app.setPrefs({ beacon: e.target.checked });
+                  if (sharing && !e.target.checked) void locate(fix, false);
+                }}
+              />
+              置いた現在地を仲間と90秒間共有する
+            </label>
           ) : app.room.possible ? (
             <a href="#/friends">仲間と現在地を共有するにはルームに参加</a>
           ) : (
@@ -829,11 +839,7 @@ function Hint({
                     at: Date.now(),
                   });
                   fail(false);
-                  void locate(
-                    next,
-                    sharing &&
-                      (!app.live.code || (!!fix && fresh(fix, next.at))),
-                  );
+                  void locate(next, app.live.code ? app.prefs.beacon : sharing);
                   show(next, 'me');
                   setTool({ kind: 'pan' });
                 } catch {

@@ -128,6 +128,10 @@ test('two players share a room', async ({ player }) => {
   await expect(host.locator('.leaflet-container')).toBeVisible();
   await place(host, '現在地');
   const shown = guest.locator('.leaflet-marker-pane [aria-label="host"]');
+  // Nothing else has to be pressed.
+  await expect(shown).toHaveCount(1);
+  await host.getByRole('button', { name: '現在地の共有を停止' }).click();
+  await expect(shown).toHaveCount(0);
   await host.getByRole('button', { name: '現在地を仲間と共有' }).click();
   await expect(shown).toHaveCount(1);
   await host.close();

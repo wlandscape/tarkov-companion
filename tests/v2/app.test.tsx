@@ -467,13 +467,33 @@ it('closes what is below the ground and brings it back', async () => {
     now = () => floor.selectedOptions[0]!.text;
   expect(now()).toBe('地上と地下を並べて表示');
   press('地下の図を閉じる');
-  expect([now(), titles()]).toEqual(['地下の図を表示しない', []]);
+  expect([now(), titles()]).toEqual(['地上のみ', []]);
   press(/^元に戻す/);
   await waitFor(() => expect(titles()).toHaveLength(5));
   fireEvent.change(floor, { target: { value: 'stacked' } });
   expect(titles()).toEqual([]);
   fireEvent.change(floor, { target: { value: '' } });
   await waitFor(() => expect(titles()).toHaveLength(5));
+});
+it('calls the map with the inside drawn into it what it is', async () => {
+  const data: Record<string, unknown> = raw();
+  const { maps } = data.maps as { maps: Record<string, object> };
+  Object.assign(maps[reserve]!, { normalizedName: 'interchange' });
+  const usual = fetch;
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.endsWith('/maps') ? Response.json({ data: data.maps }) : usual(input),
+  );
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId: reserve,
+  });
+  await open();
+  await waitFor(() => expect(titles().length).toBeGreaterThan(0));
+  const floor = screen.getByLabelText<HTMLSelectElement>('階');
+  expect([...floor.options].slice(0, 2).map((o) => o.text)).toEqual([
+    '屋外と屋内を並べて表示',
+    '屋外と屋内を重ねて表示',
+  ]);
 });
 it('gives each way up the same number below the ground and above', async () => {
   localStorage[localKey('prefs', 'regular')] = JSON.stringify({
@@ -1674,7 +1694,41 @@ it('offers no room where no server is set up', async () => {
     'ルームを利用できません',
   );
 });
-it('sends only a manually shared position and withdraws it without deleting the local marker', async () => {
+it('keeps a position to itself that was set before the room', async () => {
+  await open(relay.dial);
+  await ready();
+  const me = () =>
+    within(screen.getByRole('group', { name: '地図の操作' })).getByRole(
+      'button',
+      { name: '現在地' },
+    );
+  fireEvent.click(me());
+  press('座標を入力する');
+  for (const name of ['X', 'Z'])
+    fireEvent.change(screen.getByLabelText(name), { target: { value: '10' } });
+  press('置く');
+  await visit('#/friends');
+  press('ルームを作る');
+  const code = screen
+    .getByLabelText<HTMLInputElement>('招待リンク')
+    .value.split('/')
+    .at(-1)!;
+  const bob = await friend(code);
+  try {
+    await visit('#/raid');
+    fireEvent.click(await ready());
+    await waitFor(() =>
+      expect(bob.get().people[0]?.person.tasks).toHaveProperty('first'),
+    );
+    expect(bob.get().people[0]!.person.fix).toBeNull();
+    expect(
+      screen.getByRole('button', { name: '現在地を仲間と共有' }),
+    ).toBeTruthy();
+  } finally {
+    bob.leave();
+  }
+});
+it('sends a position once it is set by hand, and none after that was stopped', async () => {
   localStorage[localKey('book', 'regular')] = JSON.stringify({
     ...blank(),
     pins: [
@@ -1721,17 +1775,34 @@ it('sends only a manually shared position and withdraws it without deleting the 
     press('置く');
     const share = '現在地を仲間と共有';
     const stop = '現在地の共有を停止';
+    await waitFor(() => expect(received()?.mapId).toBe(customs));
+    press(stop);
+    await waitFor(() => expect(received()).toBeNull());
+    // Whoever has stopped it does not share the next one unasked.
+    const me = () =>
+      within(screen.getByRole('group', { name: '地図の操作' })).getByRole(
+        'button',
+        { name: '現在地' },
+      );
+    fireEvent.click(me());
+    const choice = () =>
+      screen.getByLabelText<HTMLInputElement>(
+        '置いた現在地を仲間と90秒間共有する',
+      );
+    expect(choice().checked).toBe(false);
+    press('座標を入力する');
+    for (const name of ['X', 'Z'])
+      fireEvent.change(screen.getByLabelText(name), {
+        target: { value: '20' },
+      });
+    press('置く');
     expect(screen.getByRole('button', { name: share })).toBeTruthy();
-    // Wait for another change to arrive to verify the private position was omitted.
+    // Another change arrives, and the position is still not part of it.
     fireEvent.click(await ready());
     await waitFor(() =>
       expect(bob.get().people[0]?.person.tasks).toHaveProperty('first'),
     );
     expect(received()).toBeNull();
-    press(share);
-    await waitFor(() => expect(received()?.mapId).toBe(customs));
-    press(stop);
-    await waitFor(() => expect(received()).toBeNull());
     press(share);
     await waitFor(() => expect(received()?.mapId).toBe(customs));
     fireEvent.click(

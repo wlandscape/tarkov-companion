@@ -330,7 +330,11 @@ export function useLayout(
       foldable && !failed
         ? {
             side: foldable + 'を並べて表示',
-            flat: parts ? figure + 'を表示しない' : '全階を重ねて表示',
+            // What is inside is on the map itself then. Only what is below is not.
+            flat:
+              parts && !beyond!.view
+                ? parts[0] + 'のみ'
+                : foldable + 'を重ねて表示',
             /** Whether they are side by side right now. */
             now: side && !floor,
           }
