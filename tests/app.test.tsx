@@ -407,6 +407,12 @@ it('handles login failure, creates, joins, leaves and signs out via the room UI 
   const view = render(gate(null));
   change(screen.getByLabelText('メールアドレス'), 'room@example.invalid');
   change(screen.getByLabelText('パスワード'), 'mock');
+  // Whoever has no account can go to the new version.
+  const way = screen.getByRole('link', { name: /^新しい版/ });
+  expect([way.getAttribute('href'), way.getAttribute('target')]).toEqual([
+    '/v2/',
+    '_blank',
+  ]);
   fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
@@ -442,6 +448,13 @@ it('handles login failure, creates, joins, leaves and signs out via the room UI 
   click('退出して自分のデータを削除');
   await waitFor(() =>
     expect(rpc).toHaveBeenCalledWith('leave_room', { p_room: room.id }),
+  );
+  // Leaving has to end first. Until then the button cannot be pressed.
+  await waitFor(() =>
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'ログアウト' })
+        .disabled,
+    ).toBe(false),
   );
   await act(async () => {
     click('ログアウト');

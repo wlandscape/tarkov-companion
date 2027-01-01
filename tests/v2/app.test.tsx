@@ -1396,7 +1396,6 @@ async function friend(code: string, more: object = {}) {
       pins: [],
       routes: [],
       pictures: [],
-      fix: null,
       ...next,
     });
   say(more);
@@ -1428,6 +1427,24 @@ it('offers no room where no server is set up', async () => {
   );
 });
 it('sends only a manually shared position and withdraws it without deleting the local marker', async () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify({
+    ...blank(),
+    pins: [
+      {
+        id: crypto.randomUUID(),
+        x: 1,
+        y: 2,
+        mapId: customs,
+        floor: '1F',
+        name: '前のピン',
+        color: 'amber',
+        icon: 'pin',
+        note: '',
+        shared: true,
+        temporary: false,
+      },
+    ],
+  });
   await open(relay.dial);
   await ready();
   await visit('#/friends');
@@ -1481,11 +1498,39 @@ it('sends only a manually shared position and withdraws it without deleting the 
     await visit('#/friends');
     const bobFix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
     bob.share(bobFix);
-    bob.say({ fix: bobFix });
     fireEvent.click(
       await screen.findByRole('button', { name: 'Bobの現在地を見る' }),
     );
     await waitFor(() => expect(location.hash).toBe('#/raid'));
+    // A pin that an older version has marked as shared is not sent unasked.
+    await visit('#/friends');
+    const pins = () => bob.get().people[0]!.person.pins;
+    expect(pins()).toEqual([]);
+    press('ピンをすべて共有する');
+    await waitFor(() => expect(pins()).toHaveLength(1));
+    // The next room gets nothing that was chosen for this one.
+    press('退出する');
+    press('ルームを作る');
+    const next = await friend(
+      screen
+        .getByLabelText<HTMLInputElement>('招待リンク')
+        .value.split('/')
+        .at(-1)!,
+    );
+    try {
+      await waitFor(() => expect(next.get().people).toHaveLength(1));
+      expect(next.get().people[0]!.person.pins).toEqual([]);
+      press('ピンをすべて共有する');
+      await waitFor(() =>
+        expect(next.get().people[0]!.person.pins).toHaveLength(1),
+      );
+      press('すべて共有しない');
+      await waitFor(() =>
+        expect(next.get().people[0]!.person.pins).toHaveLength(0),
+      );
+    } finally {
+      next.leave();
+    }
   } finally {
     bob.leave();
   }
@@ -1538,6 +1583,26 @@ it('shares tasks, places and the exit in a room, and takes nothing over unasked'
   await waitFor(() =>
     expect(bob.get().people[0]!.person.exit.title).toBe('Crossroads'),
   );
+  // Accepted tasks that are not in the raid stay private until that is chosen.
+  const theirs = () => bob.get().people[0]!.person;
+  const first = () => screen.getByLabelText('first nameをレイドに追加する');
+  await visit('#/tasks/first');
+  fireEvent.click(await screen.findByRole('button', { name: '受注中' }));
+  await visit('#/raid');
+  fireEvent.click(first());
+  await waitFor(() => expect(theirs().tasks).toEqual({}));
+  expect([saved().progress.first!.status, theirs().held]).toEqual([
+    'active',
+    [],
+  ]);
+  await visit('#/friends');
+  const also = () => screen.getByLabelText(/受注中のタスクも共有する/);
+  fireEvent.click(also());
+  await waitFor(() => expect(theirs().held).toEqual(['first']));
+  fireEvent.click(also());
+  await waitFor(() => expect(theirs().held).toEqual([]));
+  await visit('#/raid');
+  fireEvent.click(first());
   // Both raids can run on the same clock.
   bob.say({ raid: { mapId: customs, start: Date.now() - 60000, minutes: 35 } });
   fireEvent.click(
