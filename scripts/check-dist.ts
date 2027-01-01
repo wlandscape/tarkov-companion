@@ -90,7 +90,10 @@ function check(
     if (
       file.isFile() &&
       server !== 'all' &&
-      /^(ibm-plex-sans-jp-[\w-]+\.woff2|icon-[\w-]+\.svg)$/.test(file.name)
+      // Pictures of the wiki are only there encrypted.
+      /^(ibm-plex-sans-jp-[\w-]+\.woff2|icon-[\w-]+\.svg|(index|[0-9a-f]{16})-[\w-]+\.bin)$/.test(
+        file.name,
+      )
     )
       continue;
     if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {

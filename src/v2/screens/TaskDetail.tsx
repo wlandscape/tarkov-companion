@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { Shots } from '../pictures/Shots';
+import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
@@ -129,6 +130,7 @@ export function TaskDetail({ task }: { task: Task }) {
           maps
           places={sketchesOf(task, app.codes.get(task.id)!, maps)}
         />
+        <WikiShots task={task} />
         <PictureLink task={task} />
         <Shots on={app.codes.get(task.id)!} name={task.name} />
         {task.goals.some((g) => g.fixed) && (

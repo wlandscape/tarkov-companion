@@ -46,6 +46,10 @@ export interface Shot extends Picture {
   own: boolean;
   /** Who in the room has added it. */
   by?: string;
+  /** Who has uploaded it to the page it is from. */
+  author?: string;
+  /** The picture itself, if it is not shown from its link. */
+  src?: string;
 }
 
 /** Pictures of places, the same in both game modes. */

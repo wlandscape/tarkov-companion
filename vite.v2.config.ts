@@ -71,9 +71,10 @@ export default defineConfig((env) => {
     build: {
       emptyOutDir: false,
       assetsDir: 'v2/assets',
-      // The page policy allows no fonts inside the style sheet.
+      // The page policy allows neither fonts inside the style sheet nor
+      // encrypted pictures inside the script.
       assetsInlineLimit: (file: string) =>
-        file.endsWith('.woff2') ? false : undefined,
+        /\.(woff2|bin)$/.test(file) ? false : undefined,
       license: { fileName: 'v2/THIRD_PARTY_LICENSES.md' },
       rolldownOptions: { input: 'v2/index.html' },
     },
