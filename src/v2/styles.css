@@ -1099,6 +1099,9 @@ progress::-moz-progress-bar {
 .people {
   white-space: nowrap;
 }
+.people .guest {
+  margin-inline: 0 8px;
+}
 .person-filter {
   padding: 8px 16px 2px;
 }

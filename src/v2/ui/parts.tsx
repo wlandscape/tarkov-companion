@@ -159,27 +159,33 @@ export function People({ task }: { task: Task }) {
     own = planned.has(task.id) && !guests.has(task.id);
   if (!names.length && !(own && mates.names.length)) return null;
   return (
-    <span className="people">
-      {own && <span className="guest mine">自分</span>}
-      {names.map((n) => (
-        <span className="guest" key={n}>
-          {n || '仲間'}
-        </span>
-      ))}
-    </span>
+    <>
+      {/* The space goes away where the names start a new line. */}{' '}
+      <span className="people">
+        {own && <span className="guest mine">自分</span>}
+        {names.map((n) => (
+          <span className="guest" key={n}>
+            {n || '仲間'}
+          </span>
+        ))}
+      </span>
+    </>
   );
 }
 
 /** The others in the room who chose the same thing. */
 export const Names = ({ of }: { of?: string[] }) =>
   of?.length ? (
-    <span className="people">
-      {of.map((n) => (
-        <span className="guest" key={n}>
-          {n}
-        </span>
-      ))}
-    </span>
+    <>
+      {' '}
+      <span className="people">
+        {of.map((n) => (
+          <span className="guest" key={n}>
+            {n}
+          </span>
+        ))}
+      </span>
+    </>
   ) : null;
 
 /** Narrows the raid to the tasks of one person. */
