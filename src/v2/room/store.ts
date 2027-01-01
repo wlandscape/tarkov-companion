@@ -6,10 +6,15 @@ import {
   current,
   entrySchema,
   messageSchema,
+  mostSignals,
   moved,
+  signalLifetime,
+  signalSchema,
+  standing,
   type Entry,
   type Message,
   type Person,
+  type Signal,
 } from './person';
 
 const key = 'tarkov-companion.app2.room';
@@ -42,6 +47,8 @@ export interface RoomState {
   shown: string[];
   /** This room may also see accepted tasks that are not in the raid. */
   held: boolean;
+  /** Own signals that are still standing. */
+  signals: Signal[];
   problem: '' | 'full' | 'size';
 }
 const none: RoomState = {
@@ -53,6 +60,7 @@ const none: RoomState = {
   elsewhere: false,
   shown: [],
   held: false,
+  signals: [],
   problem: '',
 };
 
@@ -65,13 +73,14 @@ const savedSchema = z.object({
   held: z.boolean().catch(false),
 });
 
-/** What the tabs of one player tell each other about the shared position. */
+/** What the tabs of one player tell each other, as it is not stored. */
 const wordSchema = z.object({
   id: z.uuid(),
-  /** Without it, a new tab asks whether another one shares a position. */
+  /** Without it, a new tab asks whether another one shares anything. */
   word: z
     .object({
       fix: fixSchema.nullable(),
+      signals: z.array(signalSchema).max(mostSignals),
       at: z.number(),
       /** That tab cannot tell the room any more. */
       lost: z.boolean(),
@@ -101,10 +110,14 @@ export class RoomStore {
   private others = new Map<string, Entry & { heard: number }>();
   /** People who left on purpose. Old copies must not bring them back. */
   private gone = new Map<string, number>();
+  /** How far each clock is behind the own one, by the fastest message. */
+  private lags = new Map<string, number>();
   private timer = 0;
   private expiry = 0;
   /** The shared position, whichever tab of this player it comes from. */
   private fix: Fix | null = null;
+  private signals: Signal[] = [];
+  /** When one of these two was changed last, in any tab. */
   private fixedAt = 0;
   private tabs: BroadcastChannel | null = null;
   private receivedExpiry = 0;
@@ -145,11 +158,25 @@ export class RoomStore {
     window.clearTimeout(this.receivedExpiry);
     let next = Infinity;
     for (const entry of this.others.values()) {
-      const { fix } = entry.person;
-      if (!fix) continue;
-      if (!current(fix, now)) entry.person = { ...entry.person, fix: null };
-      else next = Math.min(next, fix.at + positionLifetime);
+      const { fix, signals } = entry.person;
+      if (fix && !current(fix, now))
+        entry.person = { ...entry.person, fix: null };
+      else if (fix) next = Math.min(next, fix.at + positionLifetime);
+      if (!signals.every((s) => standing(s, now)))
+        entry.person = {
+          ...entry.person,
+          signals: signals.filter((s) => standing(s, now)),
+        };
     }
+    if (!this.signals.every((s) => standing(s, now))) {
+      this.signals = this.signals.filter((s) => standing(s, now));
+      change = { ...change, signals: this.signals };
+    }
+    for (const s of [
+      ...this.signals,
+      ...[...this.others.values()].flatMap((e) => e.person.signals),
+    ])
+      next = Math.min(next, s.at + signalLifetime);
     if (Number.isFinite(next))
       this.receivedExpiry = window.setTimeout(() => this.emit(), next - now);
     const people = [...this.others.values()]
@@ -235,7 +262,9 @@ export class RoomStore {
           held: this.state.held,
           people: [...this.others.values()].map((e) => ({
             ...e,
-            person: { ...e.person, fix: null },
+            // A copy without these is an older one, so that they come again.
+            at: e.person.fix || e.person.signals.length ? e.at - 1 : e.at,
+            person: { ...e.person, fix: null, signals: [] },
           })),
         }),
       );
@@ -309,10 +338,12 @@ export class RoomStore {
     this.farewell = '';
     this.own = null;
     this.fix = null;
+    this.signals = [];
     this.fixedAt = 0;
     this.tabs?.close();
     this.tabs = null;
     this.others.clear();
+    this.lags.clear();
     this.gone.clear();
     window.clearInterval(this.timer);
     window.clearTimeout(this.receivedExpiry);
@@ -375,14 +406,31 @@ export class RoomStore {
   /** Changes the shared position and lets the other tabs know. */
   private put(fix: Fix | null, lost = false) {
     this.fix = fix;
+    this.spread(lost);
+    this.settle(!!fix, false);
+  }
+  /** Shows the others a sign that is gone again after half a minute. */
+  signal = (signal: Signal) => {
+    if (!this.state.live) return;
+    this.mark([...this.signals.slice(1 - mostSignals), signal]);
+  };
+  unsignal = (id: string) => {
+    this.mark(this.signals.filter((s) => s.id !== id));
+  };
+  private mark(signals: Signal[]) {
+    this.signals = signals;
+    this.spread();
+    this.emit({ signals });
+  }
+  private spread(lost = false) {
+    const { fix, signals } = this;
     // A reconnect may request our snapshot before React renders again.
-    if (this.own) this.tell(this.own.person);
+    if (this.own) this.record({ ...this.own.person, fix, signals });
     this.fixedAt = Math.max(Date.now(), this.fixedAt + 1, this.own?.at ?? 0);
     this.tabs?.postMessage({
       id: this.id,
-      word: { fix, at: this.fixedAt, lost },
+      word: { fix, signals, at: this.fixedAt, lost },
     });
-    this.settle(!!fix, false);
   }
   /** Every tab ends the sharing by its own clock. */
   private settle(sharing: boolean, elsewhere: boolean) {
@@ -413,33 +461,43 @@ export class RoomStore {
       if (!heard || heard.id !== this.id || tabs !== this.tabs) return;
       const { word } = heard;
       if (!word) {
-        if (this.fix)
+        const { fix, signals, fixedAt: at } = this;
+        if (fix || signals.length)
           tabs.postMessage({
             id: this.id,
-            word: { fix: this.fix, at: this.fixedAt, lost: false },
+            word: { fix, signals, at, lost: false },
           });
         return;
       }
       if (word.at <= this.fixedAt) return;
+      const now = Date.now(),
+        // A signal of the other tab leaves the position of this one alone.
+        same = JSON.stringify(word.fix) === JSON.stringify(this.fix);
       this.fixedAt = word.at;
-      this.fix = current(word.fix, Date.now());
+      this.fix = current(word.fix, now);
+      this.signals = word.signals.filter((s) => standing(s, now));
       if (this.own) {
         this.own = {
           ...this.own,
-          person: { ...this.own.person, fix: this.fix },
+          person: {
+            ...this.own.person,
+            fix: this.fix,
+            signals: this.signals,
+          },
         };
         // What this tab has said in the meantime did not know of it yet.
         if (word.lost || this.own.at >= word.at) this.record(this.own.person);
       }
-      this.settle(false, !!this.fix);
+      if (!same) this.settle(false, !!this.fix);
+      this.emit({ signals: this.signals });
     };
     tabs.postMessage({ id: this.id });
   }
 
   /** Says what the others should see. Does nothing if that is unchanged. */
-  tell = (plan: Omit<Person, 'fix'>) => {
+  tell = (plan: Omit<Person, 'fix' | 'signals'>) => {
     if (!this.state.code) return;
-    const person = { ...plan, fix: this.fix };
+    const person = { ...plan, fix: this.fix, signals: this.signals };
     if (this.own && JSON.stringify(this.own.person) === JSON.stringify(person))
       return;
     this.record(person);
@@ -499,6 +557,7 @@ export class RoomStore {
       person: {
         ...person,
         fix: id === this.id ? current(this.fix, now) : null,
+        signals: person.signals.filter((s) => standing(s, now)),
       },
     }));
     const full = JSON.stringify(people).length > longest;
@@ -509,6 +568,20 @@ export class RoomStore {
     this.send({ kind: 'tell', people });
   }
 
+  /**
+   * The time a message needs looks like a difference between the clocks, and
+   * would give a position or a signal more time. The fastest one comes closest.
+   */
+  private lag(id: string, lag: number) {
+    const best = this.lags.get(id);
+    // A clock that was set anew is off by more than a slow message.
+    if (best !== undefined && lag >= best && lag < best + 60000) return best;
+    this.lags.set(id, lag);
+    const entry = this.others.get(id);
+    if (entry && best !== undefined)
+      entry.person = moved(entry.person, lag - best);
+    return lag;
+  }
   private hear(message: Message) {
     const { id } = message,
       now = Date.now();
@@ -517,7 +590,8 @@ export class RoomStore {
       if (message.kind === 'away') this.here();
       return;
     }
-    const known = this.others.get(id);
+    const known = this.others.get(id),
+      shift = this.lag(id, now - message.now);
     if (message.kind === 'bye') {
       if (known) this.gone.set(id, Math.max(known.at, now));
       this.others.delete(id);
@@ -548,7 +622,6 @@ export class RoomStore {
       const lacking = (have[id] ?? 0) > (known?.at ?? 0);
       if (message.hello || (lacking && now - this.asked > 1000)) this.here();
     } else {
-      const shift = now - message.now;
       for (const value of message.people) {
         const entry = entrySchema.safeParse(value).data;
         if (!entry || entry.id === this.id) continue;

@@ -18,6 +18,28 @@ const keys = z.array(key).max(300);
 
 export const mostPictures = 50;
 
+/** A sign for the others that goes away by itself. */
+export const signalSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['enemy', 'gather', 'danger']),
+  x: z.number(),
+  y: z.number(),
+  mapId: z.string().max(100),
+  floor: z.string().max(10),
+  at: z.number(),
+});
+export type Signal = z.infer<typeof signalSchema>;
+export const signalNames: Record<Signal['kind'], string> = {
+  enemy: '敵発見',
+  gather: '集合',
+  danger: '危険',
+};
+export const signalLifetime = 30000,
+  mostSignals = 5;
+/** Clocks can be a little apart even after they were compared. */
+export const standing = (s: Signal, now: number) =>
+  now - s.at > -2000 && now - s.at < signalLifetime;
+
 /** What one player shows to the others in the room. Nothing else is sent. */
 export const personSchema = z.object({
   name: z.string().transform(cleanName).pipe(z.string().min(1)),
@@ -47,6 +69,8 @@ export const personSchema = z.object({
   pictures: listSchema(mostPictures),
   /** Only while its owner shares it, and only for 90 seconds. */
   fix: fixSchema.nullable(),
+  /** Older versions do not send any. */
+  signals: z.array(signalSchema).max(mostSignals).catch([]),
 });
 export type Person = z.infer<typeof personSchema>;
 
@@ -87,6 +111,7 @@ export const moved = (person: Person, by: number): Person => ({
   ...person,
   raid: person.raid && { ...person.raid, start: person.raid.start + by },
   fix: person.fix && { ...person.fix, at: person.fix.at + by },
+  signals: person.signals.map((s) => ({ ...s, at: s.at + by })),
 });
 /** An outdated position is not passed on. */
 export const current = (fix: Fix | null, now: number) =>
