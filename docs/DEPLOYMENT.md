@@ -12,7 +12,7 @@
 
 `screens` は、ビルドした両方のバージョンを実行環境の Chrome で開く [画面テスト](../tests/browser)。外部には接続せず、見本のデータだけを使い、変数とトークンは渡さない。失敗すると配信しない。PR のマージも止めるには、[main の保護ルール](https://github.com/wlandscape/tarkov-companion/rules/30988317) の必須チェックに `screens` を追加する。
 
-`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 11 枚（The Lab を含む）、IBM Plex Sans JP のフォント、暗号化した Wiki の画像だけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。`dist/v2/sw.js` は、[通信できないとき](v2/README.md#通信できないとき) に画面を開くための Service Worker。対象は `/v2/` だけで、現行バージョンには影響しない。
+`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 11 枚（The Lab を含む）、IBM Plex Sans JP のフォント、暗号化した Wiki の画像だけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。読み取り先は、tarkov.dev、Google スプレッドシート、[TarkovTracker](SECURITY.md#tarkovtracker-のトークン) に限る。`dist/v2/sw.js` は、[通信できないとき](v2/README.md#通信できないとき) に画面を開くための Service Worker。対象は `/v2/` だけで、現行バージョンには影響しない。
 
 `dist/v2/assets` の `.bin` は、[仲間だけに表示する Wiki の画像](v2/README.md#wiki-の画像-仲間用) を暗号化したもの (合計 37.2 MB)。パスワードはリポジトリにも配信ファイルにも含めない。配信をやめるときは `src/v2/pictures/wiki` を削除する PR を出す。サイトからは消えるが、Git の履歴には残る。
 
