@@ -36,4 +36,4 @@ Windows でコマンドが見つからない場合は Node.js の導入と PATH 
 - `VITE_SUPABASE_PUBLISHABLE_KEY` は同プロジェクトの `sb_publishable_` で始まる公開用キー。管理用キーは使わない。
 - `SUPABASE_EXPECTED_URL` は検査用。プロジェクト管理画面で別途確認した正しい URL を末尾のスラッシュなしで指定。ブラウザーに渡さない。
 
-`npm run verify` は外部 DB の設定がなくても使える。`npm run check:access` は指定先を読み取り検査する。`npm run build` の後の `npm run check:dist` は公開用設定が必要。詳しくは [検証方法](TEST_REPORT.md) と [公開手順](DEPLOYMENT.md) を参照。
+`npm run verify` は外部 DB の設定がなくても使える。画面を変えた場合は、`npm run build` の後に `npm run test:browser` でブラウザーの画面テストも実行する。インストール済みの Chrome を使い、ない場合は環境変数 `BROWSER_PATH` に Chromium 系ブラウザーの実行ファイルを指定する。`npm run check:access` は指定先を読み取り検査する。`npm run build` の後の `npm run check:dist` は公開用設定が必要。詳しくは [検証方法](TEST_REPORT.md) と [公開手順](DEPLOYMENT.md) を参照。

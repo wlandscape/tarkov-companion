@@ -36,6 +36,7 @@ export interface Mark extends Point {
     | 'pin'
     | 'me'
     | 'friend'
+    | 'signal'
     | 'stash'
     | 'stop';
   /** Kind of stash: round for a barrel, square for a crate. */
@@ -687,12 +688,13 @@ export function MapCanvas({
           tall: undefined as number | undefined,
           width: el?.offsetWidth ?? 0,
           height: el?.offsetHeight || undefined,
-          firm: mark.look === 'exit',
+          firm: mark.look === 'exit' || mark.look === 'signal',
           soft: mark.look === 'rest' || mark.look === 'stash',
-          rank: mark.selected
-            ? 9
-            : (order[mark.look as keyof typeof order] ?? 0) / 100 +
-              (mark.chosen ? 3 : 0),
+          rank:
+            mark.selected || mark.look === 'signal'
+              ? 9
+              : (order[mark.look as keyof typeof order] ?? 0) / 100 +
+                (mark.chosen ? 3 : 0),
         };
       });
       const fixed = all
@@ -828,7 +830,9 @@ export function MapCanvas({
     <>
       <div
         ref={box}
-        className={'canvas' + (aiming ? ' aiming' : '')}
+        // Leaflet adds its own classes here. One that changes would drop them.
+        className="canvas"
+        data-aiming={aiming || undefined}
         role="application"
         aria-label={map.name + 'の地図'}
         style={

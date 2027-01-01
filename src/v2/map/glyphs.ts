@@ -1,4 +1,5 @@
 import type { Worth } from '../data/keys';
+import type { Signal } from '../room/person';
 import type { Danger, Way } from '../types';
 
 const shapes = {
@@ -39,6 +40,9 @@ const shapes = {
   flare:
     'M8 14.5V9M8 1.5v2.4M8 6.4h.01M3.7 2.8l1.7 1.7M12.3 2.8l-1.7 1.7M2.2 6.8h2.4M13.8 6.8h-2.4',
   lit: 'M8.3 1.6c.4 2.7 4.3 4.5 4.3 8.2a4.6 4.6 0 0 1-9.2 0c0-1.9.9-3.1 2-4.1.2 1.2.8 1.9 1.5 2.1-.3-2.2.1-4.5 1.4-6.2Z',
+  // Arrows that meet in one place.
+  gather:
+    'M8 1.5v4M6 3.8l2 2 2-2M8 14.5v-4M6 12.2l2-2 2 2M1.5 8h4M3.8 6l2 2-2 2M14.5 8h-4M12.2 6l-2 2 2 2',
   people:
     'M5.6 7.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6M1.4 13.5c0-2.7 1.6-4.1 4.2-4.1s4.2 1.4 4.2 4.1M10.6 7a2.2 2.2 0 1 0-.5-4.2M12 9.6c1.7.4 2.6 1.7 2.6 3.9',
 } as const;
@@ -137,4 +141,10 @@ export const dangerTiles: Record<Danger, Tile> = {
   trap: tile('trap', hues.danger),
   sniper: tile('aim', hues.danger, true),
 };
+/** A dark disc in a thick ring, so that it is not taken for a fixed place. */
+export const signalLooks = {
+  enemy: ['aim', hues.danger],
+  gather: ['gather', '#8db8ff'],
+  danger: ['alert', hues.danger],
+} as const satisfies Record<Signal['kind'], readonly [Glyph, string]>;
 export const shapeOf = (name: Glyph) => shapes[name];

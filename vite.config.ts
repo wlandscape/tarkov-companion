@@ -60,7 +60,7 @@ export default defineConfig(({ mode, command }) => ({
   ],
   envPrefix: [],
   server: { watch: { ignored: ['**/.local-tools/**'] } },
-  optimizeDeps: { entries: ['index.html'] },
+  optimizeDeps: { entries: ['index.html', 'v2/index.html'] },
   define: {
     __COMPANION_MODE__: JSON.stringify(
       readMode(loadEnv(mode, process.cwd(), 'VITE_SUPABASE_')),

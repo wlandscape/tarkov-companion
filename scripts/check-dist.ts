@@ -118,5 +118,10 @@ function check(
 }
 
 check('dist', ['v2'], [], 'all');
-check('dist/v2', [], maps, process.env.V2_ROOMS === 'on' ? 'messages' : 'none');
+check(
+  'dist/v2',
+  ['sw.js'],
+  maps,
+  process.env.V2_ROOMS === 'on' ? 'messages' : 'none',
+);
 console.log('配信ファイル、CSP、公開設定を確認しました。');

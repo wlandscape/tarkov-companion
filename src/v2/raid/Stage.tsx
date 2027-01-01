@@ -2,6 +2,7 @@ import {
   Hand,
   Layers,
   LocateFixed,
+  Megaphone,
   ArrowDownToLine,
   EyeOff,
   Flag,
@@ -25,12 +26,13 @@ import {
 } from '../../types/raid';
 import { useApp, type Tool } from '../context';
 import { layerGroups, layerNames, type Kind } from '../data/usePrefs';
-import { dangerTiles } from '../map/glyphs';
+import { dangerTiles, signalLooks } from '../map/glyphs';
+import { signalNames, signalSchema } from '../room/person';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
-import { Dialog, PictureLink, WikiLink } from '../ui/parts';
+import { Dialog, Icon as Sketch, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
 import { clock, useNow } from '../ui/useNow';
 import { dangerNames, type Danger } from '../types';
@@ -53,6 +55,7 @@ const tools = [
   ['start', '湧いた地点', ArrowDownToLine],
   ['pin', 'ピン', Flag],
   ['me', '現在地', LocateFixed],
+  ['signal', '合図', Megaphone],
   ['route', '経由地', RouteIcon],
 ] as const;
 
@@ -232,6 +235,15 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         state.sharing && (!app.live.code || (!!mine && fresh(mine, at))),
       );
     }
+    if (tool.kind === 'signal') {
+      setTool({ kind: 'pan' });
+      app.room.signal({
+        ...place,
+        id: uid(),
+        kind: tool.signal ?? 'enemy',
+        at: Date.now(),
+      });
+    }
     if (tool.kind === 'route') {
       addStop(place, title ?? '経由地 ' + ((route?.points.length ?? 0) + 1));
     }
@@ -394,12 +406,15 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
             )}
           <div className="toolset" role="group" aria-label="地図の操作">
             {tools
-              .filter(([kind]) => kind !== 'route' || start)
+              .filter(([kind]) =>
+                kind === 'signal' ? app.live.code : kind !== 'route' || start,
+              )
               .map(([kind, name, Icon]) => (
                 <button
                   key={kind}
                   type="button"
                   aria-pressed={tool.kind === kind}
+                  disabled={kind === 'signal' && !app.live.live}
                   onClick={() => {
                     open('');
                     setTool({ kind });
@@ -426,11 +441,12 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   );
 }
 /** What the player has put on the map, and how to say that it goes. */
-function takes({ pin, mark, stop, manual }: Info) {
+function takes({ pin, mark, stop, manual, signal }: Info) {
   if (pin) return 'ピンを削除する';
   if (mark)
     return mark === 'start' ? '湧いた地点を削除する' : '現在地を削除する';
   if (stop) return 'ルートから外す';
+  if (signal) return '合図を削除する';
   return manual !== undefined ? 'この地点を削除する' : '';
 }
 /** Takes it off the map. False when it is not the player's to take. */
@@ -441,6 +457,7 @@ function useTake() {
     else if (info.mark === 'start') remove.start();
     else if (info.mark) remove.fix();
     else if (info.stop) remove.stop(info.stop.route, info.stop.at);
+    else if (info.signal) remove.signal(info.signal);
     else if (info.manual !== undefined) remove.manual(info.manual);
     else return false;
     return true;
@@ -628,6 +645,7 @@ function Hint({
     start: '湧いた地点を選択してください。',
     pin: 'ピンを置く場所を選択してください。',
     me: '現在地を選択してください。',
+    signal: '合図を置く場所を選択してください。30秒で消えます。',
     route: '経由する場所かアイコンを、順番に選択してください。',
     spot:
       '「' +
@@ -647,6 +665,21 @@ function Hint({
           {tool.kind === 'route' ? '終了する' : 'やめる'}
         </button>
       </div>
+      {tool.kind === 'signal' && (
+        <div className="segmented" role="group" aria-label="合図の種類">
+          {signalSchema.shape.kind.options.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={(tool.signal ?? 'enemy') === kind}
+              onClick={() => setTool({ ...tool, signal: kind })}
+            >
+              <Sketch name={signalLooks[kind][0]} />
+              {signalNames[kind]}
+            </button>
+          ))}
+        </div>
+      )}
       {tool.kind === 'me' && (
         <>
           <div className="row">
