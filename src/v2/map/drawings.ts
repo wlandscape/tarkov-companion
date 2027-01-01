@@ -193,6 +193,23 @@ function read(file: string) {
   return text;
 }
 
+const sheets = new Map<string, Promise<string>>();
+/** The address of the drawing with one floor, for the small pictures of places.
+ *  They share it, so it stays as long as the page is open. */
+export function sheetOf(drawing: Drawing, floor: string) {
+  const key = drawing.file + '/' + floor,
+    known = sheets.get(key);
+  if (known) return known;
+  const sheet = read(drawing.file).then((svg) =>
+    URL.createObjectURL(
+      new Blob([withFloor(svg, drawing, floor)], { type: 'image/svg+xml' }),
+    ),
+  );
+  sheets.set(key, sheet);
+  sheet.catch(() => sheets.delete(key));
+  return sheet;
+}
+
 /** The bundled drawing of one floor. Null when the map has none. */
 export function useDrawing(map: MapInfo | undefined, floor: string) {
   const drawing = map && drawings[map.key];

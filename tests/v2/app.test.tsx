@@ -1467,6 +1467,26 @@ it('shows the common list of pictures from the first visit on', async () => {
   await screen.findByAltText('棚');
 });
 
+it('draws a picture of every place without any list', async () => {
+  location.hash = '#/tasks/second';
+  await open();
+  const places = within(await screen.findByRole('list', { name: '場所の図' }));
+  expect(places.getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.click(
+    places.getAllByRole('button', { name: /^場所の図を大きく表示する/ })[0]!,
+  );
+  const large = within(await screen.findByRole('dialog'));
+  large.getByText('1/2');
+  // The licence of the map asks for its makers to be named.
+  large.getByText('Shebukaほかの地図');
+  large.getByText('CC BY-NC-SA 4.0');
+  fireEvent.click(large.getByRole('button', { name: '次の場所' }));
+  large.getByText('2/2');
+  fireEvent.click(large.getByRole('button', { name: '地図で見る' }));
+  await waitFor(() => expect(location.hash).toBe('#/raid'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('shows pictures from the cloud to everybody who has the link', async () => {
   const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345',
     sheet = '1SheetSheetSheetSheetSheet_0123456789';

@@ -146,7 +146,7 @@ export function Settings({ part }: { part: string }) {
         </p>
         <p>
           地図画像は、Shebukaほかが制作したtarkov-dev-svg-mapsをCC BY-NC-SA
-          4.0に従って使用しています。営利目的では使用できません。階を切り替えるために一部を非表示にし、色を調整しています。
+          4.0に従って使用しています。営利目的では使用できません。階を切り替えるために一部を非表示にし、色を調整しています。場所の図は、この地図を切り抜いて印を付けたもので、同じライセンスです。
         </p>
         <p>
           文字には、IBM Plex Sans JP（SIL Open Font License

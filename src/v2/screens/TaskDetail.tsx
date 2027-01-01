@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { Shots } from '../pictures/Shots';
+import { Sketches, sketchesOf } from '../pictures/Sketches';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
 import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
@@ -124,6 +125,10 @@ export function TaskDetail({ task }: { task: Task }) {
             <GoalLine key={g.id} task={task} goal={g} needs everywhere />
           ))}
         </ul>
+        <Sketches
+          maps
+          places={sketchesOf(task, app.codes.get(task.id)!, maps)}
+        />
         <PictureLink task={task} />
         <Shots on={app.codes.get(task.id)!} name={task.name} />
         {task.goals.some((g) => g.fixed) && (

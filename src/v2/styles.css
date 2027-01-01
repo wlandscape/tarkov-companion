@@ -1027,6 +1027,44 @@ progress::-moz-progress-bar {
   height: 100%;
   object-fit: cover;
 }
+svg.sketch.sketch {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #12181a;
+}
+/* As dim as the map itself. */
+.sketch image {
+  filter: saturate(0.6) brightness(0.72);
+}
+.sketch text {
+  fill: #fff;
+  stroke: #12181a;
+  paint-order: stroke;
+  text-anchor: middle;
+}
+.sketch polygon {
+  fill: rgb(255 255 255 / 12%);
+  stroke: #fff;
+}
+.sketch .here circle {
+  stroke: #fff;
+}
+.sketch .here circle:first-child {
+  stroke: #12181a;
+}
+.sketch .here circle:last-child {
+  fill: #fff;
+  stroke: #12181a;
+}
+.sketch .measure path {
+  fill: none;
+  stroke: #fff;
+}
+.viewer svg.sketch.sketch {
+  max-height: calc(100dvh - 260px);
+}
 .shot-lost {
   padding: 8px;
   color: var(--bad);

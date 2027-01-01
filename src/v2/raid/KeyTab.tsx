@@ -3,7 +3,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { keyFacts, keyPage } from '../data/keyFacts';
 import { Tiles } from '../map/Tiles';
-import type { MapInfo } from '../types';
+import { Sketches } from '../pictures/Sketches';
+import type { MapInfo, Spot } from '../types';
 import { Names } from '../ui/parts';
 import { fold } from '../ui/useSearch';
 import { ClearButton } from './Clear';
@@ -395,6 +396,7 @@ function Row({
             必要なタスク：{thing.tasks.map((t) => t.name).join('、')}
           </small>
         )}
+        <DoorSketch title={thing.title} at={at} spots={thing.spots} />
         <div className="row">
           <OwnKey id={id} name={thing.title} />
           {thing.urgent && at === map && !packed ? (
@@ -426,6 +428,46 @@ function Row({
         </div>
       </div>
     </li>
+  );
+}
+
+/** The doors of a key. Drawn on request, as the list is long. */
+function DoorSketch({
+  title,
+  at,
+  spots,
+}: {
+  title: string;
+  at: MapInfo;
+  spots: Spot[];
+}) {
+  const [open, toggle] = useState(false);
+  const doors = spots.filter((s) => s.mapId === at.id);
+  if (!doors.length) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="link"
+        aria-expanded={open}
+        aria-label={title + 'の扉の図'}
+        onClick={() => toggle(!open)}
+      >
+        {open ? '扉の図を閉じる' : '扉の図を表示する'}
+      </button>
+      {open && (
+        <Sketches
+          look="keyRest"
+          places={doors.map((spot, i) => ({
+            key: String(i),
+            map: at,
+            spot,
+            code: '',
+            text: title,
+          }))}
+        />
+      )}
+    </>
   );
 }
 
