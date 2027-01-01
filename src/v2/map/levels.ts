@@ -1,6 +1,8 @@
 import { floors } from '../../types/raid';
 import { world } from '../../features/map/world';
-import type { Catalog, Spot } from '../types';
+import { doorOf } from '../data/keys';
+import { goalRooms, storeyOf } from '../data/rooms';
+import type { Catalog, Goal, Spot } from '../types';
 
 type Box = readonly [x1: number, z1: number, x2: number, z2: number];
 /** Floor, lowest and highest altitude, and the buildings it applies to. */
@@ -219,13 +221,41 @@ export function floorAt(
   return found?.[0] ?? (partly.includes(key) ? undefined : '1F');
 }
 
-/** Adds floors to a catalog that only has altitudes. */
+/** Where the doors of keys are, by the name of the key. */
+export const doorsOf = (catalog: Catalog) =>
+  new Map(
+    catalog.maps.flatMap((m) =>
+      m.locks.flatMap((l) => {
+        const door = doorOf(l.key ?? '');
+        return door ? [[l.title, door] as const] : [];
+      }),
+    ),
+  );
+/** Adds floors and rooms to a catalog that only has positions. */
 export function withFloors(catalog: Catalog): Catalog {
-  const keys = new Map(catalog.maps.map((m) => [m.id, m.key]));
-  const put = <T extends Spot>(s: T): T => {
-    const floor = s.floor ?? floorAt(keys.get(s.mapId) ?? '', s);
-    return floor ? { ...s, floor } : s;
+  const keys = new Map(catalog.maps.map((m) => [m.id, m.key])),
+    doors = doorsOf(catalog);
+  const put = <T extends Spot>(s: T, place = ''): T => {
+    const floor = s.floor ?? floorAt(keys.get(s.mapId) ?? '', s),
+      storey = storeyOf(place);
+    return {
+      ...s,
+      ...(floor && { floor }),
+      ...(place && { place }),
+      ...(storey && storey !== floor && { storey }),
+    };
   };
+  const roomOf = (g: Goal) =>
+    goalRooms[g.id] ??
+    g.needs
+      .filter((n) => n.role === 'key')
+      .map((n) =>
+        [...new Set(n.names.flatMap((k) => doors.get(k) ?? []))].join(
+          ' または ',
+        ),
+      )
+      .filter(Boolean)
+      .join('、');
   // Exits at ground level are landmarks and stay visible on every floor.
   const landmark = <T extends Spot>(s: T): T => {
     const known = put(s);
@@ -237,12 +267,29 @@ export function withFloors(catalog: Catalog): Catalog {
       ...m,
       exits: m.exits.map(landmark),
       transits: m.transits.map(landmark),
-      locks: m.locks.map(put),
-      bosses: m.bosses.map((b) => ({ ...b, spots: b.spots.map(put) })),
+      // A catalog of an older version does not say which key it is.
+      locks: m.levers ? m.locks.map((l) => put(l, doorOf(l.key ?? ''))) : [],
+      levers: m.levers?.map((l) => put(l)) ?? [],
+      foes:
+        m.foes?.map((f) => ({ ...f, spots: f.spots.map((s) => put(s)) })) ?? [],
+      // A catalog of an older version has none until the new data is there.
+      hazards: m.levers ? m.hazards : [],
+      loot: m.loot ?? [],
+      bosses: m.bosses.map((b) => ({
+        ...b,
+        spots: b.spots.map((s) => put(s)),
+      })),
     })),
     tasks: catalog.tasks.map((t) => ({
       ...t,
-      goals: t.goals.map((g) => ({ ...g, spots: g.spots.map(put) })),
+      goals: t.goals.map((g) => {
+        const place = roomOf(g);
+        return {
+          ...g,
+          ...(place && { place }),
+          spots: g.spots.map((s) => put(s, place)),
+        };
+      }),
     })),
   };
 }

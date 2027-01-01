@@ -10,6 +10,7 @@ import { readBook } from '../../repositories/book';
 import { createLocalWorkspaceRepository } from '../../repositories/localWorkspaceRepository';
 import { rpc, snapshot, subscribe, type Remote } from '../../repositories/room';
 import { replaceAll, seenBy, type Patch } from '../logic/progress';
+import { oneFactory } from './factory';
 
 /** Separate from the keys of the current site, which this app only reads. */
 export const localKey = (kind: string, mode: Mode, owner?: string) =>
@@ -128,12 +129,12 @@ export class BookStore {
       const raw = localStorage.getItem(this.key);
       let copied = 0;
       if (raw === null) {
-        this.base = readBook(mode, current, owner, migrate);
+        this.base = oneFactory(readBook(mode, current, owner, migrate));
         copied = Object.values(this.base.progress).filter(
           (p) => p.status !== 'open',
         ).length;
         localStorage.setItem(this.key, JSON.stringify(this.base));
-      } else this.base = bookSchema.parse(JSON.parse(raw));
+      } else this.base = oneFactory(bookSchema.parse(JSON.parse(raw)));
       this.emit({ ready: true, book: this.base, copied });
     } catch {
       this.emit({
@@ -147,7 +148,7 @@ export class BookStore {
   currentBook() {
     const { mode, owner, migrate, remote } = this.options;
     if (remote) return null;
-    const book = readBook(mode, current, owner, migrate);
+    const book = oneFactory(readBook(mode, current, owner, migrate));
     return JSON.stringify(book) === JSON.stringify(blank()) ? null : book;
   }
   /** Replaces this app's local copy with the data of the current site. */
@@ -291,7 +292,9 @@ export class BookStore {
   /** Another tab may have saved something this one has not heard of yet. */
   private latest() {
     const raw = this.options.remote ? null : localStorage.getItem(this.key);
-    return raw === null ? this.state.book : bookSchema.parse(JSON.parse(raw));
+    return raw === null
+      ? this.state.book
+      : oneFactory(bookSchema.parse(JSON.parse(raw)));
   }
   /** A room that has moved on must not be replaced by an older decision. */
   private dropStale() {

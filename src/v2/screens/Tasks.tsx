@@ -3,11 +3,12 @@ import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
-import { kinds, type Kind, type Task } from '../types';
+import { kinds, type Task } from '../types';
 import {
   Code,
   Kinds,
   StateTag,
+  TaskHours,
   TaskMarks,
   TraderTag,
   WikiLink,
@@ -68,19 +69,21 @@ export function Tasks({ part }: { part: string }) {
 
 function List({ current }: { current?: Task }) {
   const { catalog, traders, verdicts, book, kappa, judged, codes } = useApp();
+  const { view: kept, setView } = useApp();
   // Without judging, tasks are held, done, or neither.
   const tabs = judged
     ? views
     : views
         .filter(([v]) => v !== 'soon' && v !== 'locked')
         .map(([v, name]) => [v, v === 'now' ? '未完了' : name] as const);
-  const [view, look] = useState<View>('now'),
-    [query, type] = useState(''),
-    [trader, byTrader] = useState(''),
-    [mapId, byMap] = useState(''),
-    [kind, byKind] = useState<Kind | ''>(''),
-    [kappaOnly, byKappa] = useState(false),
+  const [query, type] = useState(''),
     [limit, more] = useState(60);
+  const { trader, map: mapId, kind, kappa: kappaOnly } = kept.tasks,
+    view = tabs.find(([v]) => v === kept.tasks.view)?.[0] ?? 'now';
+  const narrow = (part: Partial<typeof kept.tasks>) => {
+    setView({ tasks: { ...kept.tasks, ...part } });
+    more(60);
+  };
   const words = useDeferredValue(query);
 
   const search = useSearch(catalog, traders, codes);
@@ -118,10 +121,6 @@ function List({ current }: { current?: Task }) {
     .filter(fits[active])
     .sort((a, b) => order[state(a)] - order[state(b)]);
   const mixed = active === 'now' || active === 'all';
-  const change = (fn: () => void) => {
-    fn();
-    more(60);
-  };
   return (
     <div className="browser">
       <div className="filters">
@@ -132,14 +131,17 @@ function List({ current }: { current?: Task }) {
             type="search"
             placeholder="タスク名・番号（S12）・アイテム"
             value={query}
-            onChange={(e) => change(() => type(e.target.value))}
+            onChange={(e) => {
+              type(e.target.value);
+              more(60);
+            }}
           />
         </label>
         <div className="fields">
           <select
             aria-label="トレーダーで絞り込む"
             value={trader}
-            onChange={(e) => change(() => byTrader(e.target.value))}
+            onChange={(e) => narrow({ trader: e.target.value })}
           >
             <option value="">トレーダー</option>
             {catalog.traders
@@ -153,19 +155,25 @@ function List({ current }: { current?: Task }) {
           <select
             aria-label="マップで絞り込む"
             value={mapId}
-            onChange={(e) => change(() => byMap(e.target.value))}
+            onChange={(e) => narrow({ map: e.target.value })}
           >
             <option value="">マップ</option>
-            {catalog.maps.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
+            {catalog.maps
+              .filter((m) =>
+                catalog.tasks.some((t) =>
+                  t.goals.some((g) => g.maps.includes(m.id)),
+                ),
+              )
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
           </select>
           <select
             aria-label="目標の種類で絞り込む"
             value={kind}
-            onChange={(e) => change(() => byKind(e.target.value as Kind | ''))}
+            onChange={(e) => narrow({ kind: e.target.value })}
           >
             <option value="">目標の種類</option>
             {Object.entries(kinds).map(([k, name]) => (
@@ -178,7 +186,7 @@ function List({ current }: { current?: Task }) {
             <input
               type="checkbox"
               checked={kappaOnly}
-              onChange={(e) => change(() => byKappa(e.target.checked))}
+              onChange={(e) => narrow({ kappa: e.target.checked })}
             />
             Kappa
           </label>
@@ -190,7 +198,7 @@ function List({ current }: { current?: Task }) {
               type="button"
               aria-pressed={active === v}
               disabled={!!words.trim() && v !== 'all'}
-              onClick={() => change(() => look(v))}
+              onClick={() => narrow({ view: v })}
             >
               {name}
               <span>{pool.filter(fits[v]).length}</span>
@@ -228,15 +236,10 @@ function List({ current }: { current?: Task }) {
           {(query || trader || mapId || kind || kappaOnly) && (
             <button
               type="button"
-              onClick={() =>
-                change(() => {
-                  type('');
-                  byTrader('');
-                  byMap('');
-                  byKind('');
-                  byKappa(false);
-                })
-              }
+              onClick={() => {
+                type('');
+                narrow({ trader: '', map: '', kind: '', kappa: false });
+              }}
             >
               絞り込みを解除する
             </button>
@@ -290,6 +293,7 @@ function Row({
           ) : (
             <span className="result-info">
               <TraderTag id={task.trader} />
+              <TaskHours goals={task.goals} />
               <Kinds goals={task.goals} />
               {names && (
                 <span>

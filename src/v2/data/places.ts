@@ -68,8 +68,6 @@ export const places: Record<string, Record<string, string>> = {
 
 // Maps that share one name in the dictionary.
 export const variants: Record<string, string> = {
-  factory: 'Factory（昼）',
-  'night-factory': 'Factory（夜）',
   'ground-zero': 'Ground Zero（Lv20以下）',
   'ground-zero-21': 'Ground Zero（Lv21以上）',
   'ground-zero-tutorial': 'Ground Zero（チュートリアル）',
@@ -82,6 +80,17 @@ export const turns: Record<string, number> = { 'the-lab-dark': 270 };
 export const mobs: Record<string, string> = {
   bossStormtrooper: 'Stormtrooper',
   followerGluharSnipe: 'Glukhar Guard (Sniper)',
+  // One enemy under several ids, some of them cut short in the dictionary.
+  blackDivision: 'Black Division',
+  pmcBotBlackDiv: 'Black Division',
+  bossBullyBlackDiv: 'Black Division',
+  followerBullyBlackDiv: 'Black Division',
+  vsRF: 'RUAF兵',
+  Sentry: 'RUAF兵',
+  vsRFSniper: 'RUAFの狙撃手',
+  pmcUSEC: 'AIのPMC（USEC）',
+  pmcBEAR: 'AIのPMC（BEAR）',
+  bossWedgeLab: 'The Wedge',
 };
 
 /** Traders whose tasks have their own pages on wikiwiki.jp/eft. */

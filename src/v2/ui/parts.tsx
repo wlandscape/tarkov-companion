@@ -1,4 +1,4 @@
-import { ExternalLink, Image as ImageIcon, X } from 'lucide-react';
+import { Check, ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -6,8 +6,9 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { useApp } from '../context';
+import { me, useApp } from '../context';
 import { shapeOf, type Glyph } from '../map/glyphs';
+import { outside, timesOf } from '../logic/plan';
 import { countOf, setCount } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Goal, type Kind, type Task } from '../types';
@@ -15,22 +16,31 @@ import { kinds, type Goal, type Kind, type Task } from '../types';
 export function Dialog({
   title,
   close,
+  wide = false,
   children,
 }: {
   title: string;
   close: () => void;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const el = useRef<HTMLDialogElement>(null),
     id = useId();
   useEffect(() => {
-    const d = el.current!;
+    const d = el.current!,
+      from = document.activeElement;
     d.showModal();
-    return () => d.close();
+    return () => {
+      d.close();
+      // The dialog is gone by then, and the keyboard would start at the top.
+      if (from instanceof HTMLElement && from !== document.body)
+        queueMicrotask(() => from.isConnected && from.focus());
+    };
   }, []);
   return (
     <dialog
       ref={el}
+      className={wide ? 'wide' : undefined}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();
@@ -89,6 +99,30 @@ const colors: Record<string, string> = {
   Ragman: '#ec7a68',
   Jaeger: '#b9d86a',
 };
+/** The box that puts a task or a place into the raid. */
+export function Pick({
+  name,
+  on,
+  change,
+}: {
+  name: string;
+  on: boolean;
+  change: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      className="pick"
+      aria-checked={on}
+      aria-label={name + 'をレイドに追加する'}
+      onClick={() => change(!on)}
+    >
+      {on && <Check />}
+    </button>
+  );
+}
+
 export const traderColor = (name = '') => colors[name] ?? '#9cabaf';
 export function useTrader(id: string) {
   const name = useApp().traders.get(id)?.name ?? 'トレーダー';
@@ -106,22 +140,86 @@ export function TraderTag({ id }: { id: string }) {
 
 /** The code of a task, the same for everyone. Filled once it is in the raid. */
 export function Code({ task }: { task: Task }) {
-  const { codes, planned } = useApp();
-  const { color } = useTrader(task.trader);
+  const { codes, colors } = useApp();
+  const color = colors.get(task.id);
   return (
     <b
-      className={'code' + (planned.has(task.id) ? ' on' : '')}
-      style={{ '--trader': color } as CSSProperties}
+      className={'code' + (color ? ' on' : '')}
+      style={color ? { borderColor: color } : undefined}
     >
       {codes.get(task.id)}
     </b>
   );
 }
 
-/** Says that a task in the raid belongs to a teammate. */
-export function GuestTag({ task }: { task: Task }) {
-  const { prefs } = useApp();
-  return prefs.guests[task.id] && <span className="guest">仲間</span>;
+/** Says who needs a task in the raid, once it is not only the own one. */
+export function People({ task }: { task: Task }) {
+  const { mates, guests, planned } = useApp();
+  const names = mates.needs.get(task.id) ?? [],
+    own = planned.has(task.id) && !guests.has(task.id);
+  if (!names.length && !(own && mates.names.length)) return null;
+  return (
+    <span className="people">
+      {own && <span className="guest mine">自分</span>}
+      {names.map((n) => (
+        <span className="guest" key={n}>
+          {n || '仲間'}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The others in the room who chose the same thing. */
+export const Names = ({ of }: { of?: string[] }) =>
+  of?.length ? (
+    <span className="people">
+      {of.map((n) => (
+        <span className="guest" key={n}>
+          {n}
+        </span>
+      ))}
+    </span>
+  ) : null;
+
+/** Narrows the raid to the tasks of one person. */
+export function PersonFilter() {
+  const { mates, viewed, showPerson } = useApp();
+  if (!mates.names.length) return null;
+  return (
+    <div className="person-filter">
+      <Segmented
+        label="誰のタスクを表示するか"
+        value={viewed}
+        options={[
+          ['', '全員'],
+          [me, '自分'],
+          ...mates.names.map((n) => [n, n] as const),
+        ]}
+        change={showPerson}
+      />
+    </div>
+  );
+}
+
+/** The hours a goal is bound to, unless its text says so. Most goals can be
+ *  done at any time. */
+export function Hours({ goal: { time, text } }: { goal: Goal }) {
+  const [start] = time?.split(/〜|のみ/) ?? [];
+  return start && !text.includes(start) && <b className="hours">{time}</b>;
+}
+/** The same for several goals of a task. */
+export function TaskHours({ goals }: { goals: Goal[] }) {
+  const inRaid = goals.filter((g) => !outside(g)),
+    hours = timesOf(inRaid);
+  return (
+    hours.length > 0 && (
+      <b className="hours">
+        {inRaid.some((g) => !g.time && !g.optional) && '一部 '}
+        {hours.join('・')}
+      </b>
+    )
+  );
 }
 
 /** Small notes after a task name: who can take it, and whether Kappa needs it. */
@@ -227,8 +325,8 @@ export function Counter({
   /** Always the own record, even while a teammate's task is in the raid. */
   own?: boolean;
 }) {
-  const { book, plan, change, prefs, setPrefs } = useApp();
-  const done = own ? undefined : prefs.guests[task.id];
+  const { book, plan, change, guests, setPrefs } = useApp();
+  const done = own ? undefined : guests.get(task.id);
   const value = countOf(done ? plan : book, task, goal);
   const set = (n: number) =>
     done
@@ -297,7 +395,7 @@ export function Counter({
 }
 
 export function Toasts() {
-  const { notices, dismiss, change } = useApp();
+  const { notices, dismiss } = useApp();
   return (
     <div className="toasts" role="status">
       {notices.map((n) => (
@@ -308,7 +406,7 @@ export function Toasts() {
           undo={
             n.undo &&
             (() => {
-              change(n.undo!);
+              n.undo!();
               dismiss(n.id);
             })
           }

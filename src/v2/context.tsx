@@ -14,14 +14,15 @@ import type { Account } from '../features/auth/Access';
 import { useBrowserMaps } from '../features/map/useBrowserMaps';
 import type { Remote } from '../repositories/room';
 import type { Point } from '../types/domain';
-import type { Mode, Progress } from '../types/raid';
+import type { Fix, Mode, Progress } from '../types/raid';
 import { BookStore } from './data/store';
 import { useCatalog } from './data/useCatalog';
-import { judging, usePrefs, type LayerName } from './data/usePrefs';
-import { codesOf, withGuests } from './logic/codes';
+import { judging, usePrefs, type LayerName, type View } from './data/usePrefs';
+import { codesOf, colorsOf } from './logic/codes';
 import { kappaTasks } from './logic/kappa';
 import { belongsTo, rankMaps, touches } from './logic/plan';
 import {
+  goalDone,
   openPrerequisites,
   progressOf,
   revertProgress,
@@ -29,7 +30,21 @@ import {
   taskIndex,
   type Patch,
 } from './logic/progress';
+import {
+  initialsOf,
+  mateLimit,
+  named,
+  needsOn,
+  withGuests,
+  without,
+  type Guests,
+} from './logic/team';
 import { assess, type State } from './logic/unlock';
+import { colorOf, crewOf, placesOfCrew, seenByCrew } from './room/crew';
+import { useShots } from './pictures/useShots';
+import { mostPictures, type Person } from './room/person';
+import type { RoomStore } from './room/store';
+import { useNews } from './room/useNews';
 import type { MapInfo, Task } from './types';
 import { go, screenNow } from './ui/route';
 import { useSearch } from './ui/useSearch';
@@ -37,11 +52,11 @@ import { useSearch } from './ui/useSearch';
 export interface Notice {
   id: number;
   text: string;
-  undo?: Patch;
+  undo?: () => void;
 }
 /** What the next press on the map does. */
 export interface Tool {
-  kind: 'pan' | 'pin' | 'me' | 'route' | 'spot' | 'align';
+  kind: 'pan' | 'start' | 'pin' | 'me' | 'route' | 'spot' | 'align';
   /** Task that receives a spot added by hand. */
   task?: string;
 }
@@ -72,13 +87,21 @@ export interface Session {
   account?: Account;
   mode: Mode;
   setMode: (mode: Mode) => void;
+  /** How the team calls this player. Empty until it is entered. */
+  name: string;
+  setName: (name: string) => void;
   remote: Remote | null;
   /** Moves between the device copy and a room. */
   openRoom: (remote: Remote | null) => void;
+  /** The room without an account, which shows plans to up to three others. */
+  room: RoomStore;
 }
 
+/** Stands for the own tasks where a name of a teammate could be. */
+export const me = '\0';
+
 function useModel(session: Session) {
-  const { mode, remote, account } = session;
+  const { mode, remote, account, name, room } = session;
   const [store] = useState(
     () =>
       new BookStore({
@@ -89,12 +112,45 @@ function useModel(session: Session) {
       }),
   );
   useEffect(() => store.start(), [store]);
-  const state = useSyncExternalStore(store.subscribe, store.get);
-  const { book } = state;
+  const local = useSyncExternalStore(store.subscribe, store.get);
+  const { book } = local;
   const data = useCatalog(mode);
   const { catalog } = data;
+  const live = useSyncExternalStore(room.subscribe, room.get);
+  /** The other players in the room. */
+  const crew = useMemo(
+    () =>
+      live.code && catalog.tasks.length
+        ? crewOf(live.people, live.turn, mode, name, catalog)
+        : [],
+    [live.code, live.people, live.turn, mode, name, catalog],
+  );
+  const state = useMemo(
+    () =>
+      live.code
+        ? {
+            ...local,
+            friends: crew.map((c) => c.member),
+            color: colorOf(live.turn),
+            sharing: live.sharing,
+          }
+        : local,
+    [local, crew, live.code, live.turn, live.sharing],
+  );
+  /** Positions are only ever set by hand, and only sent while shared. */
+  const locate = (fix: Fix | null, on: boolean) => {
+    room.share(on);
+    return store.position(fix, on);
+  };
   const { prefs, change: setPrefs } = usePrefs(mode, account?.userId);
+  const { view } = prefs;
+  const setView = useCallback(
+    (part: Partial<View>) =>
+      setPrefs((now) => ({ view: { ...now.view, ...part } })),
+    [setPrefs],
+  );
   const pictures = useBrowserMaps(account?.userId ?? 'local');
+  const shots = useShots(crew);
 
   const index = useMemo(() => taskIndex(catalog), [catalog]);
   const traders = useMemo(
@@ -103,26 +159,125 @@ function useModel(session: Session) {
   );
   const kappa = useMemo(() => kappaTasks(catalog), [catalog]);
   const codes = useMemo(() => codesOf(catalog), [catalog]);
-  /** The records together with the tasks of teammates. Never saved. */
-  const plan = useMemo(
-    () => withGuests(book, prefs.guests, catalog.tasks),
-    [book, prefs.guests, catalog],
-  );
   const judged = judging(prefs);
   const { player, verdicts } = useMemo(
     () => assess(catalog, book, prefs.player, judged),
     [catalog, book, prefs.player, judged],
   );
   // Until a map is chosen, start with the one that offers the most tasks.
-  const [firstMap, keep] = useState<MapInfo>();
-  if (!firstMap && catalog.maps.length)
-    keep(rankMaps(catalog, verdicts, book, [])[0]!.map);
+  const opened = catalog.maps.find((m) => m.id === prefs.mapId);
   const map: MapInfo | undefined =
-    catalog.maps.find((m) => m.id === (prefs.mapId || firstMap?.id)) ??
-    catalog.maps[0];
+    opened ??
+    (catalog.maps.length
+      ? rankMaps(catalog, verdicts, book, [])[0]!.map
+      : undefined);
+  // Progress changes that order, but the next visit opens the same map.
+  const first = opened ? '' : (map?.id ?? '');
+  useEffect(() => {
+    if (first) setPrefs({ mapId: first });
+  }, [first, setPrefs]);
+
+  const mapId = map?.id ?? '';
+  /** Places, keys and enemies that were put into the raid here, by id. */
+  const ownSpots = useMemo(
+    () => new Set(prefs.spots[mapId] ?? []),
+    [prefs.spots, mapId],
+  );
+  /** Who else in the room wants to go where, and has been there. */
+  const crewSpots = useMemo(() => placesOfCrew(crew, mapId), [crew, mapId]),
+    crewSeen = useMemo(() => seenByCrew(crew, mapId), [crew, mapId]);
+  const spots = useMemo(
+    () => new Set([...ownSpots, ...crewSpots.keys()]),
+    [ownSpots, crewSpots],
+  );
+  const seen = useMemo(
+    () => new Set([...prefs.seen, ...crewSeen.keys()]),
+    [prefs.seen, crewSeen],
+  );
+  const putSpots = useCallback(
+    (ids: string[], on: boolean, at = mapId) =>
+      setPrefs((now) => {
+        const rest = (now.spots[at] ?? []).filter((id) => !ids.includes(id));
+        return {
+          spots: { ...now.spots, [at]: on ? [...rest, ...ids] : rest },
+        };
+      }),
+    [setPrefs, mapId],
+  );
+  /** Keys that the player has, by item id. They are on the map in any case. */
+  const ownKeys = useMemo(() => new Set(prefs.keys), [prefs.keys]);
+  const putKeys = useCallback(
+    (ids: string[], on: boolean) =>
+      setPrefs((now) => {
+        const rest = now.keys.filter((id) => !ids.includes(id));
+        return { keys: on ? [...rest, ...ids] : rest };
+      }),
+    [setPrefs],
+  );
+  /** Teammates from the room, and from links that were opened. */
+  const team = useMemo(() => {
+    const links = prefs.team.filter(
+      (m) => !crew.some((c) => c.name === m.name),
+    );
+    return [
+      ...links.filter((m) => !m.name),
+      ...named(links).slice(0, mateLimit - crew.length),
+      ...crew.map((c) => c.mate),
+    ];
+  }, [prefs.team, crew]);
+  const mates = useMemo(() => needsOn(team, mapId), [team, mapId]);
+  /** Tasks in the raid that only teammates need. */
+  const guests = useMemo<Guests>(
+    () =>
+      new Map(
+        [...mates.needs.keys()]
+          .filter((id) => !progressOf(book, id).chosen)
+          .map((id) => {
+            // Done as soon as everybody who needs it has done it.
+            const [first, ...others] = mates.needs
+              .get(id)!
+              .map(
+                (n) => crew.find((c) => c.name === n)?.person.tasks[id] ?? [],
+              );
+            const done = first!.filter((g) =>
+              others.every((o) => o.includes(g)),
+            );
+            return [id, [...new Set([...(prefs.guests[id] ?? []), ...done])]];
+          }),
+      ),
+    [mates, crew, book, prefs.guests],
+  );
+  /** Whether a task is in the raid by a choice made in this browser. */
+  const links = useMemo(() => needsOn(prefs.team, mapId), [prefs.team, mapId]);
+  const holds = (id: string) =>
+    progressOf(book, id).chosen || links.needs.has(id);
+  /** The records together with the tasks of teammates. Never saved. */
+  const plan = useMemo(
+    () => withGuests(book, guests, catalog.tasks),
+    [book, guests, catalog],
+  );
+  const initials = useMemo(
+    () => initialsOf([...mates.names, ...(name ? [name] : [])]),
+    [mates, name],
+  );
+  const { person } = view,
+    showPerson = (person: string) => setView({ person });
+  /** Whose tasks are shown: everybody's, the own ones, or a teammate's. */
+  const viewed =
+    mates.names.length && (person === me || mates.names.includes(person))
+      ? person
+      : '';
+  const shownFor = useCallback(
+    (id: string) =>
+      !viewed ||
+      (viewed === me
+        ? progressOf(book, id).chosen
+        : !!mates.needs.get(id)?.includes(viewed)),
+    [viewed, book, mates],
+  );
 
   const [notices, post] = useState<Notice[]>([]);
-  const notify = useCallback((text: string, undo?: Patch) => {
+  const notify = useCallback((text: string, undo?: Notice['undo']) => {
     const id = Date.now() + Math.random();
     post((all) => [...all.slice(-1), { id, text, undo }]);
   }, []);
@@ -133,7 +288,7 @@ function useModel(session: Session) {
   const change = useCallback(
     (patch: Patch, text?: string, undo?: Patch) => {
       const ok = store.change(patch);
-      if (ok && text) notify(text, undo);
+      if (ok && text) notify(text, undo && (() => store.change(undo)));
       return ok;
     },
     [store, notify],
@@ -169,7 +324,6 @@ function useModel(session: Session) {
       ).length;
       if (opened) text += '新たに' + opened + '件が受注可能になりました。';
     }
-    if (prefs.guests[task.id]) guide([task], false);
     change(patch, text, revertProgress(before, [task.id, ...earlier]));
   }
   const choose = (tasks: Task[], chosen: boolean) =>
@@ -179,18 +333,33 @@ function useModel(session: Session) {
   /** Follows tasks of teammates in the raid, or stops following them. */
   const guide = (tasks: Task[], on: boolean) =>
     setPrefs((now) => {
-      const guests = { ...now.guests };
-      for (const t of tasks)
-        if (on) guests[t.id] = [];
-        else delete guests[t.id];
-      return { guests };
+      const ids = tasks.map((t) => t.id);
+      const guests = Object.fromEntries(
+        Object.entries(now.guests).filter(([id]) => !ids.includes(id)),
+      );
+      if (!on) return { guests, team: without(now.team, mapId, ids) };
+      const held = now.team.find((m) => !m.name),
+        plan = held?.plans[mapId]?.tasks ?? [];
+      return {
+        guests,
+        team: [
+          ...now.team.filter((m) => m.name),
+          {
+            name: '',
+            plans: {
+              ...held?.plans,
+              [mapId]: { tasks: [...new Set([...plan, ...ids])], at: 0 },
+            },
+          },
+        ],
+      };
     });
   /** Adds tasks to the raid, or takes them out, whosever tasks they are. */
   function put(tasks: Task[], on: boolean) {
-    const theirs = tasks.filter((t) => prefs.guests[t.id]),
-      own = tasks.filter((t) => !prefs.guests[t.id]);
+    const own = tasks.filter((t) => !guests.has(t.id));
     if (!on) {
-      if (theirs.length) guide(theirs, false);
+      // Otherwise a task that a teammate needs as well would stay in.
+      if (tasks.some((t) => mates.needs.has(t.id))) guide(tasks, false);
       if (own.length) choose(own, false);
       return;
     }
@@ -232,10 +401,25 @@ function useModel(session: Session) {
     [chosen, map, plan],
   );
 
-  const [filter, setFilter] = useState(noFilter);
+  const colors = useMemo(() => colorsOf(planned, codes), [planned, codes]);
+
+  // The words are only meant for the moment, the choices are kept.
+  const [typed, type] = useState('');
+  const filter = useMemo<Filter>(
+    () => ({
+      words: typed,
+      trader: view.trader,
+      state: view.state as Filter['state'],
+      kappa: view.kappa,
+    }),
+    [typed, view.trader, view.state, view.kappa],
+  );
   const narrow = useCallback(
-    (part: Partial<Filter>) => setFilter((now) => ({ ...now, ...part })),
-    [],
+    ({ words, ...part }: Partial<Filter>) => {
+      if (words !== undefined) type(words);
+      if (Object.keys(part).length) setView(part);
+    },
+    [setView],
   );
   const words = useDeferredValue(filter.words).trim();
   const search = useSearch(catalog, traders, codes);
@@ -263,20 +447,34 @@ function useModel(session: Session) {
     if (task) pick(task);
   }, []);
   const [pane, turn] = useState<'plan' | 'map'>('plan'),
-    [tool, setTool] = useState<Tool>({ kind: 'pan' }),
-    [routeId, openRoute] = useState('');
+    [tool, setTool] = useState<Tool>({ kind: 'pan' });
+  const openRoute = useCallback(
+    (route: string) => setView({ route }),
+    [setView],
+  );
   /** Moves the map to some places without leaving the plan on a phone. */
   const look = useCallback((points: Focus['points']) => {
     if (points.length) aim({ points, at: Date.now() });
   }, []);
   /** Shows the whole map again, on all floors. */
   const survey = useCallback(() => aim({ points: [], at: Date.now() }), []);
-  /** Brings a place into view from any screen, with its layer and its card. */
+  /** Brings a place into view from any screen, with its card. The rest of its
+   *  layer appears as well, unless only this place was asked for. */
   const show = useCallback(
-    (point: Focus['points'][number], layer?: LayerName) => {
+    (
+      place: Focus['points'][number] | Focus['points'],
+      layer?: LayerName,
+      only = false,
+    ) => {
+      const points = Array.isArray(place) ? place : [place];
       turn('map');
-      setPrefs((now) => ({ hidden: now.hidden.filter((l) => l !== layer) }));
-      aim({ points: [point], at: Date.now(), card: layer });
+      if (!only)
+        setPrefs((now) => ({ hidden: now.hidden.filter((l) => l !== layer) }));
+      aim({
+        points,
+        at: Date.now(),
+        card: points.length === 1 ? layer : undefined,
+      });
       if (screenNow() !== 'raid') go('raid');
     },
     [setPrefs],
@@ -289,13 +487,82 @@ function useModel(session: Session) {
     [setPrefs],
   );
 
+  const shared = useMemo<Person>(
+    () => ({
+      name,
+      mode,
+      mapId,
+      raid:
+        book.start === null
+          ? null
+          : { mapId: book.raidMap, start: book.start, minutes: book.minutes },
+      exit: { mapId: book.raidMap, title: book.exit },
+      tasks: Object.fromEntries(
+        catalog.tasks
+          .filter((t) => progressOf(book, t.id).chosen)
+          .map((t) => [
+            t.id,
+            t.goals.filter((g) => goalDone(book, t, g)).map((g) => g.id),
+          ]),
+      ),
+      held: catalog.tasks
+        .filter((t) => {
+          const p = progressOf(book, t.id);
+          return p.status === 'active' && !p.chosen;
+        })
+        .map((t) => t.id)
+        .slice(0, 300),
+      spots: prefs.spots,
+      seen: prefs.seen,
+      pins: book.pins.filter((p) => p.shared).slice(0, 100),
+      routes: book.routes.filter((r) => r.shared).slice(0, 10),
+      pictures: [...shots.own, ...shots.list].slice(0, mostPictures),
+      fix: live.sharing ? local.fix : null,
+    }),
+    [
+      name,
+      mode,
+      mapId,
+      book,
+      catalog,
+      prefs,
+      shots.own,
+      shots.list,
+      live.sharing,
+      local.fix,
+    ],
+  );
+  useEffect(() => {
+    if (live.code && name && catalog.tasks.length) room.tell(shared);
+  }, [room, live.code, name, catalog, shared]);
+  useNews(crew, room.joined, mapId, catalog, notify);
+
   return {
     ...session,
+    live,
+    crew,
+    crewSpots,
+    crewSeen,
+    ownSpots,
+    seen,
+    team,
+    holds,
+    locate,
+    /** Whether pins, routes and positions can be shown to anybody. */
+    together: !!remote || !!live.code,
     store,
     state,
     book,
     plan,
     codes,
+    /** Outline of each task in the raid. */
+    colors,
+    mates,
+    guests,
+    initials,
+    viewed,
+    showPerson,
+    shownFor,
     data,
     catalog,
     index,
@@ -306,7 +573,14 @@ function useModel(session: Session) {
     judged,
     prefs,
     setPrefs,
+    view,
+    setView,
+    ownKeys,
+    putKeys,
+    /** Pictures of maps that were loaded into this browser. */
     pictures,
+    /** Pictures of places, by their links. */
+    shots,
     map,
     notices,
     notify,
@@ -318,6 +592,8 @@ function useModel(session: Session) {
     put,
     chosen,
     planned,
+    spots,
+    putSpots,
     filter,
     narrow,
     found,
@@ -335,7 +611,7 @@ function useModel(session: Session) {
     turn,
     tool,
     setTool,
-    routeId,
+    routeId: view.route,
     openRoute,
     openMap,
   };

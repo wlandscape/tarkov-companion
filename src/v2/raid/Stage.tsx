@@ -2,6 +2,7 @@ import {
   Hand,
   Layers,
   LocateFixed,
+  ArrowDownToLine,
   Flag,
   PanelLeftClose,
   PanelLeftOpen,
@@ -15,19 +16,29 @@ import { project } from '../../features/map/world';
 import type { Point } from '../../types/domain';
 import { fixSchema, fresh, uid, type Pin } from '../../types/raid';
 import { useApp, type Tool } from '../context';
-import { layerNames, type LayerName } from '../data/usePrefs';
-import { looks } from '../map/glyphs';
+import { layerGroups, layerNames, type LayerName } from '../data/usePrefs';
+import { dangerTiles, looks } from '../map/glyphs';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { stop } from '../logic/route';
+import { Shots } from '../pictures/Shots';
 import { Dialog, Icon, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
+import { dangerNames, type Danger } from '../types';
+import { Compass } from '../map/Compass';
+import { Tiles } from '../map/Tiles';
+import { ExitLegend, HowTo } from './Exits';
+import { NeededBy } from './Guide';
+import { KeyLink, OwnKey } from './KeyTab';
+import { layerTiles, useAlone, useChoices, useThings } from './things';
+import { useShut, useStart } from './choice';
 import { putRoute } from './RouteTab';
 import { StashLook } from './StashLook';
 import { useStage, type Info } from './useStage';
 
 const tools = [
   ['pan', '移動', Hand],
+  ['start', '湧いた地点', ArrowDownToLine],
   ['pin', 'ピン', Flag],
   ['me', '現在地', LocateFixed],
   ['route', '経由地', RouteIcon],
@@ -35,7 +46,11 @@ const tools = [
 
 export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
-  const { book, prefs, setPrefs, state, store, change, tool, setTool } = app;
+  const { book, prefs, setPrefs, state, locate, change, setTool } = app;
+  const start = useStart();
+  // Without a start there is no route to add to.
+  const tool: Tool =
+    app.tool.kind === 'route' && !start ? { kind: 'pan' } : app.tool;
   // A phone has no room for the list, so it opens there only when asked for.
   const [wide] = useState(
     () => !!window.matchMedia?.('(min-width: 1200px)').matches,
@@ -66,10 +81,37 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   useEffect(() => {
     if (focus) follow();
   }, [focus]);
+  // Escape closes the card first, and then puts the tool away.
+  const leave = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      e.key !== 'Escape' ||
+      document.querySelector('dialog[open]') ||
+      (e.target as Element).closest?.('input, select, textarea')
+    )
+      return;
+    if (info) open('');
+    else if (tool.kind !== 'pan') setTool({ kind: 'pan' });
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => leave(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   if (focus?.card && visible && focus.at !== shown) {
     note(focus.at);
     const { x, y } = focus.points[0]!,
-      kind = { scav: 'exit', route: 'none', me: 'none' }[focus.card as string];
+      kind = {
+        scav: 'exit',
+        route: 'none',
+        me: 'none',
+        keyTask: 'key',
+        keyOwn: 'key',
+        keyRare: 'key',
+        keyGood: 'key',
+        keyLow: 'key',
+        sure: 'foe',
+        boss: 'foe',
+      }[focus.card as string];
     // Goals at the same place share a mark, which stands at the first of them.
     const away = (m: Point) => Math.hypot(m.x - x, m.y - y);
     const mark = stage.marks
@@ -91,30 +133,36 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     focus.points.every((p) => !stage.projection.covers(p));
   const mine = state.fix?.mapId === map.id ? state.fix : null;
 
+  const routes = book.routes.filter((r) => r.mapId === map.id),
+    route = routes.find((r) => r.id === app.routeId) ?? routes[0];
   function addStop(point: Parameters<typeof stop>[0], name: string) {
-    const routes = book.routes.filter((r) => r.mapId === map!.id),
-      route = routes.find((r) => r.id === app.routeId) ??
-        routes[0] ?? {
-          id: uid(),
-          name: map!.name + ' 1',
-          mapId: map!.id,
-          points: [],
-          shared: false,
-        };
+    const now = route ?? {
+      id: uid(),
+      name: map!.name + ' 1',
+      mapId: map!.id,
+      points: [],
+      shared: false,
+    };
     if (
       change(
         putRoute({
-          ...route,
-          points: [...route.points, stop(point, map!.id, name)],
+          ...now,
+          points: [...now.points, stop(point, map!.id, name)],
         }),
       )
     )
-      app.openRoute(route.id);
-    return route.points.length + 1;
+      app.openRoute(now.id);
+    return now.points.length + 1;
   }
-  function click(p: Point & { floor?: string }) {
+  function click({ title, ...p }: Point & { floor?: string; title?: string }) {
     const place = { ...p, mapId: map!.id, floor: floor || p.floor || '1F' };
     if (tool.kind === 'pan') open('');
+    if (tool.kind === 'start') {
+      setTool({ kind: 'pan' });
+      setPrefs({
+        start: { mapId: map!.id, x: p.x, y: p.y, floor: place.floor },
+      });
+    }
     if (tool.kind === 'pin') {
       setTool({ kind: 'pan' });
       editPin({
@@ -124,18 +172,17 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         color: 'amber',
         icon: 'pin',
         note: '',
-        shared: false,
+        // Whoever is in a room places a pin for the others to see.
+        shared: !!app.live.code,
         temporary: false,
       });
     }
     if (tool.kind === 'me') {
       setTool({ kind: 'pan' });
-      void store.position({ ...place, at: Date.now() }, state.sharing);
+      void locate({ ...place, at: Date.now() }, state.sharing);
     }
     if (tool.kind === 'route') {
-      const routes = book.routes.filter((r) => r.mapId === map!.id),
-        now = routes.find((r) => r.id === app.routeId) ?? routes[0];
-      addStop(place, '経由地 ' + ((now?.points.length ?? 0) + 1));
+      addStop(place, title ?? '経由地 ' + ((route?.points.length ?? 0) + 1));
     }
     if (tool.kind === 'spot') supplement(place);
   }
@@ -152,7 +199,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         places={
           !prefs.hidden.includes('place') && (!stage.image || !!stage.frame)
         }
-        start={sheet?.start ?? null}
+        quarters={stage.quarters}
+        start={stage.start}
         marks={stage.marks}
         lines={stage.lines}
         areas={stage.areas}
@@ -160,11 +208,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         focus={focus}
         size={prefs.size * (book.start ? 1.2 : 1)}
         aiming={tool.kind !== 'pan'}
-        placing={['pin', 'me', 'spot'].includes(tool.kind)}
+        placing={tool.kind !== 'pan' && tool.kind !== 'align'}
         brightness={prefs.brightness}
         contrast={prefs.contrast}
         click={click}
-        side={layers ? 232 : 0}
+        side={layers ? 264 : 0}
         locate={mine ? () => app.show(mine, 'me') : undefined}
       />
       {sheet && focus && !aligning && lost && (
@@ -185,10 +233,12 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           type="button"
           className="fold"
           aria-expanded={!prefs.folded}
+          aria-label={prefs.folded ? '計画を表示する' : '計画を隠す'}
+          title={prefs.folded ? undefined : '計画を隠して地図を広げる'}
           onClick={() => setPrefs({ folded: !prefs.folded })}
         >
           {prefs.folded ? <PanelLeftOpen /> : <PanelLeftClose />}
-          {prefs.folded ? '計画を表示する' : '計画を隠す'}
+          {prefs.folded && '計画を表示する'}
         </button>
         <div className="toolset">
           <select
@@ -226,6 +276,20 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
             表示
           </button>
         </div>
+        <Compass
+          north={stage.north}
+          turn={
+            aligning
+              ? undefined
+              : () =>
+                  setPrefs((now) => ({
+                    turns: {
+                      ...now.turns,
+                      [map.id]: ((now.turns[map.id] ?? 0) + 1) % 4,
+                    },
+                  }))
+          }
+        />
       </div>
       {layers && !aligning && (
         <Display
@@ -243,28 +307,50 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
               info={info}
               close={() => open('')}
               editPin={editPin}
-              addStop={() => {
-                const n = addStop(info.spot, info.spot.title);
-                app.notify('ルートの' + n + '番目に追加しました。');
-              }}
+              addStop={
+                start
+                  ? () => {
+                      const n = addStop(info.spot, info.spot.title);
+                      app.notify('ルートの' + n + '番目に追加しました。');
+                    }
+                  : undefined
+              }
             />
           )}
-          {tool.kind !== 'pan' && <Hint tool={tool} floor={floor} />}
+          {tool.kind !== 'pan' && (
+            <Hint
+              tool={tool}
+              floor={floor}
+              last={
+                tool.kind === 'route' && route?.points.length
+                  ? () =>
+                      change(
+                        putRoute({
+                          ...route,
+                          points: route.points.slice(0, -1),
+                        }),
+                      )
+                  : undefined
+              }
+            />
+          )}
           <div className="toolset" role="group" aria-label="地図の操作">
-            {tools.map(([kind, name, Icon]) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={tool.kind === kind}
-                onClick={() => {
-                  open('');
-                  setTool({ kind });
-                }}
-              >
-                <Icon />
-                {name}
-              </button>
-            ))}
+            {tools
+              .filter(([kind]) => kind !== 'route' || start)
+              .map(([kind, name, Icon]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={tool.kind === kind}
+                  onClick={() => {
+                    open('');
+                    setTool({ kind });
+                  }}
+                >
+                  <Icon />
+                  {name}
+                </button>
+              ))}
           </div>
         </div>
       )}
@@ -290,11 +376,13 @@ function Card({
   info: Info;
   close: () => void;
   editPin: (pin: Pin) => void;
-  addStop: () => void;
+  addStop?: () => void;
 }) {
-  const { plan, map, change, put } = useApp();
-  const { spot, task, exit, pin, stash } = info;
-  const chosen = task && progressOf(plan, task.id).chosen;
+  const { plan, map, change, put, ownSpots, crewSpots, putSpots } = useApp();
+  const shut = useShut();
+  const { spot, task, exit, pin, stash, choice } = info;
+  const chosen = task && progressOf(plan, task.id).chosen,
+    key = choice?.startsWith('key/') ? choice.slice(4) : '';
   return (
     <section className="card" aria-label="選択した地点">
       <div className="card-head">
@@ -311,11 +399,20 @@ function Card({
       {info.lines.filter(Boolean).map((l) => (
         <p key={l}>{l}</p>
       ))}
+      {spot.place && <p>場所：{spot.place}</p>}
+      {choice && crewSpots.has(choice) && (
+        <p>追加した仲間：{crewSpots.get(choice)!.join('、')}</p>
+      )}
+      {exit && shut(exit) && (
+        <p className="warning">この湧き地点からは使えません。</p>
+      )}
+      {exit && <HowTo exit={exit} />}
+      {!!info.needed?.length && <NeededBy tasks={info.needed} />}
       {stash && <StashLook map={map!.key} stash={stash} />}
       {!stash && (spot.floor || spot.altitude !== undefined) && (
         <p className="note">
           {[
-            spot.floor && '階：' + spot.floor,
+            (spot.storey ?? spot.floor) && '階：' + (spot.storey ?? spot.floor),
             spot.altitude !== undefined &&
               '高さ：' + spot.altitude.toFixed(1) + ' m',
           ]
@@ -324,6 +421,7 @@ function Card({
         </p>
       )}
       {task && <PictureLink task={task} />}
+      {info.subject && <Shots on={info.subject} name={spot.title} />}
       <div className="row">
         {exit && (
           <button
@@ -351,14 +449,33 @@ function Card({
             レイドに追加する
           </button>
         )}
+        {key && <OwnKey id={key} name={spot.title} />}
+        {choice && (
+          <button
+            type="button"
+            className={ownSpots.has(choice) || key ? undefined : 'primary'}
+            onClick={() => putSpots([choice], !ownSpots.has(choice))}
+          >
+            {key
+              ? ownSpots.has(choice)
+                ? '持ち物から外す'
+                : '持ち物に入れる'
+              : ownSpots.has(choice)
+                ? 'レイドから外す'
+                : 'レイドに追加する'}
+          </button>
+        )}
+        {key && <KeyLink id={key} name={spot.title} />}
         {pin && (
           <button type="button" onClick={() => editPin(pin)}>
             ピンを編集する
           </button>
         )}
-        <button type="button" onClick={addStop}>
-          ルートに追加する
-        </button>
+        {addStop && (
+          <button type="button" onClick={addStop}>
+            ルートに追加する
+          </button>
+        )}
         {task && (
           <button type="button" onClick={() => go('tasks/' + task.id)}>
             タスクの詳細を見る
@@ -370,18 +487,28 @@ function Card({
   );
 }
 
-function Hint({ tool, floor }: { tool: Tool; floor: string }) {
+function Hint({
+  tool,
+  floor,
+  last,
+}: {
+  tool: Tool;
+  floor: string;
+  /** Takes the last stop back. */
+  last?: () => void;
+}) {
   const app = useApp();
-  const { state, store, remote, map, setTool, show, index } = app;
+  const { state, locate, together, map, setTool, show, index } = app;
   const [typing, type] = useState(false),
     [wrong, fail] = useState(false);
   const { fix, sharing, sending } = state;
   const text = {
     pan: '',
     align: '',
+    start: '湧いた地点を選択してください。',
     pin: 'ピンを置く場所を選択してください。',
     me: '現在地を選択してください。',
-    route: '経由する場所を順番に選択してください。',
+    route: '経由する場所かアイコンを、順番に選択してください。',
     spot:
       '「' +
       (index.get(tool.task ?? '')?.name ?? '') +
@@ -391,6 +518,11 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
     <div className="hint">
       <div className="row">
         <span className="grow">{text}</span>
+        {last && (
+          <button type="button" onClick={last}>
+            1つ戻す
+          </button>
+        )}
         <button type="button" onClick={() => setTool({ kind: 'pan' })}>
           {tool.kind === 'route' ? '終了する' : 'やめる'}
         </button>
@@ -409,20 +541,20 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
               <button
                 type="button"
                 disabled={sending}
-                onClick={() => void store.position(null, false)}
+                onClick={() => void locate(null, false)}
               >
                 現在地を削除する
               </button>
             )}
           </div>
-          {remote && (
+          {together && (
             <label className="inline">
               <input
                 type="checkbox"
                 disabled={sending}
                 checked={sharing}
                 onChange={(e) =>
-                  void store.position(
+                  void locate(
                     e.target.checked && fix && !fresh(fix, Date.now())
                       ? null
                       : fix,
@@ -460,7 +592,7 @@ function Hint({ tool, floor }: { tool: Tool; floor: string }) {
                     at: Date.now(),
                   });
                   fail(false);
-                  void store.position(next, sharing);
+                  void locate(next, sharing);
                   show(next, 'me');
                   setTool({ kind: 'pan' });
                 } catch {
@@ -521,6 +653,13 @@ function Sign({ layer }: { layer: LayerName }) {
         </b>
       </span>
     );
+  const tiles = layerTiles[layer];
+  if (tiles)
+    return (
+      <span className="layer-sign">
+        <Tiles {...tiles} />
+      </span>
+    );
   const [name, color] = looks[layer as keyof typeof looks];
   return (
     <span className="layer-sign" style={{ color }}>
@@ -541,10 +680,32 @@ function Display({
   /** Whether the other tasks are shown right now. */
   rest: boolean;
 }) {
-  const { prefs, setPrefs, map, setTool, remote } = useApp();
-  const names = (Object.keys(layerNames) as LayerName[]).filter(
-    (l) => l !== 'friend' || remote,
-  );
+  const { prefs, setPrefs, map, setTool, book, state } = useApp();
+  const things = useThings(),
+    alone = useAlone(),
+    choices = useChoices(),
+    start = useStart();
+  const here = (p: { mapId: string }) => p.mapId === map!.id;
+  /** Whether this map has any of it. */
+  const present = (l: LayerName) => {
+    // What the group itself puts on the map.
+    if (l === 'route') return !!start && book.routes.some(here);
+    if (l === 'me') return !!state.fix && here(state.fix);
+    if (l === 'pin')
+      return [book, ...state.friends.map((m) => m.book)].some((b) =>
+        b.pins.some(here),
+      );
+    if (l === 'friend') return state.friends.length > 0;
+    if (l === 'exit') return map!.exits.some((e) => e.faction !== 'scav');
+    if (l === 'scav')
+      return map!.exits.some((e) => e.faction === 'scav' || e.scav);
+    if (l === 'transit') return map!.transits.length > 0;
+    if (l === 'stash') return !!map!.stashes?.length;
+    return (
+      !layerTiles[l] ||
+      things.some((t) => t.spots.length && t.layers.includes(l))
+    );
+  };
   const custom = prefs.customMaps.includes(map!.id);
   return (
     <section className="popover layers" aria-label="地図の表示">
@@ -559,29 +720,54 @@ function Display({
           <X />
         </button>
       </div>
+      {alone && choices.length > 0 && (
+        <div className="narrowed">
+          <p className="note">
+            レイドに追加した種類は、追加したものだけを表示しています。
+          </p>
+          <button type="button" onClick={() => setPrefs({ alone: false })}>
+            ほかの地点も表示する
+          </button>
+        </div>
+      )}
+      {layerGroups.map(([title, names]) => (
+        <section key={title} aria-label={title}>
+          <h4>{title}</h4>
+          <ul>
+            {names.map((l) =>
+              present(l) ? (
+                <li key={l}>
+                  <label className="layer">
+                    <Sign layer={l} />
+                    <span className="grow">{layerNames[l]}</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={l === 'rest' ? rest : !prefs.hidden.includes(l)}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        if (l === 'rest') return setPrefs({ rest: on });
+                        setPrefs((now) => ({
+                          hidden: on
+                            ? now.hidden.filter((x) => x !== l)
+                            : [...now.hidden, l],
+                        }));
+                      }}
+                    />
+                  </label>
+                </li>
+              ) : (
+                <li key={l} className="layer absent">
+                  <Sign layer={l} />
+                  <span className="grow">{layerNames[l]}</span>
+                  <small>なし</small>
+                </li>
+              ),
+            )}
+          </ul>
+        </section>
+      ))}
       <ul>
-        {names.map((l) => (
-          <li key={l}>
-            <label className="layer">
-              <Sign layer={l} />
-              <span className="grow">{layerNames[l]}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={l === 'rest' ? rest : !prefs.hidden.includes(l)}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  if (l === 'rest') return setPrefs({ rest: on });
-                  setPrefs((now) => ({
-                    hidden: on
-                      ? now.hidden.filter((x) => x !== l)
-                      : [...now.hidden, l],
-                  }));
-                }}
-              />
-            </label>
-          </li>
-        ))}
         <li>
           <label className="layer apart">
             <span className="grow">アイコン名を常に表示</span>
@@ -594,6 +780,28 @@ function Display({
           </label>
         </li>
       </ul>
+      <details>
+        <summary>アイコンの意味</summary>
+        <ul className="symbols">
+          <ExitLegend />
+          {(Object.keys(dangerNames) as Danger[]).map((kind) => (
+            <li key={kind}>
+              <Tiles
+                look="hazard"
+                tiles={[dangerTiles[kind]]}
+                color={dangerTiles[kind].color}
+              />
+              {dangerNames[kind]}
+            </li>
+          ))}
+        </ul>
+        <p className="note">
+          点線の枠は、レイドによって使えない、または出現しないことを表します。
+        </p>
+        <p className="note">
+          白い札は、レイドに追加したタスクです。外枠の色はタスクごとに違い、一覧や持ち物でも同じ色です。
+        </p>
+      </details>
       <details>
         <summary>アイコンと地図画像の調整</summary>
         <label>

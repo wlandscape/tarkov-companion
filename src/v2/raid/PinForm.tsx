@@ -14,7 +14,7 @@ export function PinForm({
   initial: Pin;
   close: () => void;
 }) {
-  const { change, book, remote } = useApp();
+  const { change, book, together } = useApp();
   const [pin, set] = useState(initial);
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
   const existing = book.pins.some((p) => p.id === pin.id);
@@ -101,7 +101,7 @@ export function PinForm({
           />
           レイド終了時に削除する
         </label>
-        {remote && (
+        {together && (
           <label className="inline">
             <input
               type="checkbox"

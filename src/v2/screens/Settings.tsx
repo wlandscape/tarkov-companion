@@ -6,10 +6,12 @@ import { paintMap } from '../../features/map/world';
 import { backup, restore, type Kind } from '../../repositories/book';
 import { cache } from '../../repositories/cache';
 import { blank, floors, type Book } from '../../types/raid';
+import { oneFactory } from '../data/factory';
 import { useApp } from '../context';
 import { stillShared } from '../data/store';
 import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
+import { ShotList } from '../pictures/ShotList';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 
@@ -26,6 +28,8 @@ const count = (b: Book) => {
     p.filter((x) => x.status === 'done').length +
     '件、受注中' +
     p.filter((x) => x.status === 'active').length +
+    '件、レイドに追加' +
+    p.filter((x) => x.chosen).length +
     '件、ピン' +
     b.pins.length +
     '個、ルート' +
@@ -84,6 +88,7 @@ export function Settings({ part }: { part: string }) {
           ゲームのアップデートやワイプの後に更新してください。通信量は約2MBです。
         </p>
       </section>
+      <ShotList />
       <MapImages />
       <Records />
       <section>
@@ -92,7 +97,10 @@ export function Settings({ part }: { part: string }) {
           このページは試作中の新バージョンです。現行バージョンの画面と記録には影響しません。
           {account
             ? 'ルームの記録は、両方のバージョンで共通です。'
-            : '試験中はログイン機能がなく、記録はこのブラウザだけに保存されます。仲間と共有する場合は現行バージョンを使ってください。'}
+            : '試験中はログイン機能がなく、記録はこのブラウザだけに保存されます。' +
+              (app.room.possible
+                ? '仲間とは、「仲間」のルームか、レイドの「タスク」タブの「仲間に共有する」で計画を共有できます。'
+                : '仲間には、レイドの「タスク」タブの「仲間に共有する」で計画のリンクを送れます。自動で同期したい場合は、現行バージョンを使ってください。')}
         </p>
         <div className="row">
           <a className="button" href="../">
@@ -227,11 +235,12 @@ function CopyCurrent() {
               type="button"
               className="primary"
               onClick={() => {
-                if (store.copyCurrent())
-                  notify(
-                    '現行バージョンの記録を取り込みました。',
-                    replaceAll(store.get().book, book),
+                if (store.copyCurrent()) {
+                  const back = replaceAll(store.get().book, book);
+                  notify('現行バージョンの記録を取り込みました。', () =>
+                    store.change(back),
                   );
+                }
                 ask(false);
               }}
             >
@@ -296,7 +305,7 @@ function Records() {
               offer({
                 raw,
                 seen: book,
-                book: restore(raw, book, mode),
+                book: oneFactory(restore(raw, book, mode)),
                 kind: (JSON.parse(raw) as { kind: Kind }).kind,
               });
             } catch {

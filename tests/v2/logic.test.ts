@@ -5,14 +5,7 @@ import { project } from '../../src/features/map/world';
 import { blank, emptyProgress, type Book } from '../../src/types/raid';
 import table from '../../src/v2/data/codes.json';
 import { normalize } from '../../src/v2/data/normalize';
-import {
-  codeIn,
-  codesOf,
-  placesOf,
-  planPath,
-  readPlan,
-  withGuests,
-} from '../../src/v2/logic/codes';
+import { codeIn, codesOf, placesOf } from '../../src/v2/logic/codes';
 import { kappaTasks, kappaView } from '../../src/v2/logic/kappa';
 import {
   pack,
@@ -30,7 +23,7 @@ import {
   taskIndex,
 } from '../../src/v2/logic/progress';
 import { wikiPage } from '../../src/v2/data/places';
-import { suggestStops } from '../../src/v2/logic/route';
+import { suggestStops, untangle } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
 import { layLabels, layNames, spread } from '../../src/v2/map/labels';
@@ -200,12 +193,25 @@ it('lists open spots only and marks alternatives as candidates', () => {
   const done = setCount(task('second'), task('second').goals[0]!, 1)(blank());
   expect(spotsOn(task('second'), customs, done)).toEqual([]);
 });
+it('leaves no crossing in the way from the start to the exit', () => {
+  const at = (x: number, y = 0) => ({ x, y });
+  // The nearest stop first would pass the start again on the way to 7.
+  expect(untangle([at(11), at(12), at(7)], at(10), at(20))).toEqual([
+    at(7),
+    at(11),
+    at(12),
+  ]);
+  // Without an exit that way is the shorter one.
+  const stops = [at(11), at(12), at(7)];
+  expect(untangle(stops, at(10))).toEqual(stops);
+  expect(untangle([], at(0), at(1))).toEqual([]);
+});
 it('orders stops, takes one of several candidates and ends at the exit', () => {
   const exit = data.maps[0]!.exits.find((e) => e.title === 'Crossroads')!;
   const stops = suggestStops(
     ['first', 'second'].map((id) => ({ task: task(id), book: blank() })),
     customs,
-    null,
+    spotsOn(task('first'), customs, blank())[0]!,
     exit,
   );
   expect(stops.map((s) => s.name)).toEqual([
@@ -214,7 +220,7 @@ it('orders stops, takes one of several candidates and ends at the exit', () => {
     '脱出 Crossroads',
   ]);
   expect(stops[1]).toMatchObject({ x: project({ x: 100, y: 0, z: 0 }).x });
-  expect(suggestStops([], customs, null, exit)).toEqual([]);
+  expect(suggestStops([], customs, { x: 0, y: 0 }, exit)).toEqual([]);
 });
 
 it('finds earlier tasks and restores them after an undo', () => {
@@ -303,14 +309,44 @@ it('moves or hides names that would cover a mark', () => {
   );
   expect(shift).not.toBe(0);
 });
+const sidesOf = (...args: Parameters<typeof layNames>) =>
+  layNames(...args).map((seat) => seat && seat.side);
+
 it('puts names on the free side of a mark, the important ones first', () => {
   const mark = (x: number, y = 0) => ({ x, y, half: 12, width: 80 });
   const marks = [mark(0), mark(60), mark(30), mark(300)];
   // Between two marks there is room on one side only, or on none.
-  expect(layNames([marks[1]!, marks[0]!, marks[2]!, marks[3]!], marks)).toEqual(
-    ['right', 'left', null, 'right'],
-  );
-  expect(layNames([marks[3]!], marks, 350)).toEqual(['left']);
+  expect(sidesOf([marks[1]!, marks[0]!, marks[2]!, marks[3]!], marks)).toEqual([
+    'right',
+    'left',
+    null,
+    'right',
+  ]);
+  const view = { left: 0, top: -50, right: 350, bottom: 50 };
+  expect(sidesOf([marks[3]!], marks, view)).toEqual(['left']);
+  // Controls on top of the map count like marks.
+  const cover = { left: 105, top: -20, right: 400, bottom: 20 };
+  expect(
+    layNames([{ x: 100, y: 0, half: 5, width: 60 }], [], undefined, [cover]),
+  ).toEqual([{ side: 'left', far: 0 }]);
+  // The name of an exit is never left out. It may cover small marks only.
+  const exit = { x: 100, y: 0, half: 13, width: 60, firm: true };
+  const wall = [
+    { x: 50, y: 0, half: 20 },
+    { x: 150, y: 0, half: 20 },
+  ];
+  expect(sidesOf([exit], wall)).toEqual(['down']);
+  expect(sidesOf([exit], [...wall, { x: 100, y: 25, half: 9 }])).toEqual([
+    'up',
+  ]);
+  const dots = [25, -25].map((y) => ({ x: 100, y, half: 90, soft: true }));
+  expect(sidesOf([exit], [...wall, ...dots])).toEqual(['down']);
+  expect(sidesOf([exit], [{ x: 100, y: 0, half: 200 }])).toEqual(['right']);
+  // In a crowd it moves away rather than cover a neighbour.
+  const row = { x: 100, y: 0, half: 100 };
+  const crowd = [-25, 25].map((y) => ({ ...row, y, tall: 12 }));
+  const [seat] = layNames([exit], [{ ...row, tall: 12 }, ...crowd]);
+  expect(seat!.far).toBeGreaterThan(0);
 });
 
 it('names the wiki page of a task the way the wiki does', () => {
@@ -364,34 +400,6 @@ it('understands a code however it is typed', () => {
   expect(['S', '12', 'S1234', 'Setup 12'].map(codeIn)).toEqual(
     Array(4).fill(undefined),
   );
-});
-it('reads back a shared plan and ignores what is not a code', () => {
-  const map = data.maps.find((m) => m.id === customs)!,
-    codes = codesOf(data);
-  const path = planPath('pve', map, [
-    codes.get('first')!,
-    codes.get('second')!,
-  ]);
-  const plan = readPlan(
-    (path + '-P232-P999-<b>-__proto__').split('/').slice(1),
-    data,
-  )!;
-  expect(plan.mode).toBe('pve');
-  expect(plan.map?.id).toBe(customs);
-  expect(plan.tasks.map((t) => t.id)).toEqual(['first', 'second']);
-  expect(plan.unknown).toBe(1);
-  expect(readPlan(['hardcore', 'customs', 'P232'], data)).toBeNull();
-});
-it('lays the tasks of teammates over the records without changing them', () => {
-  const book = setProgress({ first: { status: 'done' } })(blank()),
-    before = structuredClone(book);
-  const plan = withGuests(book, { first: ['hide'] }, data.tasks);
-  expect(plan.progress.first).toMatchObject({
-    status: 'active',
-    chosen: true,
-    counts: { hide: 3 },
-  });
-  expect(book).toEqual(before);
 });
 it('numbers hidden stashes from west to east as the map shows them', () => {
   const { stashes } = data.maps.find((m) => m.id === customs)!;

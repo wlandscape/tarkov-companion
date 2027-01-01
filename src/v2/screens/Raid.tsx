@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { Pin } from '../../types/raid';
 import { useApp } from '../context';
 import {
@@ -8,7 +8,10 @@ import {
   Running,
   useAwake,
 } from '../raid/Departure';
+import { Guide } from '../raid/Guide';
+import { KeyTab } from '../raid/KeyTab';
 import { MapPicker } from '../raid/MapPicker';
+import { Needs } from '../raid/Needs';
 import { PackTab, usePack } from '../raid/PackTab';
 import { PinForm } from '../raid/PinForm';
 import { RouteTab } from '../raid/RouteTab';
@@ -16,15 +19,27 @@ import { Stage } from '../raid/Stage';
 import { TaskTab } from '../raid/TaskTab';
 import { Segmented } from '../ui/parts';
 
-type Tab = 'live' | 'tasks' | 'pack' | 'route';
+const names = {
+  live: '進行',
+  tasks: 'タスク',
+  pack: '持ち物',
+  keys: '鍵',
+  guide: 'マップ情報',
+  route: 'ルート',
+} as const;
+type Tab = keyof typeof names;
 
 export function Raid({ hidden }: { hidden: boolean }) {
-  const { book, pane, turn, data, map, planned, prefs } = useApp();
+  const { book, pane, turn, data, map, planned, prefs, spots } = useApp();
+  const { view, setView, ownKeys } = useApp();
   const live = book.start !== null;
-  const [picked, choose] = useState<Tab>('tasks'),
+  const [picked, choose] = useState<Tab>(
+      Object.keys(names).find((k): k is Tab => k === view.tab) ??
+        (live ? 'live' : 'tasks'),
+    ),
     [was, follow] = useState(live),
     [pin, editPin] = useState<Pin | null>(null);
-  const { rows, packed } = usePack();
+  const { carry, missing } = usePack();
   useAwake(live);
   // The raid opens with its own tab and ends on the list of tasks.
   if (was !== live) {
@@ -32,6 +47,11 @@ export function Raid({ hidden }: { hidden: boolean }) {
     choose(live ? 'live' : 'tasks');
   }
   const tab = !live && picked === 'live' ? 'tasks' : picked;
+  // The next visit opens the same tab.
+  const keep = useEffectEvent(() => {
+    if (view.tab !== tab) setView({ tab });
+  });
+  useEffect(() => keep(), [tab]);
   if (!map)
     return (
       <section className="loading" hidden={hidden}>
@@ -63,14 +83,19 @@ export function Raid({ hidden }: { hidden: boolean }) {
         )}
       </section>
     );
-  const carry = rows.filter((r) => r.role === 'key' || r.role === 'tool');
-  const ready = carry.filter((r) => packed.has(r.label)).length;
-  const tabs: [Tab, string, string | number][] = [
-    ['tasks', 'タスク', planned.size || ''],
-    ['pack', '持ち物', carry.length ? ready + '/' + carry.length : ''],
-    ['route', live ? 'ルート' : 'ルートと地点', ''],
+  const isKey = (id: string) => id.startsWith('key/');
+  const tabs: [Tab, string | number][] = [
+    ['tasks', planned.size || ''],
+    ['pack', carry ? carry - missing + '/' + carry : ''],
+    [
+      'keys',
+      new Set(map.locks.map((l) => l.key).filter((k) => ownKeys.has(k))).size ||
+        '',
+    ],
+    ['guide', [...spots].filter((id) => !isKey(id)).length || ''],
+    ['route', ''],
   ];
-  if (live) tabs.unshift(['live', '進行', '']);
+  if (live) tabs.unshift(['live', '']);
   return (
     <section
       className={
@@ -82,6 +107,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
       hidden={hidden}
     >
       <h1 className="hidden-text">レイドの準備と進行</h1>
+      <Needs />
       <div className="pane-switch">
         <Segmented
           label="計画と地図の切り替え"
@@ -96,7 +122,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
       <div className="plan">
         {live ? <RaidHead /> : <MapPicker />}
         <div className="tabs" role="tablist" aria-label="レイドの計画">
-          {tabs.map(([key, name, n], i) => (
+          {tabs.map(([key, n], i) => (
             <button
               key={key}
               type="button"
@@ -115,7 +141,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
                 document.getElementById('tab-' + next)?.focus();
               }}
             >
-              {name}
+              {names[key]}
               {n !== '' && <span>{n}</span>}
             </button>
           ))}
@@ -127,9 +153,12 @@ export function Raid({ hidden }: { hidden: boolean }) {
           aria-labelledby={'tab-' + tab}
           key={tab}
         >
+          <h2 className="hidden-text">{names[tab]}</h2>
           {tab === 'live' && <Running />}
           {tab === 'tasks' && <TaskTab key={map.id} />}
           {tab === 'pack' && <PackTab />}
+          {tab === 'keys' && <KeyTab />}
+          {tab === 'guide' && <Guide key={map.id} />}
           {tab === 'route' && <RouteTab editPin={editPin} />}
         </div>
         {live ? <RaidEnd /> : <Departure />}

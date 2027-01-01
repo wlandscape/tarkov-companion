@@ -11,10 +11,10 @@ import {
 import type { Point } from '../../types/domain';
 import { world } from '../../features/map/world';
 import type { MapInfo } from '../types';
-import { glyph, type Glyph } from './glyphs';
+import { glyph, type Glyph, type Tile } from './glyphs';
 import type { Frame } from './drawings';
 import { frameOf, type Projection } from './projection';
-import { layLabels, layNames, spread } from './labels';
+import { layLabels, layNames, overlap, spread } from './labels';
 import { drawTerrain } from './terrain';
 
 export interface Mark extends Point {
@@ -27,9 +27,12 @@ export interface Mark extends Point {
     | 'rest'
     | 'exit'
     | 'transit'
-    | 'lock'
-    | 'boss'
+    | 'lever'
+    | 'key'
+    | 'foe'
     | 'hazard'
+    | 'closed'
+    | 'loot'
     | 'pin'
     | 'me'
     | 'friend'
@@ -38,21 +41,36 @@ export interface Mark extends Point {
   /** Kind of stash: round for a barrel, square for a crate. */
   shape?: string;
   glyph?: Glyph;
+  /** Coloured squares with a symbol each, in one frame of the mark's colour. */
+  tiles?: Tile[];
   text?: string;
   title: string;
+  /** Shown instead of the title where the mark is named. */
+  name?: string;
+  /** Second line below the name. */
+  note?: string;
   /** Shows the title beside the mark at all times. */
   named?: boolean;
   /** Shown beside the mark instead of the title, wherever there is room. */
   tag?: string;
   color?: string;
+  /** Outline that tells this task from the others in the raid. */
+  ring?: string;
   selected?: boolean;
+  /** Part of the raid. There can be many, so they keep their size. */
+  chosen?: boolean;
   dashed?: boolean;
   dim?: boolean;
+  /** An exit that is not open from where the raid began. */
+  shut?: boolean;
   heading?: number;
   /** Floor of a place that is not at ground level. */
   level?: string;
   /** Writes the floor on the mark. */
   badge?: boolean;
+  /** Initials of the people who need the task, and whether one is the user. */
+  people?: string;
+  mine?: boolean;
   pick?: () => void;
   move?: (p: Point) => void;
 }
@@ -64,6 +82,10 @@ export interface Line {
 export interface Area {
   points: Point[];
   color: string;
+  dashed?: boolean;
+  /** How strongly the area is filled, and whether it has an edge. */
+  fill?: number;
+  bare?: boolean;
 }
 interface Props {
   map: MapInfo;
@@ -71,6 +93,8 @@ interface Props {
   image: Blob | string | null;
   /** Place of a bundled drawing. Other pictures cover the whole projection. */
   frame: Frame | null;
+  /** Quarter turns to the right that the picture needs to fit. */
+  quarters: number;
   /** Dots are drawn when there is no picture. */
   terrain: boolean;
   places: boolean;
@@ -87,8 +111,8 @@ interface Props {
   placing: boolean;
   brightness: number;
   contrast: number;
-  /** The floor is known when the press was on a mark. */
-  click: (p: Point & { floor?: string }) => void;
+  /** The floor and the name are known when the press was on a mark. */
+  click: (p: Point & { floor?: string; title?: string }) => void;
   /** Room to keep free beside the map for the open list of layers. */
   side: number;
   /** Goes back to the own position, if there is one on this map. */
@@ -102,10 +126,51 @@ const order = {
   active: 550,
   rest: -100,
   stash: -200,
-  friend: 500,
+  friend: 700,
   stop: 400,
   pin: 300,
+  exit: 250,
+  transit: 45,
+  lever: 40,
+  foe: 30,
+  key: 20,
+  hazard: -50,
+  loot: -60,
 };
+
+/** A picture turned by quarters to the right, filling the given space. */
+function leaning(
+  url: string,
+  width: number,
+  height: number,
+  quarters: number,
+  failed: () => void,
+) {
+  const ns = 'http://www.w3.org/2000/svg',
+    svg = document.createElementNS(ns, 'svg'),
+    picture = document.createElementNS(ns, 'image');
+  svg.setAttribute('viewBox', [0, 0, width, height].join(' '));
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const lying = quarters !== 2;
+  picture.setAttribute('href', url);
+  picture.setAttribute('width', String(lying ? height : width));
+  picture.setAttribute('height', String(lying ? width : height));
+  picture.setAttribute('preserveAspectRatio', 'none');
+  picture.setAttribute(
+    'transform',
+    'matrix(' +
+      (quarters === 1
+        ? [0, 1, -1, 0, width, 0]
+        : quarters === 2
+          ? [-1, 0, 0, -1, width, height]
+          : [0, -1, 1, 0, 0, height]
+      ).join(' ') +
+      ')',
+  );
+  picture.addEventListener('error', failed);
+  svg.append(picture);
+  return svg;
+}
 
 /** Marks that show the code of a task are kept readable at any scale. */
 const coded = (mark: Mark) => mark.look === 'task' || mark.look === 'active';
@@ -132,25 +197,56 @@ function face(mark: Mark) {
     mark.look +
     (mark.shape ? ' ' + mark.shape : '') +
     (mark.selected ? ' selected' : '') +
+    (mark.chosen ? ' chosen' : '') +
     (mark.dashed ? ' dashed' : '') +
-    (mark.dim ? ' dim' : '');
+    (mark.dim ? ' dim' : '') +
+    (mark.shut ? ' shut' : '');
   if (mark.color) el.style.setProperty('--mark', mark.color);
-  if (mark.glyph) {
+  if (mark.ring) el.style.setProperty('--ring', mark.ring);
+  if (mark.tiles) {
+    el.classList.add('tiles');
+    for (const tile of mark.tiles) {
+      const cell = document.createElement('i');
+      cell.className = 'tile' + (tile.dark ? ' dark' : '');
+      cell.style.setProperty('--tile', tile.color);
+      cell.append(glyph(tile.glyph));
+      el.append(cell);
+    }
+  } else if (mark.glyph) {
     const icon = glyph(mark.glyph);
     if (mark.heading !== undefined)
       icon.style.transform = 'rotate(' + mark.heading + 'deg)';
     el.append(icon);
   } else el.append(mark.text ?? '');
-  if (mark.level && mark.badge) {
+  // The name of an exit is always there and has room for the floor.
+  const inName = mark.look === 'exit' && mark.named;
+  if (mark.level && mark.badge && !inName) {
     // Beside the code of a task there is room, other marks carry a corner.
     const level = document.createElement(coded(mark) ? 'i' : 'small');
     level.textContent = mark.level;
     el.append(level);
   }
+  if (mark.people) {
+    const people = document.createElement('small');
+    people.className = 'mark-people' + (mark.mine ? ' mine' : '');
+    people.textContent = mark.people;
+    el.append(people);
+  }
   if (mark.named || mark.tag) {
     const name = document.createElement('span');
     name.className = mark.tag ? 'mark-name tag' : 'mark-name';
-    name.textContent = mark.tag ?? mark.title;
+    name.textContent = mark.tag ?? mark.name ?? mark.title;
+    if (mark.level && mark.badge && inName) {
+      const level = document.createElement('i');
+      level.textContent = mark.level;
+      name.append(level);
+    }
+    if (mark.note) {
+      const note = document.createElement('small');
+      note.textContent = mark.note;
+      if (mark.tiles) note.style.setProperty('color', mark.tiles[0]!.color);
+      name.append(note);
+    }
     el.append(name);
   }
   return el;
@@ -165,6 +261,7 @@ export function MapCanvas({
   projection,
   image,
   frame,
+  quarters,
   terrain,
   places,
   start,
@@ -289,7 +386,13 @@ export function MapCanvas({
   const press = useEffectEvent((id: string) => {
     const mark = latest.current.get(id);
     if (!placing) mark?.pick?.();
-    else if (mark) click({ x: mark.x, y: mark.y, floor: mark.level });
+    else if (mark && mark.look !== 'stop')
+      click({
+        x: mark.x,
+        y: mark.y,
+        floor: mark.level,
+        title: mark.name ?? mark.title,
+      });
   });
   const track = useEffectEvent((e: L.LeafletMouseEvent) => {
     const p = projection.inverse({ x: e.latlng.lng, y: -e.latlng.lat });
@@ -361,20 +464,24 @@ export function MapCanvas({
       right: projection.width,
       bottom: projection.height,
     };
-    const overlay = L.imageOverlay(
-      url,
-      [
+    const corners: L.LatLngBoundsLiteral = [
         [-bottom, left],
         [-top, right],
       ],
-      { className: frame ? 'drawing' : '' },
-    ).addTo(m);
-    overlay.on('error', () => fail(image));
+      options = { className: frame ? 'drawing' : '' };
+    const overlay = quarters
+      ? L.svgOverlay(
+          leaning(url, right - left, bottom - top, quarters, () => fail(image)),
+          corners,
+          options,
+        )
+      : L.imageOverlay(url, corners, options).on('error', () => fail(image));
+    overlay.addTo(m);
     return () => {
       overlay.remove();
       if (typeof image !== 'string') URL.revokeObjectURL(url);
     };
-  }, [image, frame, projection, map]);
+  }, [image, frame, quarters, projection, map]);
 
   useEffect(() => {
     if (!terrain) return;
@@ -426,11 +533,18 @@ export function MapCanvas({
 
   useEffect(() => {
     const group = L.layerGroup().addTo(leaflet.current!);
-    for (const { points, color } of areas)
+    for (const { points, color, dashed, fill = 0.12, bare } of areas)
       if (points.every((p) => projection.covers(p)))
         L.polygon(
           points.map((p) => at(projection.forward(p))),
-          { color, weight: 1.5, fillOpacity: 0.12, interactive: false },
+          {
+            color,
+            weight: 1.5,
+            stroke: !bare,
+            dashArray: dashed ? '3 6' : undefined,
+            fillOpacity: fill,
+            interactive: false,
+          },
         ).addTo(group);
     for (const { points, color, dashed } of lines) {
       const shown = points.filter((p) => projection.covers(p));
@@ -494,7 +608,8 @@ export function MapCanvas({
       marker.setZIndexOffset(
         mark.selected
           ? 1500
-          : (order[mark.look as keyof typeof order] ?? 0) -
+          : (order[mark.look as keyof typeof order] ?? 0) +
+              (mark.chosen ? 200 : 0) -
               (mark.dim ? 700 : 0),
       );
       marker.unbindTooltip();
@@ -552,16 +667,29 @@ export function MapCanvas({
           x,
           y,
           half:
-            (mark.look === 'rest' ? 6 : mark.look === 'stash' ? 5 : 13) * scale,
+            (mark.look === 'rest'
+              ? 6
+              : mark.look === 'stash'
+                ? 5
+                : mark.tiles
+                  ? mark.tiles.length * 10.5 + 4
+                  : 13) * scale,
           tall: undefined as number | undefined,
           width: el?.offsetWidth ?? 0,
+          height: el?.offsetHeight || undefined,
+          firm: mark.look === 'exit',
+          soft: mark.look === 'rest' || mark.look === 'stash',
           rank: mark.selected
             ? 9
-            : (order[mark.look as keyof typeof order] ?? 0) / 100,
+            : (order[mark.look as keyof typeof order] ?? 0) / 100 +
+              (mark.chosen ? 3 : 0),
         };
       });
       const fixed = all
-        .filter((a) => a.mark.look === 'exit' || a.mark.look === 'transit')
+        .filter(
+          ({ mark }) =>
+            mark.look === 'exit' || mark.look === 'transit' || mark.chosen,
+        )
         .map(({ x, y, half }) => ({ x, y, width: 2 * half, height: 2 * half }));
       const codes = all
         .filter((a) => coded(a.mark) && a.box)
@@ -573,9 +701,10 @@ export function MapCanvas({
             a,
             body,
             x: a.x,
-            y: a.y,
+            // The initials of the people hang below the mark.
+            y: a.y + (a.mark.people ? 7 * scale : 0),
             width: (body.offsetWidth || 24) * scale,
-            height: 24 * scale,
+            height: (a.mark.people ? 40 : 26) * scale,
           };
         });
       spread(codes, fixed).forEach((to, i) => {
@@ -584,28 +713,91 @@ export function MapCanvas({
         body.style.left = (to?.x ?? 0) + 'px';
         body.style.top = (to?.y ?? 0) + 'px';
         if (to && (to.x || to.y))
-          lead(at(projection.forward(a.mark)), to, a.mark.color).addTo(leads);
+          lead(
+            at(projection.forward(a.mark)),
+            to,
+            a.mark.ring ?? a.mark.color,
+          ).addTo(leads);
         a.x += to?.x ?? 0;
         a.y += to?.y ?? 0;
         a.half = to ? width / 2 : 6 * scale;
         a.tall = to ? height / 2 : undefined;
       });
+      // The number of a stop sits at the corner of the mark it belongs to.
+      const places = all.filter((a) => a.mark.chosen || a.mark.look === 'exit');
+      for (const a of all) {
+        if (a.mark.look !== 'stop') continue;
+        const on = places.find((p) => Math.hypot(p.x - a.x, p.y - a.y) < 6),
+          body = a.box?.querySelector<HTMLElement>('.mark');
+        if (!body) continue;
+        // The corner that is furthest from everything else.
+        const corner =
+          on &&
+          [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ]
+            .map(([dx, dy]) => {
+              const x = dx! * (on.half + 3),
+                y = dy! * 14 * scale;
+              const near = all
+                .filter((o) => o !== a && o !== on && !o.soft)
+                .map((o) => Math.hypot(o.x - a.x - x, o.y - a.y - y));
+              return { x, y, room: Math.min(24 * scale, ...near) };
+            })
+            .reduce((best, c) => (c.room > best.room ? c : best));
+        body.style.left = (corner?.x ?? 0) + 'px';
+        body.style.top = (corner?.y ?? 0) + 'px';
+      }
       const named = all.filter((a) => a.el).sort((a, b) => b.rank - a.rank);
-      layNames(named, all, m.getSize().x).forEach((side, i) => {
-        named[i]!.el!.dataset.side = side ?? 'none';
+      const { x: width, y: height } = m.getSize();
+      const frame = box.current!.getBoundingClientRect();
+      const covers = [
+        ...(box
+          .current!.closest('.stage')
+          ?.querySelectorAll('.zoom, .toolset, .compass, .card, .hint') ?? []),
+      ].map((e) => {
+        const b = e.getBoundingClientRect();
+        return {
+          left: b.left - frame.left,
+          right: b.right - frame.left,
+          top: b.top - frame.top,
+          bottom: b.bottom - frame.top,
+        };
       });
+      const view = { left: 0, top: 0, right: width - side, bottom: height };
+      const seats = layNames(named, all, view, covers);
+      seats.forEach((to, i) => {
+        const el = named[i]!.el!;
+        el.dataset.side = to?.side ?? 'none';
+        el.style.setProperty('--far', (to?.far ?? 0) + 'px');
+      });
+      // Names of places give way to the names of marks.
+      const over = named.flatMap((a, i) =>
+        seats[i] ? a.el!.getBoundingClientRect() : [],
+      );
+      for (const place of box.current!.querySelectorAll('.place > span')) {
+        const at = place.getBoundingClientRect();
+        place.classList.toggle(
+          'covered',
+          over.some((o) => overlap(o, at)),
+        );
+      }
     };
     arrange();
-    m.on('zoomend', arrange);
+    // This comes after a zoom, too, and names depend on the edge of the view.
+    m.on('moveend', arrange);
     // The web font arrives in parts and changes the width of the names.
     const fonts = document.fonts as FontFaceSet | undefined;
     fonts?.addEventListener('loadingdone', arrange);
     return () => {
-      m.off('zoomend', arrange);
+      m.off('moveend', arrange);
       fonts?.removeEventListener('loadingdone', arrange);
       leads.remove();
     };
-  }, [marks, projection, map, size]);
+  }, [marks, projection, map, size, side]);
 
   useEffect(() => {
     for (const { marker } of drawn.current.values()) {

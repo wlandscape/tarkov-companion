@@ -1,0 +1,444 @@
+import { useMemo } from 'react';
+import { useApp } from '../context';
+import { useExit } from './choice';
+import { keyFacts } from '../data/keyFacts';
+import { keys, worths } from '../data/keys';
+import type { LayerName } from '../data/usePrefs';
+import type { Point } from '../../types/domain';
+import type { Book } from '../../types/raid';
+import { goalDone, progressOf } from '../logic/progress';
+import { dangerTiles, hues, keyTiles, looks, type Tile } from '../map/glyphs';
+import {
+  dangerNames,
+  goodsNames,
+  type Catalog,
+  type Danger,
+  type Goods,
+  type Lock,
+  type Loot,
+  type MapInfo,
+  type Spot,
+  type Stash,
+  type Task,
+} from '../types';
+
+/** Something on the map apart from tasks and exits. The map, the legend and
+ *  the list all draw it from this, so that it looks the same everywhere. */
+export interface Thing {
+  /** The same on every screen and with newer data, as long as it exists. */
+  id: string;
+  /** Shown while one of these is switched on. Listed under the first. */
+  layers: LayerName[];
+  look: 'lever' | 'key' | 'foe' | 'hazard' | 'closed' | 'loot';
+  tiles: Tile[];
+  color: string;
+  /** Not there in every raid, or only perhaps at this place. */
+  dashed?: boolean;
+  title: string;
+  /** Second line below the name on the map. */
+  note?: string;
+  /** Empty when nobody knows the place. */
+  spots: Spot[];
+  /** What it is, for the card and the list. */
+  lines: string[];
+  /** Tasks that need it, the chosen ones first. */
+  tasks?: Task[];
+  /** The chosen tasks or exit need it, so it is on the map in any case. */
+  urgent?: boolean;
+  /** It was put into the raid by hand. */
+  chosen?: boolean;
+  /** What is written on a key in the inventory. */
+  short?: string;
+}
+/** The rest is there to be avoided, or comes along with the exit. */
+export const choosable = (t: Thing) =>
+  t.spots.length > 0 && ['loot', 'key', 'foe'].includes(t.look);
+/** Numbers of stashes shift when the game adds one, so the place counts. */
+export const stashId = ({ x, y }: Stash) =>
+  'stash/' + Math.round(x) + '/' + Math.round(y);
+
+/** Unfinished tasks by the names of the keys they need. */
+export function keyNeeds(catalog: Catalog, book: Book, faction: string) {
+  const needs = new Map<string, Task[]>();
+  for (const task of catalog.tasks) {
+    const { status } = progressOf(book, task.id);
+    if (status === 'done') continue;
+    if (faction && task.faction !== 'Any' && task.faction !== faction) continue;
+    const names = new Set(
+      task.goals
+        .filter((g) => !goalDone(book, task, g))
+        .flatMap((g) => g.needs)
+        .filter((n) => n.role === 'key')
+        .flatMap((n) => n.names),
+    );
+    for (const n of names) needs.set(n, [...(needs.get(n) ?? []), task]);
+  }
+  return needs;
+}
+
+export const goodsText = (has: Partial<Record<Goods, number>>) =>
+  (Object.keys(goodsNames) as Goods[])
+    .filter((g) => has[g])
+    .map((g) => goodsNames[g] + has[g] + (g === 'hideout' ? 'か所' : ''));
+/** The two or three things that make a place worth the way. */
+const headline = (has: Partial<Record<Goods, number>>) =>
+  (
+    [
+      ['safe', '金庫'],
+      ['pc', 'PC'],
+      ['weapon', '武器箱'],
+      ['medical', '医療品'],
+      ['tool', '工具箱'],
+      ['supply', '補給箱'],
+      ['hideout', '素材'],
+    ] as const
+  )
+    .filter(([g]) => has[g])
+    .slice(0, 2)
+    .map(([g, name]) => name + has[g])
+    .join('・');
+
+/** Stands in for other players in PvE. */
+export const soldier = 'AIのPMC';
+
+const dangers: Record<Danger, string> = {
+  mine: '地雷は見えません。踏むと爆発し、撤去もできません。',
+  claymore: '通り道に向けて置かれた指向性の地雷です。前を横切ると爆発します。',
+  border:
+    'マップの外へ出ようとすると撃たれます。狙撃手は見えず、倒せません。すぐに引き返してください。',
+  mortar:
+    '砲撃が始まることがある範囲です。警告音が聞こえたら、建物の中へ入るか範囲の外へ出てください。',
+  trap: '罠が作動する場所です。',
+  sniper: '高い場所から狙ってくるScavが出現します。',
+};
+
+/** Names and numbers of the rooms in a circle that need a key. */
+function lockedRooms(l: Loot, map: MapInfo) {
+  const far = (p: Point) => Math.hypot(p.x - l.x, p.y - l.y),
+    radius = Math.max(0, ...(l.outline ?? []).map(far));
+  const rooms = new Set(
+    map.locks
+      .filter((d) => far(d) <= radius)
+      .map((d) => keys[d.key ?? '']?.[3])
+      .filter((r) => r !== undefined)
+      .sort((a, b) => a.localeCompare(b, 'ja', { numeric: true })),
+  );
+  return rooms.size ? ['鍵のかかった部屋：' + [...rooms].join('、')] : [];
+}
+
+const ownLayer = { rare: 'keyRare', good: 'keyGood', low: 'keyLow' } as const;
+/** One entry for each key, with all the doors that it opens. */
+export function keysOf(
+  locks: Lock[],
+  needs: Map<string, Task[]>,
+  planned: ReadonlySet<string>,
+  owned: ReadonlySet<string>,
+) {
+  const doors = new Map<string, Lock[]>();
+  for (const l of locks) doors.set(l.key, [...(doors.get(l.key) ?? []), l]);
+  return [...doors].map(([id, spots]): Thing => {
+    const { title, short } = spots[0]!,
+      [worth, inside] = keys[id] ?? ['low', ''],
+      [, uses] = keyFacts[id] ?? [],
+      tasks = [...(needs.get(title) ?? [])].sort(
+        (a, b) => Number(planned.has(b.id)) - Number(planned.has(a.id)),
+      );
+    return {
+      id: 'key/' + id,
+      // The first is the class, so that every key is listed once.
+      layers: [
+        ...(tasks.length ? (['keyTask'] as const) : []),
+        ...(tasks.length && worth === 'low' ? [] : [ownLayer[worth]]),
+        ...(owned.has(id) ? (['keyOwn'] as const) : []),
+      ],
+      look: 'key',
+      tiles: keyTiles(tasks.length > 0, worth),
+      color: tasks.length
+        ? hues.plain
+        : { rare: hues.item, good: hues.money, low: hues.quiet }[worth],
+      title,
+      short,
+      spots,
+      lines: [
+        (tasks.length ? 'タスクに必要な鍵' : '') +
+          (tasks.length && worth !== 'low' ? '、' : '') +
+          (tasks.length && worth === 'low' ? '' : worths[worth]),
+        ...(inside ? ['扉の先：' + inside + '。'] : []),
+        [short && '略称：' + short, uses && '使える回数：' + uses + '回']
+          .filter(Boolean)
+          .join('、'),
+      ],
+      tasks,
+      urgent: tasks.some((t) => planned.has(t.id)),
+    };
+  });
+}
+
+export function thingsOn(
+  map: MapInfo,
+  needs: Map<string, Task[]>,
+  planned: ReadonlySet<string>,
+  /** Title of the chosen exit. */
+  exit?: string,
+  chosen: ReadonlySet<string> = new Set(),
+  /** Ids of the keys that the player has. */
+  owned: ReadonlySet<string> = new Set(),
+): Thing[] {
+  const list = listed(map, needs, planned, owned, exit),
+    used = new Map<string, number>();
+  return list.map((t) => {
+    // Several groups of the same enemy can begin at the same place.
+    const n = (used.get(t.id) ?? 0) + 1,
+      id = n > 1 ? t.id + '/' + n : t.id;
+    used.set(t.id, n);
+    return { ...t, id, chosen: chosen.has(id) };
+  });
+}
+function listed(
+  map: MapInfo,
+  needs: Map<string, Task[]>,
+  planned: ReadonlySet<string>,
+  owned: ReadonlySet<string>,
+  exit?: string,
+): Thing[] {
+  return [
+    ...map.levers.map((l): Thing => ({
+      id: 'lever/' + l.title,
+      layers: ['lever'],
+      look: 'lever',
+      tiles: [{ glyph: 'lever', color: hues.act }],
+      color: hues.act,
+      title: l.title,
+      spots: [l],
+      lines: [l.does + '。'],
+      urgent: !!l.opens && l.opens === exit,
+    })),
+    ...map.loot.map((l): Thing => ({
+      id: 'loot/' + l.title,
+      layers: ['loot'],
+      look: 'loot',
+      tiles: [{ glyph: 'bag', color: hues.money }],
+      color: hues.money,
+      title: l.title,
+      note: headline(l.has),
+      spots: [l],
+      lines: [
+        goodsText(l.has).join('、'),
+        ...(l.note ? [l.note] : []),
+        ...lockedRooms(l, map),
+        l.by === 'guide'
+          ? '攻略サイトでも紹介されている場所です。'
+          : 'ゲームデータで、コンテナや素材が集まっている場所です。',
+      ],
+    })),
+    ...keysOf(map.locks, needs, planned, owned),
+    ...map.foes
+      .map((f): Thing => {
+        // In PvE, every raid has many of these. Only the certain ones are drawn.
+        const drawn = f.sure || !f.name.startsWith(soldier),
+          away = f.spots.length > 1,
+          [at] = f.spots;
+        return {
+          id:
+            'foe/' +
+            f.name +
+            (at ? '/' + Math.round(at.x) + '/' + Math.round(at.y) : ''),
+          layers: [f.sure ? 'sure' : 'boss'],
+          look: 'foe',
+          tiles: [{ glyph: 'boss', color: hues.danger, dark: !f.sure }],
+          color: hues.danger,
+          dashed: !f.sure || away,
+          title: f.name,
+          note:
+            (f.sure ? '確定' : Math.round(f.chance * 100) + '%') +
+            (away ? '・候補地点' : '') +
+            (f.time ? '・' + f.time : ''),
+          spots: drawn ? f.spots : [],
+          lines: f.lines,
+        };
+      })
+      .sort((a, b) => Number(!a.spots.length) - Number(!b.spots.length)),
+    ...(Object.keys(dangerNames) as Danger[]).flatMap((kind): Thing[] => {
+      const spots = map.hazards.filter((h) => h.kind === kind && h.n);
+      return spots.length
+        ? [
+            {
+              id: 'hazard/' + kind,
+              layers: ['hazard'],
+              look: 'hazard',
+              tiles: [dangerTiles[kind]],
+              color: hues.danger,
+              dashed: kind === 'mortar' || kind === 'sniper',
+              title: dangerNames[kind],
+              spots,
+              lines: [dangers[kind]],
+            },
+          ]
+        : [];
+    }),
+    ...map.closed.map((c): Thing => ({
+      id: 'closed/' + c.title,
+      layers: ['closed'],
+      look: 'closed',
+      tiles: [{ glyph: 'closed', color: hues.danger, dark: true }],
+      color: hues.danger,
+      title: c.title,
+      spots: c.spots,
+      lines: [c.text + '。'],
+    })),
+  ];
+}
+
+export function useThings() {
+  const { catalog, map, plan, planned, prefs, spots, ownKeys } = useApp();
+  const { faction } = prefs.player,
+    exit = useExit()?.title;
+  const needs = useMemo(
+    () => keyNeeds(catalog, plan, faction),
+    [catalog, plan, faction],
+  );
+  return useMemo(
+    () => (map ? thingsOn(map, needs, planned, exit, spots, ownKeys) : []),
+    [map, needs, planned, exit, spots, ownKeys],
+  );
+}
+
+/** Something that was put into the raid by hand, as the lists show it. */
+export interface Choice {
+  id: string;
+  title: string;
+  /** What to expect there, or where it is. */
+  note: string;
+  spots: Spot[];
+  /** One of the places is enough, as nobody knows which one it is. */
+  any?: boolean;
+  /** Missing for a stash, which has a mark of its own. */
+  thing?: Thing;
+  stash?: Stash;
+}
+export function choicesOf(
+  map: MapInfo,
+  things: Thing[],
+  chosen: ReadonlySet<string>,
+): Choice[] {
+  return [
+    ...things
+      .filter((t) => chosen.has(t.id) && choosable(t))
+      .map((t): Choice => ({
+        id: t.id,
+        title: t.title,
+        note:
+          t.look === 'key'
+            ? [...new Set(t.spots.map((s) => s.place).filter(Boolean))].join(
+                '、',
+              )
+            : (t.note ?? ''),
+        spots: t.spots,
+        any: t.look === 'foe',
+        thing: t,
+      })),
+    ...(map.stashes ?? [])
+      .filter((s) => chosen.has(stashId(s)))
+      .map((s): Choice => ({
+        id: stashId(s),
+        title: '隠しスタッシュ' + s.n,
+        note: s.title,
+        spots: [s],
+        stash: s,
+      })),
+  ];
+}
+/** The chosen places in one line. Stashes share their name. */
+export function choiceText(choices: Choice[]) {
+  const stashes = choices.flatMap((c) => c.stash?.n ?? []);
+  return [
+    ...choices.filter((c) => c.thing).map((c) => c.title),
+    ...(stashes.length ? ['隠しスタッシュ' + stashes.join('・')] : []),
+  ].join('、');
+}
+export function useChoices() {
+  const { map, spots } = useApp();
+  const things = useThings();
+  return useMemo(
+    () => (map ? choicesOf(map, things, spots) : []),
+    [map, things, spots],
+  );
+}
+/** Whether the map leaves out what was not chosen, for each kind. */
+export function useAlone() {
+  const { prefs, plan } = useApp();
+  return prefs.alone ?? plan.start !== null;
+}
+
+/** The mark of a layer, as the legend and the lists show it. */
+export const layerTiles: Partial<
+  Record<
+    LayerName,
+    {
+      look: Thing['look'] | 'exit' | 'transit';
+      tiles: Tile[];
+      color: string;
+      dashed?: boolean;
+    }
+  >
+> = {
+  exit: {
+    look: 'exit',
+    tiles: [{ glyph: 'run', color: hues.exit }],
+    color: hues.exitFrame,
+  },
+  scav: {
+    look: 'exit',
+    tiles: [{ glyph: 'run', color: hues.quiet }],
+    color: hues.exitFrame,
+  },
+  transit: {
+    look: 'transit',
+    tiles: [{ glyph: 'transit', color: hues.way }],
+    color: hues.way,
+  },
+  lever: {
+    look: 'lever',
+    tiles: [{ glyph: 'lever', color: hues.act }],
+    color: hues.act,
+  },
+  loot: {
+    look: 'loot',
+    tiles: [{ glyph: 'bag', color: hues.money }],
+    color: hues.money,
+  },
+  keyTask: { look: 'key', tiles: keyTiles(true, 'low'), color: hues.plain },
+  // The ones that the player has keep the marks of their class.
+  keyOwn: {
+    look: 'key',
+    tiles: [
+      { glyph: 'star', color: hues.item },
+      { glyph: 'coins', color: hues.money },
+    ],
+    color: hues.plain,
+  },
+  keyRare: { look: 'key', tiles: keyTiles(false, 'rare'), color: hues.item },
+  keyGood: { look: 'key', tiles: keyTiles(false, 'good'), color: hues.money },
+  keyLow: { look: 'key', tiles: keyTiles(false, 'low'), color: hues.quiet },
+  sure: {
+    look: 'foe',
+    tiles: [{ glyph: 'boss', color: looks.sure[1] }],
+    color: hues.danger,
+  },
+  boss: {
+    look: 'foe',
+    tiles: [{ glyph: 'boss', color: looks.boss[1], dark: true }],
+    color: hues.danger,
+    dashed: true,
+  },
+  hazard: {
+    look: 'hazard',
+    tiles: [{ glyph: 'hazard', color: looks.hazard[1] }],
+    color: hues.danger,
+  },
+  closed: {
+    look: 'closed',
+    tiles: [{ glyph: 'closed', color: looks.closed[1], dark: true }],
+    color: hues.danger,
+  },
+};

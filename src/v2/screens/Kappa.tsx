@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useApp } from '../context';
 import { kappaView } from '../logic/kappa';
 import { countOf, progressOf, setCount } from '../logic/progress';
@@ -8,7 +8,8 @@ import { go } from '../ui/route';
 /** A side view of the long goal. Planning a raid does not depend on it. */
 export function Kappa() {
   const { catalog, book, player, verdicts, change, map } = useApp();
-  const [rest, only] = useState(false);
+  const { view: kept, setView } = useApp();
+  const { missing } = kept.tasks;
   const view = useMemo(
     () => kappaView(catalog, book, player),
     [catalog, book, player],
@@ -20,7 +21,7 @@ export function Kappa() {
       </p>
     );
   const have = view.items.filter((i) => i.have).length,
-    items = rest ? view.items.filter((i) => !i.have) : view.items;
+    items = missing ? view.items.filter((i) => !i.have) : view.items;
   const finished = progressOf(book, view.collector.id).status === 'done';
   return (
     <div className="kappa">
@@ -106,8 +107,12 @@ export function Kappa() {
         <label className="inline">
           <input
             type="checkbox"
-            checked={rest}
-            onChange={(e) => only(e.target.checked)}
+            checked={missing}
+            onChange={(e) =>
+              setView({
+                tasks: { ...kept.tasks, missing: e.target.checked },
+              })
+            }
           />
           未入手のアイテムだけを表示
         </label>

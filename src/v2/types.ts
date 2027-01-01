@@ -1,3 +1,4 @@
+import type { Closed } from './data/closed';
 import type { GameMap, Point } from '../types/domain';
 
 export const kinds = {
@@ -38,11 +39,18 @@ export interface Spot extends Point {
   title: string;
   altitude?: number;
   floor?: string;
+  /** The floor as people in the building count it, where the map has another
+   *  name for it. */
+  storey?: string;
+  /** Building, floor and room. */
+  place?: string;
   candidate?: boolean;
   outline?: Point[];
 }
 export interface Goal {
   id: string;
+  /** Building, floor and room. */
+  place?: string;
   kind: Kind;
   text: string;
   count: number;
@@ -50,6 +58,8 @@ export interface Goal {
   /** Empty when the goal is not tied to a map. */
   maps: string[];
   notes: string[];
+  /** When it has to be done, such as "夜のみ". Missing for most goals. */
+  time?: string;
   needs: Need[];
   spots: Spot[];
   /** The keys or maps differ from the data because the wiki is right. */
@@ -91,17 +101,54 @@ export interface Trader {
 }
 export interface Exit extends Spot {
   faction: 'pmc' | 'scav' | 'shared';
-  /** A PMC and a Scav have to leave together. */
-  coop?: boolean;
+  /** An exit for PMCs that Scavs can use as well, without helping. */
+  scav?: boolean;
+  /** Kinds of things it takes, the most telling one first. */
+  ways?: Way[];
+  /** What each player pays. */
+  price?: string;
+  /** The terms in a few words, for the map. */
+  brief?: string;
+  /** There are raids in which it cannot be used at all. */
+  unsure?: boolean;
   /** What it takes to use this exit, as sentences without a full stop. */
   needs?: string[];
+  /** What to do there, one step after another, written in the same way. */
+  steps?: string[];
+  /** What to bring. */
+  bring?: string[];
+  /** Areas a raid has to begin in. Missing: wherever it began. */
+  from?: string[];
   /** Name in the English game where it differs from the Japanese one. */
   english?: string;
 }
-export const sideOf = ({ faction, coop }: Exit) =>
-  coop
-    ? 'PMCとScavの協力'
-    : { pmc: 'PMC', shared: 'PMCとScav', scav: 'Scav' }[faction];
+/** Names of the kinds, in the order in which lists show them. */
+export const wayNames = {
+  car: '車',
+  paid: '有料',
+  item: 'アイテム',
+  flare: 'フレアを撃つ',
+  power: '電源・レバー',
+  coop: 'Scavと協力',
+  lit: '緑フレア点灯時のみ',
+  other: 'その他の条件',
+} as const;
+export type Way = keyof typeof wayNames;
+/** "車 5,000₽", "電源・レバー、アイテム". Empty for an exit without terms. */
+export const termsOf = ({ ways = [], price }: Exit) =>
+  ways
+    .map((w) =>
+      price && (w === 'car' || w === 'paid')
+        ? wayNames[w] + ' ' + price
+        : wayNames[w],
+    )
+    .join('、');
+export const sideOf = ({ faction, ways, scav }: Exit) =>
+  ways?.includes('coop')
+    ? 'PMCとScav（協力）'
+    : scav
+      ? 'PMCとScav'
+      : { pmc: 'PMC', shared: 'PMCとScav', scav: 'Scav' }[faction];
 /** A way to another map. */
 export interface Transit extends Spot {
   to?: string;
@@ -117,32 +164,100 @@ export interface Boss {
   chance: number;
   spots: Spot[];
 }
+/** A locked door. Its title is the name of the key, its key the item id. */
+export interface Lock extends Spot {
+  /** Id of the key. */
+  key: string;
+  /** What is written on the key in the inventory. */
+  short?: string;
+}
+/** A lever, switch or button. */
+export interface Lever extends Spot {
+  /** What it does, as a sentence. */
+  does: string;
+  /** Title of the exit that cannot be used without it. */
+  opens?: string;
+}
+export const dangerNames = {
+  mine: '地雷原',
+  claymore: 'クレイモア',
+  border: 'マップ境界の狙撃手',
+  mortar: '砲撃範囲',
+  trap: '罠',
+  sniper: '狙撃手のScav',
+} as const;
+export type Danger = keyof typeof dangerNames;
+export interface Hazard extends Spot {
+  kind: Danger;
+  /** How many places close by the mark stands for. Missing: no own mark. */
+  n?: number;
+}
+/** Enemies that come together, at one of several places. */
+export interface Foe {
+  name: string;
+  /** Chance that they appear in a raid, from 0 to 1. */
+  chance: number;
+  /** They are there in every raid. */
+  sure: boolean;
+  /** When they come, if they do not come at any time. */
+  time?: string;
+  /** Empty when the data does not know a place. */
+  spots: Spot[];
+  /** Number of people, when they come, and so on, as sentences. */
+  lines: string[];
+}
+export const goodsNames = {
+  safe: '金庫',
+  pc: 'PC',
+  weapon: '武器箱',
+  tool: '工具箱',
+  medical: '医療品の箱',
+  supply: '補給クレート',
+  hideout: 'ハイドアウト用の素材',
+} as const;
+export type Goods = keyof typeof goodsNames;
+/** A place that is worth searching. The outline is its rough extent. */
+export interface Loot extends Spot {
+  has: Partial<Record<Goods, number>>;
+  /** Whether guides name it, or only the game data shows it. */
+  by: 'guide' | 'data';
+  note?: string;
+}
 export interface MapInfo extends GameMap {
   key: string;
   /** Degrees that turn world axes to the usual north-up maps. */
   turn: number;
   minutes: number;
+  /** Length of a raid at night, where it is another one. */
+  nightMinutes?: number;
   players: string;
   dots: number[];
   faint: number[];
   places: (Point & { name: string })[];
   exits: Exit[];
   transits: Transit[];
-  locks: Spot[];
-  hazards: Spot[];
+  locks: Lock[];
+  levers: Lever[];
+  /** Ways that are blocked, or that need something else than a key. */
+  closed: Closed[];
+  hazards: Hazard[];
   stashes?: Stash[];
+  loot: Loot[];
+  /** One place per boss and zone, for the tasks that ask to kill them. */
   bosses: Boss[];
+  /** The same and all other enemies as they are shown on the map. */
+  foes: Foe[];
 }
 export interface Catalog {
   /** Raised when names or links that `normalize` writes change. */
-  version: 2;
+  version: 3;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 2,
+  version: 3,
   updated: 0,
   maps: [],
   tasks: [],

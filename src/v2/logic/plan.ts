@@ -7,6 +7,11 @@ import type { Verdict } from './unlock';
 export const outside = (goal: Goal) =>
   ['give', 'build', 'other'].includes(goal.kind);
 
+/** The hours that some of these goals are bound to, each once. */
+export const timesOf = (goals: Goal[]) => [
+  ...new Set(goals.flatMap((g) => g.time ?? [])),
+];
+
 /** Goals of this map, done or not, including goals that work on any map. */
 export const goalsAt = (task: Task, mapId: string) =>
   task.goals.filter(
@@ -148,11 +153,15 @@ export const carried: Role[] = ['key', 'weapon', 'mod', 'gear', 'tool'];
 const plain = (name: string) => name.replace(/ ×[\d,]+$/, '');
 /** Every name the app itself can write into the checklist. */
 export const packNames = (catalog: Catalog) =>
-  new Set(
-    catalog.tasks.flatMap((t) =>
+  new Set([
+    ...catalog.tasks.flatMap((t) =>
       t.goals.flatMap((g) => g.needs.map((n) => packLabel(n, 1))),
     ),
-  );
+    ...catalog.maps.flatMap((m) => [
+      ...m.exits.flatMap((e) => e.bring ?? []),
+      ...m.locks.map((l) => l.title),
+    ]),
+  ]);
 /**
  * Ticks and hand-written entries share one list. A ticked entry with a name
  * the app writes itself is a leftover tick of another plan, unless the user
@@ -163,9 +172,11 @@ export function splitChecklist(
   rows: PackRow[],
   names: Set<string>,
   typed: string[],
+  /** What the exit takes, and the keys chosen by hand. */
+  bring: string[] = [],
 ) {
-  const labels = new Set(rows.map((r) => r.label)),
-    bases = new Set(rows.map((r) => plain(r.label)));
+  const labels = new Set([...rows.map((r) => r.label), ...bring]),
+    bases = new Set([...labels].map(plain));
   return {
     packed: new Set(
       book.checklist

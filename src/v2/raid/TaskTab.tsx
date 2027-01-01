@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Search, Share2 } from 'lucide-react';
+import { ChevronDown, Search, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { noFilter, useApp } from '../context';
 import {
@@ -11,24 +11,28 @@ import {
 } from '../logic/plan';
 import { progressOf, revertProgress, setProgress } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
+import { Shots } from '../pictures/Shots';
 import type { Task } from '../types';
 import {
   Code,
   Dialog,
-  GuestTag,
+  People,
+  PersonFilter,
+  Pick,
   Kinds,
   Segmented,
   StateTag,
+  TaskHours,
   TaskMarks,
   TraderTag,
   WikiLink,
   PictureLink,
-  useTrader,
 } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
 import { Share } from './Share';
+import { ChosenSpots } from './Spots';
 
 /** Runs once for each press on a mark whose task is in the given list. */
 function useAsked(tasks: Task[], found: (index: number) => void) {
@@ -51,7 +55,6 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
   useEffect(() => {
     if (at) row.current?.scrollIntoView?.({ block: 'nearest' });
   }, [at]);
-  const { color } = useTrader(task.trader);
   if (!map) return null;
   const { chosen, status } = progressOf(book, task.id),
     goals = goalsAt(task, map.id),
@@ -71,17 +74,11 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
       onPointerLeave={() => warm('')}
     >
       <div className="task-head">
-        <button
-          type="button"
-          role="checkbox"
-          className="pick"
-          aria-checked={chosen}
-          aria-label={task.name + 'をレイドに追加する'}
-          style={chosen ? { background: color, borderColor: color } : undefined}
-          onClick={() => put([task], !chosen)}
-        >
-          {chosen && <Check />}
-        </button>
+        <Pick
+          name={task.name}
+          on={app.holds(task.id)}
+          change={(on) => put([task], on)}
+        />
         <button
           type="button"
           className="task-name"
@@ -99,11 +96,14 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
             <span>
               <Code task={task} />
               {task.name}
-              <GuestTag task={task} />
+              <People task={task} />
               <TaskMarks task={task} />
             </span>
             <span className="result-info">
               <TraderTag id={task.trader} />
+              <TaskHours
+                goals={status === 'done' ? goals : goalsOn(task, map.id, book)}
+              />
               {state && <StateTag state={state} />}
               {!open && (
                 <Kinds
@@ -147,17 +147,31 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
             </>
           )}
           <PictureLink task={task} />
+          <Shots on={app.codes.get(task.id)!} name={task.name} />
           <div className="row">
-            <Segmented
-              label={task.name + 'の状態'}
-              value={status}
-              options={[
-                ['open', '未受注'],
-                ['active', '受注中'],
-                ['done', '完了'],
-              ]}
-              change={(s) => app.setStatus(task, s)}
-            />
+            {app.guests.has(task.id) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (app.mates.needs.get(task.id)!.includes(''))
+                    app.guide([task], false);
+                  app.choose([task], true);
+                }}
+              >
+                自分のタスクにする
+              </button>
+            ) : (
+              <Segmented
+                label={task.name + 'の状態'}
+                value={status}
+                options={[
+                  ['open', '未受注'],
+                  ['active', '受注中'],
+                  ['done', '完了'],
+                ]}
+                change={(s) => app.setStatus(task, s)}
+              />
+            )}
             <button type="button" onClick={() => go('tasks/' + task.id)}>
               詳細を見る
             </button>
@@ -300,7 +314,11 @@ export function TaskTab() {
       ).length;
     const byUse = (a: Task, b: Task) => pointed(b) - pointed(a);
     const here = catalog.tasks.filter((t) => belongsTo(t, mapId, book));
-    const chosen = here.filter((t) => progressOf(book, t.id).chosen);
+    const chosen = here
+      .filter((t) => progressOf(book, t.id).chosen)
+      .sort(
+        (a, b) => Number(app.guests.has(a.id)) - Number(app.guests.has(b.id)),
+      );
     const free = here.filter((t) => !progressOf(book, t.id).chosen);
     const has = (t: Task, s: string) => verdicts.get(t.id)?.state === s;
     const wanted = (t: Task) =>
@@ -323,7 +341,7 @@ export function TaskTab() {
           has(t, 'active') && !belongsTo(t, mapId, book) && anywhere(t, book),
       ),
     };
-  }, [map, catalog, book, app.book, verdicts, state.friends]);
+  }, [map, catalog, book, app.book, app.guests, verdicts, state.friends]);
   // Goals only count in the game once the trader has handed out the task.
   const waiting = lists.chosen.filter(
     (t) => progressOf(book, t.id).status === 'open',
@@ -396,7 +414,7 @@ export function TaskTab() {
       {!prefs.known && (
         <section className="setup">
           <p>
-            プレイヤーレベルとトレーダーのLLを入力すると、受注可能なタスクを見分けられます。入力した内容はこのブラウザだけに保存され、ほかの人の画面には影響しません。入力しなくても、すべてのタスクを利用できます。
+            プレイヤーレベルとトレーダーのLLを入力すると、受注可能なタスクを見分けられます。
           </p>
           <div className="row">
             <button type="button" onClick={() => edit(true)}>
@@ -426,19 +444,28 @@ export function TaskTab() {
           </div>
         </Dialog>
       )}
-      <Group title="レイドに追加したタスク" tasks={lists.chosen} limit={99} />
-      {lists.chosen.length > 0 && (
-        <button type="button" className="share" onClick={() => share(true)}>
-          <Share2 />
-          仲間に共有する
-        </button>
-      )}
+      <PersonFilter />
+      <Group
+        title="レイドに追加したタスク"
+        tasks={lists.chosen.filter((t) => app.shownFor(t.id))}
+        limit={99}
+      />
+      <ChosenSpots />
+      {(lists.chosen.length > 0 ||
+        app.spots.size > 0 ||
+        prefs.team.length > 0) &&
+        !app.live.code && (
+          <button type="button" className="share" onClick={() => share(true)}>
+            <Share2 />
+            仲間に共有する
+          </button>
+        )}
       {sharing && <Share close={() => share(false)} />}
       {waiting.length > 0 && (
         <p className="note waiting">
           <span>
             未受注のタスクが{waiting.length}
-            件あります。自分のタスクは、レイド前にトレーダーから受注してください。
+            件あります。レイド前にトレーダーから受注してください。
           </span>
           <button
             type="button"
@@ -472,7 +499,7 @@ export function TaskTab() {
       )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
-          左のボックスを選択すると、タスクをレイドに追加できます。「S12」などの番号はタスクごとに決まっていて、誰の画面でも同じです。地図のアイコンにも表示されます。
+          ボックスを選択すると、タスクをレイドに追加できます。「S12」などの番号は地図のアイコンと同じで、仲間の画面でも共通です。
           {lists.active.length > 1 && (
             <button
               type="button"

@@ -3,7 +3,7 @@ import { correct } from '../../src/v2/data/fixes';
 import { normalize } from '../../src/v2/data/normalize';
 import pictures from '../../src/v2/data/stash-pictures.json';
 import { photoOf } from '../../src/v2/raid/StashLook';
-import { sideOf } from '../../src/v2/types';
+import { sideOf, termsOf } from '../../src/v2/types';
 import { catalog, customs, factory, raw } from './fixture';
 
 const trailer = '5913611c86f77479e0084092',
@@ -112,8 +112,11 @@ it('tells what an exit takes, who may use it and its English name', () => {
   expect(exit('Alpinist').needs?.[0]).toMatch('Red Rebel');
   const boiler = exit('ex_customs_coop_boiler', { faction: 'shared' });
   expect([sideOf(boiler), boiler.needs]).toEqual([
-    'PMCとScavの協力',
-    ['PMCとScavが一緒に脱出する必要があります'],
+    'PMCとScav（協力）',
+    [
+      'PMCとScavが一緒に脱出する必要があります',
+      '煙突が2本あるボイラー棟の地下にあります',
+    ],
   ]);
   // Both sides may use it, each on their own.
   expect(sideOf(exit('EXFIL_vent', { faction: 'shared' }))).toBe('PMCとScav');
@@ -126,6 +129,73 @@ it('tells what an exit takes, who may use it and its English name', () => {
       .maps.find((m) => m.id === customs)!
       .exits.map((e) => e.english),
   ).toEqual(['UN Checkpoint', undefined]);
+});
+it('sorts exits into kinds and names the price of each player', () => {
+  const exit = (name: string, more: object = {}) => {
+    const data = raw();
+    data.items_ja = {
+      ...data.items_ja,
+      '5449016a4bdc2d6f028b456f Name': 'ルーブル',
+      'note Name': '秘密のメモ',
+    } as typeof data.items_ja;
+    const map = data.maps.maps[customs]! as { extracts: object[] };
+    map.extracts = [
+      { name, faction: 'pmc', position: { x: 0, y: 0, z: 0 }, ...more },
+    ];
+    return normalize(data).maps.find((m) => m.id === customs)!.exits[0]!;
+  };
+  const fee = (count: number) => ({
+    transferItem: { item: '5449016a4bdc2d6f028b456f', count },
+  });
+  const car = exit('ex_customs_pmc_auto', fee(5000));
+  expect([car.ways, car.price, termsOf(car)]).toEqual([
+    ['car'],
+    '5,000₽',
+    '車 5,000₽',
+  ]);
+  expect(car.needs?.slice(0, 2)).toEqual([
+    '1人につき5,000₽（ルーブル）が必要です',
+    '車がないレイドもあります',
+  ]);
+  expect([car.brief, car.unsure]).toEqual(['5,000₽/人', true]);
+  // Shoreline and Ground Zero have their car in every raid.
+  expect(exit('Shorl_V-Ex', fee(5000)).unsure).toBeUndefined();
+  expect(termsOf(exit('new one', fee(100)))).toBe('有料 100₽');
+  expect(
+    termsOf(exit('new one', { transferItem: { item: 'note', count: 1 } })),
+  ).toBe('アイテム');
+  expect(exit('ex_customs_pmc_zb1013', { switches: [{}] }).ways).toEqual([
+    'power',
+    'item',
+  ]);
+  expect(exit('new one', { switches: [{}] }).ways).toEqual(['power']);
+  expect(exit('ex_customs_coop_boiler').ways).toEqual(['coop']);
+  const lit = exit('ZB-014');
+  expect([lit.ways, lit.brief, lit.unsure]).toEqual([
+    ['lit', 'item'],
+    '緑フレア点灯時のみ＋鍵',
+    true,
+  ]);
+  const fired = exit('wood_sniper_exit');
+  expect([fired.ways, fired.brief, fired.unsure]).toEqual([
+    ['flare'],
+    '緑フレアを撃つ',
+    undefined,
+  ]);
+  expect(exit('Crossroads').ways).toEqual([]);
+});
+it('accepts any of several keys where a goal has more than one place', () => {
+  const { goal } = correct({
+    id: '6a8826a6bf5264603897739a',
+    requiredKeys: null,
+  } as Parameters<typeof correct>[0]);
+  expect(goal.requiredKeys).toEqual([
+    ['63a3a93f8a56922e82001f5d', '64ccc25f95763a1ae376e447'],
+  ]);
+  const bridge = correct({ id: '63ab727b1287ef0b827d0c95' } as Parameters<
+    typeof correct
+  >[0]);
+  expect(bridge.note).toContain('無線送信機');
 });
 it('links each stash to its own photo', () => {
   for (const [map, rows] of Object.entries(pictures)) {

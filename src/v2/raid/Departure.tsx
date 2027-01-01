@@ -15,70 +15,25 @@ import {
   Code,
   Counter,
   Dialog,
-  GuestTag,
+  People,
+  PersonFilter,
   TraderTag,
   WikiLink,
+  Hours,
 } from '../ui/parts';
 import { clock, useNow } from '../ui/useNow';
 import { GoalLine } from './GoalLine';
 import { usePack } from './PackTab';
-import { useExit } from './RouteTab';
-
-/** The exit can still change in the raid, once the starting point is known. */
-function ExitChoice() {
-  const { map, book, change } = useApp();
-  const exit = useExit();
-  if (!map) return null;
-  const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
-  const titles = (scav: boolean) =>
-    map.exits
-      .filter((e) => (e.faction === 'scav') === scav)
-      .map((e) => e.title);
-  const choices = [...new Set(titles(false))],
-    scav = [...new Set(titles(true))].filter((t) => !choices.includes(t));
-  return (
-    <label className="grow">
-      脱出地点
-      <select
-        value={exit?.title ?? ''}
-        onChange={(e) => {
-          const title = e.target.value;
-          change((b) => ({ ...b, exit: title, raidMap: map.id, minutes }));
-        }}
-      >
-        <option value="">未定</option>
-        {choices.map((title) => (
-          <option key={title}>{title}</option>
-        ))}
-        {scav.length > 0 && (
-          <optgroup label="Scav">
-            {scav.map((title) => (
-              <option key={title}>{title}</option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-    </label>
-  );
-}
-function ExitNeeds() {
-  const exit = useExit();
-  if (!exit?.needs?.length) return null;
-  return <p className="exit-needs">{exit.needs.join('。') + '。'}</p>;
-}
+import { CrewPlan } from './CrewPlan';
+import { ExitChoice, ExitNeeds, StartPoint } from './Exits';
+import { LiveSpots } from './Spots';
 
 /** Exit, time and the start button stay visible below the plan. */
 export function Departure() {
-  const { map, book, change, planned, survey } = useApp();
-  const { rows, packed } = usePack();
+  const { map, book, change, planned, survey, spots, setPrefs } = useApp();
+  const { missing } = usePack();
   if (!map) return null;
   const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
-  const missing = rows.filter(
-    (r) =>
-      (r.role === 'key' || r.role === 'tool') &&
-      !r.optional &&
-      !packed.has(r.label),
-  ).length;
   return (
     <div className="departure">
       <div className="fields">
@@ -106,6 +61,7 @@ export function Departure() {
           />
         </label>
       </div>
+      <CrewPlan />
       <ExitNeeds />
       <button
         type="button"
@@ -113,6 +69,7 @@ export function Departure() {
         onClick={() => {
           const start = Date.now();
           survey();
+          setPrefs({ seen: [] });
           change((b) => ({
             ...b,
             start,
@@ -123,9 +80,15 @@ export function Departure() {
         }}
       >
         レイド開始
-        {planned.size > 0 && (
+        {planned.size + spots.size > 0 && (
           <span>
-            {planned.size}件{missing > 0 && '・未準備' + missing + '点'}
+            {[
+              planned.size && 'タスク' + planned.size + '件',
+              spots.size && '地点' + spots.size + 'か所',
+              missing && '未準備' + missing + '点',
+            ]
+              .filter(Boolean)
+              .join('・')}
           </span>
         )}
       </button>
@@ -145,26 +108,15 @@ export function Remaining() {
   );
 }
 
-/** Always in the header: the time left, or the time the next raid will have. */
+/** The clock of a running raid, where its own panel is not in view. */
 export function RaidTime() {
-  const { map, book, turn } = useApp();
-  if (!map) return null;
-  const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
+  const { book, turn } = useApp();
+  if (!book.start) return null;
   return (
-    <a
-      className={'timer' + (book.start ? ' on' : '')}
-      href="#/raid"
-      onClick={() => turn('plan')}
-    >
+    <a className="timer" href="#/raid" onClick={() => turn('plan')}>
       <Timer />
-      <span className="hidden-text">
-        {book.start ? 'レイドの残り時間' : 'レイドの時間'}
-      </span>
-      {book.start ? (
-        <Remaining />
-      ) : (
-        <span className="remaining">{clock(minutes * 60000)}</span>
-      )}
+      <span className="hidden-text">レイドの残り時間</span>
+      <Remaining />
     </a>
   );
 }
@@ -208,7 +160,9 @@ export function RaidHead() {
         </button>
       ) : (
         <>
+          <StartPoint />
           <ExitChoice />
+          <CrewPlan />
           <ExitNeeds />
         </>
       )}
@@ -233,7 +187,7 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
     show(spot, 'task');
   };
   const floor = (s: (typeof spots)[number]) =>
-    s.floor && s.floor !== '1F' && <small>{s.floor}</small>;
+    !goal.place && s.floor && s.floor !== '1F' && <small>{s.floor}</small>;
   const needs = goal.needs.filter((n) => n.role !== 'hand');
   return (
     <li className={'live-goal' + (goalDone(plan, task, goal) ? ' met' : '')}>
@@ -247,7 +201,7 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
               next(turn + 1);
             }}
           >
-            {places[0]![0]}–{places.at(-1)![0]}
+            {places[0]![0]}〜{places.at(-1)![0]}
           </button>
         ) : (
           places.map(([letter, s]) => (
@@ -269,7 +223,9 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
         <span className="live-text">
           {goal.optional && <em>任意 </em>}
           {goal.text}
+          <Hours goal={goal} />
         </span>
+        {goal.place && <span className="goal-place">場所：{goal.place}</span>}
         {goal.notes.length > 0 && (
           <span className="goal-notes">{goal.notes.join('、')}</span>
         )}
@@ -285,11 +241,14 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
   );
 }
 
-/** Tasks of the running raid. Finished ones shrink and move to the end. */
+/** Tasks of the running raid, the own ones first. Finished ones shrink and
+ *  move to the end. */
 export function Running() {
-  const { map, plan, catalog, planned } = useApp();
+  const { map, plan, catalog, planned, shownFor, guests, spots } = useApp();
   const { rows } = usePack();
-  const tasks = catalog.tasks.filter((t) => planned.has(t.id)),
+  const tasks = catalog.tasks.filter(
+      (t) => planned.has(t.id) && shownFor(t.id),
+    ),
     goals = (t: Task) => goalsAt(t, map?.id ?? '');
   const over = (t: Task) =>
     goals(t).every((g) => g.optional || goalDone(plan, t, g));
@@ -299,13 +258,18 @@ export function Running() {
   );
   return (
     <>
-      {!tasks.length && (
+      <PersonFilter />
+      {!tasks.length && !spots.size && (
         <p className="note lead">
           このマップで進めるタスクは追加されていません。「タスク」タブから追加できます。
         </p>
       )}
       {[...tasks]
-        .sort((a, b) => Number(over(a)) - Number(over(b)))
+        .sort(
+          (a, b) =>
+            Number(over(a)) - Number(over(b)) ||
+            Number(guests.has(a.id)) - Number(guests.has(b.id)),
+        )
         .map((t) => (
           <section
             className={'live-task' + (over(t) ? ' over' : '')}
@@ -315,7 +279,7 @@ export function Running() {
               <Code task={t} />
               <span className="grow">
                 {t.name}
-                <GuestTag task={t} />
+                <People task={t} />
               </span>
               {t.pictures && (
                 <a
@@ -339,6 +303,7 @@ export function Running() {
             </ul>
           </section>
         ))}
+      <LiveSpots />
       {finds.length > 0 && (
         <section className="group">
           <h3>レイド内で入手するアイテム</h3>
@@ -356,10 +321,18 @@ export function Running() {
 }
 
 export function RaidEnd() {
+  const { book, map, openMap } = useApp();
   const [ending, end] = useState(false);
   return (
     <div className="departure">
-      <button type="button" className="start" onClick={() => end(true)}>
+      <button
+        type="button"
+        className="start"
+        onClick={() => {
+          if (map?.id !== book.raidMap) openMap(book.raidMap);
+          end(true);
+        }}
+      >
         レイドを終了して記録する
       </button>
       {ending && <Finish close={() => end(false)} />}
@@ -396,12 +369,20 @@ export function useAwake(on: boolean) {
 /** Records the raid: progress is kept, finished tasks open new ones. */
 function Finish({ close }: { close: () => void }) {
   const app = useApp();
-  const { book, catalog, planned, change, state, store, prefs, verdicts } = app;
-  const { judged } = app;
+  const { book, catalog, planned, change, state, prefs, verdicts } = app;
+  const { judged, guests, plan, guide } = app;
   // Teammates record their own tasks themselves.
   const tasks = catalog.tasks.filter(
-    (t) => planned.has(t.id) && !prefs.guests[t.id],
+    (t) => planned.has(t.id) && !guests.has(t.id),
   );
+  const helped = catalog.tasks.filter((t) => {
+    const goals = goalsAt(t, book.raidMap);
+    return (
+      guests.has(t.id) &&
+      goals.some((g) => goalDone(plan, t, g)) &&
+      goals.every((g) => g.optional || goalDone(plan, t, g))
+    );
+  });
   const [turned, turn] = useState<Record<string, boolean>>({});
   const done = useMemo(
     () =>
@@ -453,8 +434,12 @@ function Finish({ close }: { close: () => void }) {
         ],
       }),
     );
-    if (state.sharing) void store.position(null, false);
-    if (ok) close();
+    if (ok && helped.length) guide(helped, false);
+    if (state.sharing) void app.locate(null, false);
+    if (ok) {
+      app.setPrefs({ start: null, seen: [] });
+      close();
+    }
   }
   return (
     <Dialog title="レイドの記録" close={close}>
@@ -507,6 +492,12 @@ function Finish({ close }: { close: () => void }) {
       ) : (
         <p>
           記録する自分のタスクはありません。タイマーを止めて準備画面に戻ります。
+        </p>
+      )}
+      {helped.length > 0 && (
+        <p className="note">
+          達成済みにした仲間のタスク{helped.length}
+          件は、レイドから外します。
         </p>
       )}
       {temporary > 0 && (

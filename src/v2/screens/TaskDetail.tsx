@@ -1,6 +1,7 @@
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
+import { Shots } from '../pictures/Shots';
 import { GoalLine } from '../raid/GoalLine';
 import type { Task } from '../types';
 import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
@@ -124,6 +125,7 @@ export function TaskDetail({ task }: { task: Task }) {
           ))}
         </ul>
         <PictureLink task={task} />
+        <Shots on={app.codes.get(task.id)!} name={task.name} />
         {task.goals.some((g) => g.fixed) && (
           <p className="note">
             元のデータに誤りがあるため、鍵やマップを英語版Wikiに合わせて修正しています。

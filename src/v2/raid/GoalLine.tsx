@@ -3,7 +3,7 @@ import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
 import { goalDone } from '../logic/progress';
 import { packTitle } from '../logic/plan';
-import { Counter } from '../ui/parts';
+import { Counter, Hours } from '../ui/parts';
 import { kinds, roles, type Goal, type Task } from '../types';
 
 /** One goal: what to do, how far it is, and what it needs. */
@@ -39,7 +39,9 @@ export function GoalLine({
         <span>
           {goal.optional && <em>任意 </em>}
           {goal.text}
+          <Hours goal={goal} />
         </span>
+        {goal.place && <span className="goal-place">場所：{goal.place}</span>}
         {goal.notes.length > 0 && (
           <span className="goal-notes">{goal.notes.join('、')}</span>
         )}
@@ -81,7 +83,10 @@ export function GoalLine({
             {letters && letters.get(spot) && ' ' + letters.get(spot)}
             {spots.length > 1 &&
               ' ' + ((turn % spots.length) + 1) + '/' + spots.length}
-            {spot.floor && spot.floor !== '1F' && '（' + spot.floor + '）'}
+            {!goal.place &&
+              spot.floor &&
+              spot.floor !== '1F' &&
+              '（' + spot.floor + '）'}
           </button>
         )}
       </div>

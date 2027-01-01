@@ -27,15 +27,24 @@ const maps = [
   'Woods',
 ];
 
+const socket = url.replace(/^https:/, 'wss:');
+
 /**
- * The current version is at the top, and the new one in v2. During the trial
- * without login the new one must not know the shared server at all.
+ * The current version is at the top, and the new one in v2. The new one has no
+ * login and must not know the shared server at all. Only with rooms it knows
+ * the address, and its page may open the connection for messages, no other.
+ * It may also show pictures that players keep on a few hosts, and read the
+ * lists of them.
  */
+const lists = 'https://docs.google.com';
+const pictures =
+  ' https://lh3.googleusercontent.com https://raw.githubusercontent.com https://i.imgur.com';
+
 function check(
   folder: string,
   others: string[],
   drawings: string[],
-  shared: boolean,
+  server: 'all' | 'messages' | 'none',
 ) {
   const names = readdirSync(folder).sort();
   if (
@@ -54,12 +63,16 @@ function check(
   const allowed = /connect-src (?:'|&#39;)self(?:'|&#39;) ([^;]*);/.exec(
     html,
   )?.[1];
+  const shown = /img-src (?:'|&#39;)self(?:'|&#39;) blob: data:([^;]*);/.exec(
+    html,
+  )?.[1];
   const wanted = ['https://json.tarkov.dev'].concat(
-    shared ? [url, url.replace(/^https:/, 'wss:')] : [],
+    { all: [url, socket], messages: [lists, socket], none: [lists] }[server],
   );
   if (
     !html.includes('Content-Security-Policy') ||
-    allowed !== wanted.join(' ')
+    allowed !== wanted.join(' ') ||
+    shown !== (server === 'all' ? '' : pictures)
   ) {
     throw new Error(folder + ' の CSP の接続先が一致しません。');
   }
@@ -76,8 +89,8 @@ function check(
     }
     if (
       file.isFile() &&
-      !shared &&
-      /^ibm-plex-sans-jp-[\w-]+\.woff2$/.test(file.name)
+      server !== 'all' &&
+      /^(ibm-plex-sans-jp-[\w-]+\.woff2|icon-[\w-]+\.svg)$/.test(file.name)
     )
       continue;
     if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {
@@ -85,7 +98,10 @@ function check(
     }
     if (file.name.endsWith('.js')) {
       const code = readFileSync(join(folder, 'assets', file.name), 'utf8');
-      if (!shared && (code.includes(url) || code.includes(publishableKey)))
+      if (
+        server === 'none' &&
+        (code.includes(url) || code.includes(publishableKey))
+      )
         throw new Error(folder + ' に共有サーバーの設定が含まれています。');
       if (code.includes(url) && code.includes(publishableKey))
         configured = true;
@@ -93,10 +109,10 @@ function check(
   }
   if (found.sort().join('/') !== drawings.join('/'))
     throw new Error(folder + ' の地図画像が一致しません。');
-  if (shared && !configured)
+  if (server !== 'none' && !configured)
     throw new Error(folder + ' の配信物に公開設定がありません。');
 }
 
-check('dist', ['v2'], [], true);
-check('dist/v2', [], maps, false);
+check('dist', ['v2'], [], 'all');
+check('dist/v2', [], maps, process.env.V2_ROOMS === 'on' ? 'messages' : 'none');
 console.log('配信ファイル、CSP、公開設定を確認しました。');

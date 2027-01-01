@@ -1,3 +1,5 @@
+import { closedOn } from './closed';
+import { opensFrom } from './starts';
 import { z } from 'zod';
 import { project, size } from '../../features/map/world';
 import { id } from '../../types/raid';
@@ -14,7 +16,16 @@ import type {
   Stash,
   Task,
 } from '../types';
-import { coop, correct, exitNeeds, trains } from './fixes';
+import { foesOf, hazardsOf, heart, leversOf, lootOf } from './extras';
+import { dayAndNight, mapIdOf } from './factory';
+import {
+  correct,
+  exitTerms,
+  extraExits,
+  factory,
+  factoryNight,
+  timeOf,
+} from './fixes';
 import { mobs, places, turns, variants, wikiPage } from './places';
 
 const str = z.string();
@@ -120,7 +131,13 @@ const gameMap = z.object({
   raidDuration: loose,
   players: str.nullish(),
   spawns: z
-    .array(z.object({ position: point, zoneName: str.nullish() }))
+    .array(
+      z.object({
+        position: point,
+        zoneName: str.nullish(),
+        categories: z.array(str).default([]),
+      }),
+    )
     .default([]),
   extracts: z
     .array(
@@ -135,11 +152,15 @@ const gameMap = z.object({
   transits: z.array(area.extend({ map: str, description: str })).default([]),
   locks: z.array(z.object({ position: point, key: str })).default([]),
   padlocks: positioned,
-  hazards: z.array(area.extend({ name: str, hazardType: str })).default([]),
+  hazards: z.array(area.extend({ hazardType: str })).default([]),
+  artillery: z.object({ zones: z.array(area).default([]) }).nullish(),
+  switches: z.array(z.object({ name: str, position: point })).default([]),
   lootContainers: z
     .array(z.object({ position: point, lootContainer: str.nullish() }))
     .default([]),
-  lootLoose: positioned,
+  lootLoose: z
+    .array(z.object({ position: point, items: z.array(str).default([]) }))
+    .default([]),
   btrStops: z
     .array(z.object({ name: str, x: z.number(), z: z.number() }))
     .default([]),
@@ -148,7 +169,21 @@ const gameMap = z.object({
       z.object({
         mob: str,
         spawnChance: loose,
-        spawnLocations: z.array(z.object({ positions: z.array(point) })),
+        spawnTime: loose,
+        spawnTrigger: str.nullish(),
+        spawnLocations: z.array(
+          z.object({ name: str.nullish(), positions: z.array(point) }),
+        ),
+        escorts: z
+          .array(
+            z.object({
+              mob: str,
+              amount: z
+                .array(z.object({ count: z.number(), chance: z.number() }))
+                .nullish(),
+            }),
+          )
+          .nullish(),
       }),
     )
     .default([]),
@@ -226,9 +261,10 @@ const exitFloors: Record<string, string> = {
 
 const inside = (p: { x: number; z: number }) =>
   Math.abs(p.x) <= size / 2 && Math.abs(p.z) <= size / 2;
+const minutes = (length?: number | null) =>
+  Math.min(180, Math.max(1, Math.round(length || 40)));
 const middle = (values: number[]) =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
-const hour = (n: number) => n + ':00';
 /** The English game may call an exit something else than the Japanese one. */
 const renamed = (japanese?: string, english?: string) => {
   const plain = (s = '') =>
@@ -265,10 +301,37 @@ function plot(rows: { position: World }[]) {
   return out;
 }
 
+/** Exits that stand twice in the data, once for PMCs and once for others, are
+ *  one place to players. One of them remains and says who may use it. */
+function paired(exits: Exit[]): Exit[] {
+  const twin = (a: Exit, b: Exit) =>
+    a !== b &&
+    a.title === b.title &&
+    b.faction === 'pmc' &&
+    Math.hypot(a.x - b.x, a.y - b.y) < 12;
+  return exits
+    .filter((e) => e.faction === 'pmc' || !exits.some((o) => twin(e, o)))
+    .map((e) =>
+      e.faction === 'pmc' &&
+      exits.some((o) => o.faction === 'scav' && !o.unsure && twin(o, e))
+        ? { ...e, scav: true }
+        : e,
+    );
+}
+
 export function normalize(raw: Record<string, unknown>): Catalog {
-  const maps = Object.values(
-    z.object({ maps: z.record(str, gameMap) }).parse(raw.maps).maps,
-  );
+  const world = z
+    .object({
+      maps: z.record(str, gameMap),
+      lootContainers: z
+        .record(str, z.object({ normalizedName: str }))
+        .default({}),
+    })
+    .parse(raw.maps);
+  // The game has Factory twice, by day and by night. It is the same place.
+  const all = Object.values(world.maps),
+    night = all.find((m) => m.id === factoryNight),
+    maps = all.filter((m) => m !== night || !world.maps[factory]);
   const tasks = Object.values(
     z.object({ tasks: z.record(str, task) }).parse(raw.tasks).tasks,
   );
@@ -283,9 +346,11 @@ export function normalize(raw: Record<string, unknown>): Catalog {
     ij = dictionary.parse(raw.items_ja),
     me = dictionary.catch({}).parse(raw.maps_en);
   const item = (key: string) => ij[key + ' Name'] || tj[key + ' Name'] || key;
+  const mobName = (mob: string) =>
+    mobs[mob] ?? (mj[mob] || tj[mob] || mob).replace(/\s+/g, ' ');
   const known = new Set(maps.map((m) => m.id));
   const mapNames = new Map(
-    maps.map((m) => [m.id, me[m.name] || mj[m.name] || m.normalizedName]),
+    all.map((m) => [m.id, me[m.name] || mj[m.name] || m.normalizedName]),
   );
   const spot = (
     position: World,
@@ -343,7 +408,9 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       width: size,
       height: size,
       turn,
-      minutes: Math.min(180, Math.max(1, Math.round(m.raidDuration || 40))),
+      minutes: minutes(m.raidDuration),
+      nightMinutes:
+        m.id === factory && night ? minutes(night.raidDuration) : undefined,
       players: m.players ?? '',
       dots: plot([...m.lootContainers, ...m.locks, ...m.padlocks]),
       faint: plot([...m.lootLoose, ...m.spawns]),
@@ -359,35 +426,32 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             : [];
         }),
       ],
-      exits: m.extracts.flatMap((e): Exit[] =>
-        at(e.position, mj[e.name] || e.name, e.outline).map((p) => ({
-          ...p,
-          floor: exitFloors[e.name],
-          // Exits for a secret item are open to Scavs too, says the wiki.
-          faction:
-            e.faction === 'shared' || e.name.includes('secret')
-              ? 'shared'
-              : e.faction === 'scav'
-                ? 'scav'
-                : 'pmc',
-          coop: exitNeeds[e.name]?.includes(coop),
-          needs: [
-            ...(e.transferItem
-              ? [
-                  item(e.transferItem.item) +
-                    ' ×' +
-                    e.transferItem.count.toLocaleString('ja-JP') +
-                    'が必要です',
-                ]
-              : []),
-            ...(exitNeeds[e.name] ??
-              (e.switches?.length ? ['スイッチの操作が必要です'] : [])),
-            ...(e.name === 'EXFIL_Train' && trains[m.normalizedName]
-              ? [trains[m.normalizedName]!]
-              : []),
-          ],
-          english: renamed(mj[e.name], me[e.name]),
-        })),
+      exits: paired(
+        [
+          ...m.extracts,
+          ...(m.extracts.length
+            ? []
+            : (extraExits[m.normalizedName] ?? []).map((e) => ({
+                ...e,
+                faction: 'pmc',
+                outline: null,
+              }))),
+        ].flatMap((e): Exit[] =>
+          at(e.position, mj[e.name] || e.name, e.outline).map((p) => ({
+            ...p,
+            floor: exitFloors[e.name],
+            // Exits for a secret item are open to Scavs too, says the wiki.
+            faction:
+              e.faction === 'shared' || e.name.includes('secret')
+                ? 'shared'
+                : e.faction === 'scav'
+                  ? 'scav'
+                  : 'pmc',
+            ...exitTerms(e, m.normalizedName, item),
+            from: opensFrom(m.normalizedName, e.name),
+            english: renamed(mj[e.name], me[e.name]),
+          })),
+        ),
       ),
       transits: m.transits.flatMap((t) =>
         // Some descriptions are missing in every language.
@@ -397,12 +461,23 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             ? mj[t.description]!
             : 'Transit to ' + (mapNames.get(t.map) ?? '?'),
           t.outline,
-        ).map((p) => ({ ...p, to: t.map })),
+        ).map((p) => ({ ...p, to: mapIdOf(t.map) })),
       ),
-      locks: m.locks.flatMap((l) => at(l.position, item(l.key))),
-      hazards: m.hazards.flatMap((h) =>
-        at(h.position, mj[h.name] || h.hazardType, h.outline),
+      locks: m.locks.flatMap((l) =>
+        at(l.position, item(l.key)).map((p) => ({
+          ...p,
+          key: l.key,
+          short: ij[l.key + ' ShortName'] || undefined,
+        })),
       ),
+      closed: closedOn(m.normalizedName, at),
+      levers: leversOf(
+        m.normalizedName,
+        m.switches,
+        (exit) => mj[exit] || exit,
+        at,
+      ),
+      hazards: hazardsOf(m.hazards, m.artillery?.zones ?? [], m.spawns, at),
       stashes: m.lootContainers
         .flatMap(({ position, lootContainer }) => {
           const kind = stashes[lootContainer ?? ''];
@@ -412,22 +487,28 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         })
         .sort((a, b) => west(a) - west(b) || a.x - b.x || a.y - b.y)
         .map((p, i): Stash => ({ ...p, n: i + 1, floor: '1F' })),
+      loot: lootOf(
+        m.normalizedName,
+        m.lootContainers.map((c) => ({
+          position: c.position,
+          kind: world.lootContainers[c.lootContainer ?? '']?.normalizedName,
+        })),
+        m.lootLoose,
+        at,
+      ),
+      foes: [m, ...(m.id === factory && night ? [night] : [])]
+        .map((v) => foesOf(m.normalizedName, v.bosses, mobName, at))
+        .reduce(dayAndNight),
       bosses: m.bosses.flatMap((b) => {
-        const name = mobs[b.mob] ?? (mj[b.mob] || tj[b.mob] || b.mob);
-        const spots = b.spawnLocations.flatMap(({ positions }) => {
-          if (!positions.length) return [];
-          const cx = middle(positions.map((p) => p.x)),
-            cz = middle(positions.map((p) => p.z));
-          const nearest = positions.reduce((a, p) =>
-            Math.hypot(p.x - cx, p.z - cz) < Math.hypot(a.x - cx, a.z - cz)
-              ? p
-              : a,
-          );
-          return at(nearest, name + 'の出現地点').map((p) => ({
-            ...p,
-            candidate: true,
-          }));
-        });
+        const name = mobName(b.mob);
+        const spots = b.spawnLocations.flatMap(({ positions }) =>
+          positions.length
+            ? at(heart(positions), name + 'の出現地点').map((p) => ({
+                ...p,
+                candidate: true,
+              }))
+            : [],
+        );
         return b.spawnChance
           ? [{ mob: b.mob.toLowerCase(), name, chance: b.spawnChance, spots }]
           : [];
@@ -497,8 +578,6 @@ export function normalize(raw: Record<string, unknown>): Catalog {
           ' m ' +
           (o.distance.compareMethod.startsWith('<') ? '以内' : '以上'),
       );
-    if (o.type === 'shoot' && (o.timeFromHour || o.timeUntilHour))
-      notes.push(hour(o.timeFromHour ?? 0) + '〜' + hour(o.timeUntilHour ?? 0));
     if (o.foundInRaid) notes.push('レイド内入手品のみ');
     if (o.dogTagLevel)
       notes.push('ドッグタグのレベル' + o.dogTagLevel + '以上');
@@ -511,20 +590,23 @@ export function normalize(raw: Record<string, unknown>): Catalog {
     if (note) notes.push(note);
 
     const text = tj[o.description] || o.description;
-    let where = (o.maps ?? []).filter((m) => known.has(m));
+    let where = [...new Set((o.maps ?? []).map(mapIdOf))].filter((m) =>
+      known.has(m),
+    );
     const spots: Spot[] = [];
     for (const a of o.zones ?? []) {
-      const p = spot(a.position, a.outline);
-      if (p && known.has(a.map))
-        spots.push({ ...p, mapId: a.map, title: text });
+      const p = spot(a.position, a.outline),
+        mapId = mapIdOf(a.map);
+      if (p && known.has(mapId)) spots.push({ ...p, mapId, title: text });
     }
     for (const l of o.possibleLocations ?? [])
       for (const position of l.positions) {
-        const p = spot(position);
-        if (p && known.has(l.map))
+        const p = spot(position),
+          mapId = mapIdOf(l.map);
+        if (p && known.has(mapId))
           spots.push({
             ...p,
-            mapId: l.map,
+            mapId,
             title: text,
             candidate: l.positions.length > 1,
           });
@@ -556,7 +638,8 @@ export function normalize(raw: Record<string, unknown>): Catalog {
     }
     if (!where.length && inRaid(kind)) {
       where = [...new Set(spots.map((s) => s.mapId))];
-      if (!where.length && t.map && known.has(t.map)) where = [t.map];
+      const own = mapIdOf(t.map ?? '');
+      if (!where.length && known.has(own)) where = [own];
     }
     return {
       id: o.id,
@@ -566,8 +649,15 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       optional: o.optional,
       maps: inRaid(kind) ? where : [],
       notes,
+      time: timeOf(o),
       needs,
-      spots,
+      spots: spots.filter(
+        (s, i) =>
+          i ===
+          spots.findIndex(
+            (o) => o.mapId === s.mapId && o.x === s.x && o.y === s.y,
+          ),
+      ),
       fixed: fixed || undefined,
     };
   };
@@ -593,7 +683,9 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         .filter((n) => !used.has(n));
       const goal =
         goals.find(
-          (g) => inRaid(g.kind) && (!group.map || g.maps.includes(group.map)),
+          (g) =>
+            inRaid(g.kind) &&
+            (!group.map || g.maps.includes(mapIdOf(group.map))),
         ) ?? goals[0];
       if (names.length && goal)
         goal.needs.push({ role: 'key', names, more: 0, count: 1 });
@@ -657,7 +749,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   });
 
   return {
-    version: 2,
+    version: 3,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

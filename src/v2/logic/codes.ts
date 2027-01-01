@@ -1,7 +1,5 @@
-import type { Book, Mode } from '../../types/raid';
 import table from '../data/codes.json';
-import type { Catalog, MapInfo, Spot, Task } from '../types';
-import { progressOf } from './progress';
+import type { Catalog, Spot, Task } from '../types';
 
 /**
  * Every task has one code, such as S12, that two people can say to each other.
@@ -54,6 +52,45 @@ export function codesOf(catalog: Catalog) {
   return codes;
 }
 
+/**
+ * Outlines that tell the tasks of a raid apart. Each can be seen both against
+ * the white of a tag and against the dark map.
+ */
+export const outlines = [
+  '#e0313c',
+  '#2b6ff2',
+  '#b98900',
+  '#7a3df0',
+  '#1f9d48',
+  '#d631b6',
+  '#0d9c9c',
+  '#ef6a00',
+  '#85522a',
+];
+/**
+ * A colour for each task of the raid. It only depends on the codes, so a group
+ * with the same tasks sees the same colours. A task keeps the colour that its
+ * code stands for, unless another one in the raid has it already.
+ */
+export function colorsOf(ids: Iterable<string>, codes: Map<string, string>) {
+  const colors = new Map<string, string>(),
+    rows = [...ids]
+      .flatMap((id) => {
+        const code = codes.get(id);
+        return code ? [{ id, code }] : [];
+      })
+      .sort((a, b) => (a.code < b.code ? -1 : 1));
+  rows.forEach(({ id, code }, i) => {
+    // With more tasks than colours, every colour comes again in turn.
+    const turn = i - (i % outlines.length),
+      used = new Set(rows.slice(turn, i).map((r) => colors.get(r.id)));
+    let n = (code.charCodeAt(0) + Number(code.slice(1))) % outlines.length;
+    while (used.has(outlines[n])) n = (n + 1) % outlines.length;
+    colors.set(id, outlines[n]!);
+  });
+  return colors;
+}
+
 /** a, b, c … z, aa. */
 const small = (n: number): string =>
   (n >= 26 ? small(Math.floor(n / 26) - 1) : '') +
@@ -80,6 +117,10 @@ export function placesOf(task: Task, mapId: string): Map<Spot, string> {
   );
 }
 
+/** Whether the letters of a task mean the same places wherever it is shown. */
+export const oneMap = (task: Task) =>
+  new Set(task.goals.flatMap((g) => g.spots.map((s) => s.mapId))).size < 2;
+
 /** What somebody typed when they mean a code: "s12", "S 12", "S12a". */
 export const codeIn = (words: string) =>
   /^([a-z])[\s-]?(\d{1,3})[a-z]{0,2}$/i
@@ -87,51 +128,3 @@ export const codeIn = (words: string) =>
     ?.slice(1)
     .join('')
     .toUpperCase();
-
-/** A plan as a link: map and tasks only, nothing about the person. */
-export const planPath = (mode: Mode, map: MapInfo, codes: string[]) =>
-  'join/' + mode + '/' + map.key + '/' + codes.join('-');
-export function readPlan(parts: string[], catalog: Catalog) {
-  const [mode, key, list = ''] = parts;
-  if (mode !== 'regular' && mode !== 'pve') return null;
-  const byCode = new Map(
-    [...codesOf(catalog)].map(([id, code]) => [code, id] as const),
-  );
-  const wanted = [...new Set(list.toUpperCase().split('-'))]
-    .filter((c) => /^[A-Z]\d{1,3}$/.test(c))
-    .slice(0, 60);
-  const ids = wanted.flatMap((c) => byCode.get(c) ?? []);
-  return {
-    mode: mode as Mode,
-    map: catalog.maps.find((m) => m.key === key),
-    tasks: ids.flatMap((id) => catalog.tasks.find((t) => t.id === id) ?? []),
-    unknown: wanted.length - ids.length,
-  };
-}
-
-/** Tasks of a teammate, with the goals that are done in this raid. */
-export type Guests = Record<string, string[]>;
-
-/**
- * The records as the raid needs them. A teammate's task counts as held and
- * chosen here, even if the own copy of it is locked or was finished long ago.
- * This copy is only for reading and is never saved.
- */
-export function withGuests(book: Book, guests: Guests, tasks: Task[]): Book {
-  const progress = { ...book.progress };
-  for (const t of tasks) {
-    const done = guests[t.id];
-    if (done)
-      progress[t.id] = {
-        ...progressOf(book, t.id),
-        status: 'active',
-        chosen: true,
-        counts: Object.fromEntries(
-          t.goals
-            .filter((g) => done.includes(g.id))
-            .map((g) => [g.id, g.count]),
-        ),
-      };
-  }
-  return { ...book, progress };
-}

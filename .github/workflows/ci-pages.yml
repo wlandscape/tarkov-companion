@@ -35,6 +35,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_EXPECTED_URL: ${{ vars.SUPABASE_EXPECTED_URL }}
+          V2_ROOMS: ${{ vars.V2_ROOMS }}
         run: |
           npm run check:access
           npm run build

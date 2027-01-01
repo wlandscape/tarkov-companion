@@ -1,15 +1,20 @@
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context';
+import { useNow } from './useNow';
 
-/** When the game data was fetched, and the button that fetches it again. */
+const old = 3 * 86400000;
+/** Offers new game data once the stored data is some days old, or shows that it
+ *  is being fetched. The settings always have the same button. */
 export function DataAge() {
   const { data, catalog, notify } = useApp();
+  const now = useNow(600000);
   if (!catalog.updated) return null;
-  const loading = data.phase === 'load',
-    day = new Date(catalog.updated).toLocaleDateString('ja-JP', {
-      month: 'numeric',
-      day: 'numeric',
-    });
+  const loading = data.phase === 'load';
+  if (!loading && now - catalog.updated < old) return null;
+  const day = new Date(catalog.updated).toLocaleDateString('ja-JP', {
+    month: 'numeric',
+    day: 'numeric',
+  });
   const when = loading ? data.done + '/' + data.total : day;
   return (
     <button

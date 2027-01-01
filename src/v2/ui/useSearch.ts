@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { codeIn } from '../logic/codes';
 import type { Catalog, Task, Trader } from '../types';
 
-const fold = (s: string) =>
+/** Makes texts match whatever width, case or kana they are typed in. */
+export const fold = (s: string) =>
   s
     .normalize('NFKC')
     .toLowerCase()

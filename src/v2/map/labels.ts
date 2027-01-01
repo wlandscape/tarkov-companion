@@ -4,7 +4,7 @@ interface Box {
   right: number;
   bottom: number;
 }
-const overlap = (a: Box, b: Box) =>
+export const overlap = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /**
@@ -88,37 +88,150 @@ export function spread(
   });
 }
 
+export type Side =
+  | 'right'
+  | 'left'
+  | 'down'
+  | 'up'
+  | 'down-right'
+  | 'down-left'
+  | 'up-right'
+  | 'up-left';
+interface Name {
+  x: number;
+  y: number;
+  half: number;
+  width: number;
+  height?: number;
+  firm?: boolean;
+}
+const around: Side[] = [
+  'down',
+  'up',
+  'down-right',
+  'down-left',
+  'up-right',
+  'up-left',
+];
+function nameAt({ x, y, half, width, height = 18 }: Name, side: Side, far = 0) {
+  const beside = half + 3 + width / 2,
+    below = 15 + far + height / 2,
+    // The name starts at the edge of its mark and runs away from it.
+    along = width / 2 - half;
+  const dx = side.endsWith('right') ? 1 : side.endsWith('left') ? -1 : 0,
+    dy = side.startsWith('down') ? 1 : side.startsWith('up') ? -1 : 0;
+  return boxAt({ x, y, width, height }, dx * (dy ? along : beside), dy * below);
+}
+
+const shared = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+/** Where a name goes: the side, and how many pixels further away. */
+export interface Seat {
+  side: Side;
+  far: number;
+}
+
 /**
- * Puts each name on the free side of its mark. The first ones have priority.
- * A name that would leave the map at the right edge goes to the left instead.
+ * Puts each name on the free side of its mark. The first ones have priority,
+ * and a name keeps away from the edges of the view if it can. Firm names are
+ * always shown. They take the side where they cover the least: other names
+ * count most, then marks, then small (soft) marks. As the best side depends on
+ * the others, they get to choose again until nobody gains by moving.
  */
 export function layNames(
-  names: { x: number; y: number; half: number; width: number }[],
-  marks: { x: number; y: number; half: number; tall?: number }[],
-  edgeX = Infinity,
-): ('right' | 'left' | null)[] {
-  const taken: Box[] = marks.map(({ x, y, half, tall = half }) => ({
-    left: x - half + 1,
-    right: x + half - 1,
-    top: y - tall + 1,
-    bottom: y + tall - 1,
-  }));
-  return names.map(({ x, y, half, width }) => {
-    const cut = x < edgeX && x + half + 3 + width > edgeX;
-    for (const side of cut
-      ? (['left', 'right'] as const)
-      : (['right', 'left'] as const)) {
-      const edge = side === 'right' ? x + half + 3 : x - half - 3 - width;
-      const box = {
-        left: edge,
-        right: edge + width,
-        top: y - 9,
-        bottom: y + 9,
-      };
-      if (taken.some((t) => overlap(t, box))) continue;
-      taken.push(box);
-      return side;
-    }
-    return null;
+  names: Name[],
+  marks: {
+    x: number;
+    y: number;
+    half: number;
+    tall?: number;
+    soft?: boolean;
+  }[],
+  view: Box = {
+    left: -Infinity,
+    top: -Infinity,
+    right: Infinity,
+    bottom: Infinity,
+  },
+  /** Controls on top of the map. */
+  covers: Box[] = [],
+): (Seat | null)[] {
+  const taken: (Box & { soft?: boolean })[] = [
+    ...covers,
+    ...marks.map(({ x, y, half, tall = half, soft }) => ({
+      left: x - half + 1,
+      right: x + half - 1,
+      top: y - tall + 1,
+      bottom: y + tall - 1,
+      soft,
+    })),
+  ];
+  const inView = ({ x, y }: Name) =>
+    x >= view.left && x <= view.right && y >= view.top && y <= view.bottom;
+  const cut = (name: Name, b: Box) =>
+    inView(name) &&
+    (b.left < view.left ||
+      b.right > view.right ||
+      b.top < view.top ||
+      b.bottom > view.bottom);
+
+  const firm = names.flatMap((name, i) => (name.firm ? [{ name, i }] : []));
+  const options = firm.map(({ name }) =>
+    [
+      ...(['right', 'left', ...around] as Side[]).map((side) => ({
+        side,
+        far: 0,
+      })),
+      // In a crowd, a name a little further away is better than a hidden one.
+      ...[20, 40, 60].flatMap((far) => around.map((side) => ({ side, far }))),
+    ].map(({ side, far }, n) => {
+      const box = nameAt(name, side, far);
+      // Half a name is no name, so the edge weighs more the more it cuts off.
+      const whole = (box.right - box.left) * (box.bottom - box.top);
+      let cost =
+        n * 12 +
+        far * 8 +
+        (cut(name, box) ? 9000 + 60 * (whole - shared(view, box)) : 0);
+      for (const t of taken) cost += shared(t, box) * (t.soft ? 1 : 12);
+      return { side, far, box, cost };
+    }),
+  );
+  const at = firm.map(() => null as (typeof options)[number][number] | null);
+  for (let turn = 0; turn < 4; turn++) {
+    let moved = false;
+    options.forEach((list, k) => {
+      let best = list[0]!,
+        least = Infinity;
+      for (const o of list) {
+        let cost = o.cost;
+        at.forEach((other, j) => {
+          if (other && j !== k) cost += shared(other.box, o.box) * 20;
+        });
+        if (cost < least) [best, least] = [o, cost];
+      }
+      moved ||= at[k] !== best;
+      at[k] = best;
+    });
+    if (!moved) break;
+  }
+  const seats = names.map(() => null as Seat | null);
+  firm.forEach(({ i }, k) => {
+    const { side, far } = at[k]!;
+    seats[i] = { side, far };
+    taken.push(at[k]!.box);
   });
+
+  names.forEach((name, i) => {
+    if (name.firm) return;
+    const free = (['right', 'left'] as Side[])
+      .map((side) => ({ side, box: nameAt(name, side) }))
+      .filter((o) => !taken.some((t) => overlap(t, o.box)));
+    const best = free.find((o) => !cut(name, o.box));
+    if (!best) return;
+    taken.push(best.box);
+    seats[i] = { side: best.side, far: 0 };
+  });
+  return seats;
 }
