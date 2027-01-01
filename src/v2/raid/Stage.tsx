@@ -30,7 +30,7 @@ import { dangerTiles, signalLooks } from '../map/glyphs';
 import { signalNames, signalSchema } from '../room/person';
 import { MapCanvas, type Place } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
-import { putRoute, stop } from '../logic/route';
+import { freeName, putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
 import { PhotoSet, PlacePhoto } from '../pictures/WikiShots';
 import {
@@ -145,7 +145,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   const leave = useEffectEvent((e: KeyboardEvent) => {
     if (
       (e.key !== 'Escape' && e.key !== 'Delete') ||
-      document.querySelector('dialog[open]') ||
+      // Another screen is in front of the map, or a question.
+      document.querySelector('dialog[open], .raid[hidden]') ||
       (e.target as Element).closest?.('input, select, textarea')
     )
       return;
@@ -207,10 +208,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
 
   const routes = book.routes.filter((r) => r.mapId === map.id),
     route = routes.find((r) => r.id === app.routeId) ?? routes[0];
+  const pinsHere = book.pins.filter((p) => p.mapId === map.id);
   function addStop(point: Parameters<typeof stop>[0], name: string) {
     const now = route ?? {
       id: uid(),
-      name: map!.name + ' 1',
+      name: freeName(map!.name, routes),
       mapId: map!.id,
       points: [],
       shared: false,
@@ -242,7 +244,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       editPin({
         ...place,
         id: uid(),
-        name: 'ピン ' + (book.pins.length + 1),
+        name: freeName('ピン', pinsHere),
         color: 'amber',
         icon: 'pin',
         note: '',

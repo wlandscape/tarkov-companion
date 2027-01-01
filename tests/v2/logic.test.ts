@@ -24,7 +24,7 @@ import {
 } from '../../src/v2/logic/progress';
 import type { MapInfo } from '../../src/v2/types';
 import { wikiPage } from '../../src/v2/data/places';
-import { suggestStops, untangle } from '../../src/v2/logic/route';
+import { freeName, suggestStops, untangle } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
 import {
   drawingAt,
@@ -488,4 +488,11 @@ it('moves codes apart, away from exits, and shrinks those without room', () => {
   // The one in the middle moves, not the one that has room behind it.
   const row = [0, 30, 60].map((x) => ({ ...mark, x }));
   expect(spread(row).map((to) => to!.y)).toEqual([0, -26, 0]);
+});
+it('numbers pins and routes without using a name twice', () => {
+  const named = (...names: string[]) => names.map((name) => ({ name }));
+  expect(freeName('ピン', [])).toBe('ピン 1');
+  // The first one was deleted, the third renamed.
+  expect(freeName('ピン', named('ピン 2', '集合場所'))).toBe('ピン 1');
+  expect(freeName('ピン', named('ピン 1', 'ピン 2'))).toBe('ピン 3');
 });

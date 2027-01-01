@@ -282,7 +282,12 @@ it('takes pins and the start off the map from their cards', async () => {
   // The same with the keyboard.
   if (!screen.queryByRole('button', { name: 'ピンを削除する' }))
     fireEvent.click(mark('集合場所')!);
-  fireEvent.keyDown(window, { key: 'Delete' });
+  // Not from another screen, where nobody sees what it does.
+  await visit('#/tasks');
+  fireEvent.keyDown(document.body, { key: 'Delete' });
+  expect(saved().pins).toEqual([pin]);
+  await visit('#/raid');
+  fireEvent.keyDown(document.body, { key: 'Delete' });
   expect(saved().pins).toEqual([]);
   fireEvent.click(mark('湧いた地点')!);
   press('湧いた地点を削除する');
@@ -544,6 +549,18 @@ it('shows the time in the game and keeps the one that was chosen for the raid', 
   press('レイドを終了して記録する');
   press('記録して終了する');
   expect(time('12:00').getAttribute('aria-pressed')).toBe('true');
+});
+it('closes a question about the raid when another screen is opened', async () => {
+  await open();
+  fireEvent.click(await ready());
+  press('一括クリア');
+  expect(document.querySelector('dialog')).not.toBeNull();
+  // An open one would keep the whole page from being used.
+  await visit('#/tasks');
+  await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+  await visit('#/raid');
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(saved().progress.first?.chosen).toBe(true);
 });
 it('cancels a raid as if it had never begun, and takes that back', async () => {
   await open();
@@ -1254,6 +1271,16 @@ it('opens the plan of a teammate without touching the own records', async () => 
   expect(document.querySelector('dialog')!.textContent).toContain(
     '記録する自分のタスクはありません',
   );
+  // It leaves the raid with its record, and comes back with it.
+  press('記録して終了する');
+  expect(document.querySelector('.task.chosen')).toBeNull();
+  press(/^元に戻す：レイドを記録/);
+  expect(saved().start).toBeTypeOf('number');
+  expect(
+    within(document.querySelector('.live-task')!).getByRole<HTMLInputElement>(
+      'checkbox',
+    ).checked,
+  ).toBe(true);
   expect(saved().progress).toEqual(before.progress);
 });
 it('asks before it changes the mode for a plan, and explains a broken link', async () => {

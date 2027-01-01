@@ -6,7 +6,7 @@ import { uid, type Pin, type Route } from '../../types/raid';
 import { useApp } from '../context';
 import { belongsTo } from '../logic/plan';
 import { progressOf, type Patch } from '../logic/progress';
-import { putRoute, suggestStops } from '../logic/route';
+import { freeName, putRoute, suggestStops } from '../logic/route';
 import { Icon } from '../ui/parts';
 import { useExit, useStart } from './choice';
 import { StartPoint } from './Exits';
@@ -74,7 +74,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
     }
     const next: Route = {
       id: uid(),
-      name: map!.name + ' ' + (routes.length + 1),
+      name: freeName(map!.name, routes),
       mapId: map!.id,
       points,
       shared: false,
@@ -142,7 +142,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 onClick={() => {
                   const fresh: Route = {
                     id: uid(),
-                    name: map.name + ' ' + (routes.length + 1),
+                    name: freeName(map.name, routes),
                     mapId: map.id,
                     points: [],
                     shared: false,

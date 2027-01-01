@@ -37,6 +37,20 @@ export function Dialog({
         queueMicrotask(() => from.isConnected && from.focus());
     };
   }, []);
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    // The plan stays in the page behind other screens. An open dialog in it
+    // would keep everything else from being used, without being seen.
+    const leave = () =>
+      window.setTimeout(() => {
+        if (el.current?.closest('[hidden]')) latest.current();
+      });
+    window.addEventListener('hashchange', leave);
+    return () => window.removeEventListener('hashchange', leave);
+  }, []);
   return (
     <dialog
       ref={el}

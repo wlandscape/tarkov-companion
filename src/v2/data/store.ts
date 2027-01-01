@@ -34,6 +34,8 @@ const current = createLocalWorkspaceRepository(() => window.localStorage);
 
 export const stillShared =
   '位置共有の停止を確認できないため、切り替えを中止しました。通信状況を確認してから、もう一度お試しください。';
+const unreadable =
+  '保存データを読み込めません。元のデータは変更していません。設定の「記録の書き出しと復元」で、書き出したファイルから復元するか、記録をすべて削除すると、また使えるようになります。';
 const outdated =
   '確認中に記録が更新されたため、処理を中止しました。最新の記録を確認してから、もう一度操作してください。';
 
@@ -97,6 +99,8 @@ export class BookStore {
   private version = 0;
   private active = false;
   private mustClear = false;
+  /** What the browser holds is not a book. Only a replacement is taken. */
+  private broken = false;
   /** The room revision that a waiting full replacement was agreed on. */
   private agreed = 0;
   /** Stays on screen even if other changes are saved afterwards. */
@@ -135,13 +139,16 @@ export class BookStore {
         ).length;
         localStorage.setItem(this.key, JSON.stringify(this.base));
       } else this.base = oneFactory(bookSchema.parse(JSON.parse(raw)));
-      this.emit({ ready: true, book: this.base, copied });
-    } catch {
       this.emit({
-        ready: false,
-        problem:
-          '保存データを読み込めません。元のデータは変更していません。書き出したファイルがあれば、設定から復元できます。',
+        ready: true,
+        book: this.base,
+        copied,
+        ...(this.broken && { problem: '' }),
       });
+      this.broken = false;
+    } catch {
+      this.broken = true;
+      this.emit({ ready: false, problem: unreadable });
     }
   }
   /** What the current site keeps on this device, or null if it has nothing. */
@@ -231,20 +238,23 @@ export class BookStore {
   };
 
   change = (patch: Patch): boolean => {
-    if (!this.state.ready) {
+    const seen = seenBy(patch),
+      repairs = this.broken && !!seen;
+    if (!this.state.ready && !repairs) {
       this.emit({
-        problem: 'データの読み込みが完了してから操作してください。',
+        problem: this.broken
+          ? unreadable
+          : 'データの読み込みが完了してから操作してください。',
       });
       return false;
     }
-    const seen = seenBy(patch);
     if (seen && this.queue.length) {
       this.emit({ problem: '保存が完了してから、もう一度操作してください。' });
       return false;
     }
     let latest: Book;
     try {
-      latest = this.latest();
+      latest = repairs ? this.state.book : this.latest();
     } catch {
       this.emit({
         problem:
@@ -275,7 +285,8 @@ export class BookStore {
         return false;
       }
       this.base = result.data;
-      this.emit({ book: result.data, problem: '' });
+      this.broken = false;
+      this.emit({ ready: true, book: result.data, problem: '' });
       return true;
     }
     if (seen) this.agreed = this.revision;

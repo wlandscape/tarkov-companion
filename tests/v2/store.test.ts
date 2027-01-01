@@ -98,6 +98,16 @@ it('leaves unreadable data alone and refuses edits', () => {
   expect(store.change(done('x'))).toBe(false);
   expect(localStorage[key]).toBe('{broken');
 });
+it('takes a replacement for records that cannot be read', () => {
+  const key = localKey('book', 'pve');
+  localStorage[key] = '{"pins":';
+  const store = new BookStore({ mode: 'pve', remote: null });
+  const held = done('a')(blank());
+  expect(store.change(replaceAll(store.get().book, held))).toBe(true);
+  expect(store.get()).toMatchObject({ ready: true, problem: '' });
+  expect(read(key).progress.a?.status).toBe('done');
+  expect(store.change(done('b'))).toBe(true);
+});
 it('reports a full device instead of pretending to save', () => {
   const store = new BookStore({ mode: 'regular', remote: null });
   const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
