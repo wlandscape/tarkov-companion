@@ -4,6 +4,14 @@ import type { Projection } from './projection';
 
 const at = (p: { x: number; y: number }): [number, number] => [-p.y, p.x];
 
+/** A part of the map in the plane of the records. */
+export interface Gap {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 type Canvas = L.Canvas & { _ctx?: unknown; _redraw: () => void };
 /**
  * Leaflet can still have a frame waiting when the map is closed, and drawing
@@ -24,8 +32,25 @@ export function drawTerrain(
   map: MapInfo,
   projection: Projection,
   frame: { left: number; right: number; top: number; bottom: number } | null,
+  /** Fills the parts that a drawing leaves out, and nothing else. */
+  gaps?: Gap[],
 ) {
-  const renderer = new Dots({ padding: 0.4 });
+  const pane = gaps && 'ground';
+  const renderer = new Dots({ padding: 0.4, ...(pane && { pane }) });
+  const [dotted, faint] = [map.dots, map.faint].map((list) =>
+    gaps
+      ? list.filter((_, i) => {
+          const at = i - (i % 2);
+          return gaps.some(
+            (g) =>
+              list[at]! >= g.left &&
+              list[at]! <= g.right &&
+              list[at + 1]! >= g.top &&
+              list[at + 1]! <= g.bottom,
+          );
+        })
+      : list,
+  ) as [number[], number[]];
   const group = L.layerGroup().addTo(target);
   if (frame) {
     const from = (n: number) => Math.floor((n - 150) / 100) * 100,
@@ -67,8 +92,8 @@ export function drawTerrain(
       ).addTo(group);
     }
   };
-  block(map.faint, 5);
-  block(map.dots, 8);
+  block(faint, 5);
+  block(dotted, 8);
   const dots: { dot: L.CircleMarker; base: number }[] = [];
   const plot = (
     list: number[],
@@ -92,8 +117,8 @@ export function drawTerrain(
         ).addTo(group),
       });
   };
-  plot(map.faint, '#7d8c90', 0.6, 1);
-  plot(map.dots, '#c6d0cd', 0.85, 1.6);
+  plot(faint, '#7d8c90', 0.6, 1);
+  plot(dotted, '#c6d0cd', 0.85, 1.6);
   const resize = () => {
     const grow = Math.min(3, Math.max(0.8, 2 ** (target.getZoom() * 0.55)));
     for (const { dot, base } of dots) dot.setRadius(base * grow);

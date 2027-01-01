@@ -2839,9 +2839,9 @@ dialog .segmented + .note {
   flex: 1;
 }
 @media (min-width: 761px) {
-  /* On the map: below the header, clear of the panel and the controls. */
+  /* On the map: below the switches, clear of the panel and the controls. */
   .shell:has(.raid:not([hidden])) .toasts {
-    top: calc(62px + var(--kit, 0px));
+    top: calc(112px + var(--kit, 0px));
     right: auto;
     bottom: auto;
     left: 466px;
@@ -3222,11 +3222,6 @@ dialog .segmented + .note {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
-}
-
-.narrowed {
-  display: grid;
-  gap: 8px;
 }
 
 /* What a key is good for, and what to do with it. */

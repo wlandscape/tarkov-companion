@@ -22,6 +22,6 @@ it('reports a failed drawing so that the dots take over, then tries again', asyn
   );
 });
 it('has no drawing for maps without a usable picture', () => {
-  const lab = { ...customs!, key: 'the-lab' };
-  expect(renderHook(() => useDrawing(lab, '')).result.current).toBeNull();
+  const maze = { ...customs!, key: 'the-labyrinth' };
+  expect(renderHook(() => useDrawing(maze, '')).result.current).toBeNull();
 });

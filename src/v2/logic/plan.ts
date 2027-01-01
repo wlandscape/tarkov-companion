@@ -253,6 +253,8 @@ export interface TaskSpot extends Spot {
   goal?: Goal;
   /** Tells the places of one task apart: the "a" in S12a. */
   letter: string;
+  /** Of a place that was added by hand. */
+  at?: number;
 }
 /** Places still to visit, or all the places the task ever had. */
 export function spotsOn(
@@ -279,6 +281,7 @@ export function spotsOn(
       candidate: m.certainty === '候補',
       task,
       letter: '',
+      at: m.at,
     })),
   ];
 }

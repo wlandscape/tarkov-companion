@@ -1,6 +1,6 @@
 import type { Point } from '../../types/domain';
 import type { Route } from '../../types/raid';
-import { countOf } from './progress';
+import { countOf, type Patch } from './progress';
 import { spotsOn, type TaskSpot } from './plan';
 import type { Book } from '../../types/raid';
 import type { Exit, Spot, Task } from '../types';
@@ -19,6 +19,14 @@ export const stop = (
   reached: false,
 });
 
+export const putRoute =
+  (route: Route): Patch =>
+  (book) => ({
+    ...book,
+    routes: book.routes.some((r) => r.id === route.id)
+      ? book.routes.map((r) => (r.id === route.id ? route : r))
+      : [...book.routes, route],
+  });
 /** A place without a task, at one or at each of some spots. */
 export interface Visit {
   title: string;

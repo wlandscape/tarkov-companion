@@ -6,6 +6,7 @@ import { sideOf, termsOf, wayNames, type Exit, type Way } from '../types';
 import { areaAt, startRule } from '../data/starts';
 import { useExit, useShut, useStart } from './choice';
 import { useRemove } from './useRemove';
+import { useShown } from './useShown';
 
 const order = Object.keys(wayNames) as Way[];
 /** Exits that are always open come first, then one kind after another. The
@@ -181,9 +182,9 @@ export function ExitChoice() {
 
 /** What the chosen exit takes, below the choice. */
 export function ExitNeeds() {
-  const { prefs, setPrefs } = useApp();
   const exit = useExit(),
-    shut = useShut();
+    shut = useShut(),
+    shown = useShown();
   if (!exit) return null;
   return (
     <>
@@ -196,8 +197,8 @@ export function ExitNeeds() {
       <label className="inline">
         <input
           type="checkbox"
-          checked={!prefs.otherExits}
-          onChange={(e) => setPrefs({ otherExits: !e.target.checked })}
+          checked={shown.narrow('exit')}
+          onChange={(e) => shown.set('exit', e.target.checked ? 'mine' : 'all')}
         />
         選んだ脱出地点だけを地図に表示する
       </label>

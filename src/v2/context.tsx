@@ -213,6 +213,10 @@ function useModel(session: Session) {
         const rest = (now.spots[at] ?? []).filter((id) => !ids.includes(id));
         return {
           spots: { ...now.spots, [at]: on ? [...rest, ...ids] : rest },
+          // What was just chosen is meant to be seen.
+          ...(on && {
+            muted: now.muted.filter((k) => !ids.some((id) => id.startsWith(k))),
+          }),
         };
       }),
     [setPrefs, mapId],
@@ -332,13 +336,26 @@ function useModel(session: Session) {
   /** The exit chosen for a map, which stays when another map gets one. */
   const exitOn = (b: Book, mapId: string) =>
     (b.raidMap === mapId ? b.exit : prefs.exits[mapId]) ?? '';
-  const setExit = (exit: string, at: MapInfo) =>
-    change((b) => ({
+  /** Layers that were switched off come back for what is put there by hand. */
+  const reveal = useCallback(
+    (layer: LayerName) =>
+      setPrefs((now) =>
+        now.hidden.includes(layer)
+          ? { hidden: now.hidden.filter((l) => l !== layer) }
+          : {},
+      ),
+    [setPrefs],
+  );
+  const setExit = (exit: string, at: MapInfo) => {
+    if (exit)
+      setPrefs((now) => ({ muted: now.muted.filter((k) => k !== 'exit') }));
+    return change((b) => ({
       ...b,
       exit,
       raidMap: at.id,
       minutes: b.raidMap === at.id ? b.minutes : at.minutes,
     }));
+  };
 
   /** Changes a status and completes the earlier tasks it depends on. */
   function setStatus(task: Task, status: Progress['status']) {
@@ -409,6 +426,7 @@ function useModel(session: Session) {
       if (own.length) choose(own, false);
       return;
     }
+    reveal('task');
     // A task that somebody in the room needs can be an own one as well.
     const own = tasks.filter((t) => !links.needs.has(t.id));
     // Somebody who has finished a task can only be helping a teammate.
@@ -652,6 +670,7 @@ function useModel(session: Session) {
     change,
     exitOn,
     setExit,
+    reveal,
     setStatus,
     choose,
     guide,

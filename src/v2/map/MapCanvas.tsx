@@ -15,7 +15,7 @@ import { glyph, type Glyph, type Tile } from './glyphs';
 import type { Frame } from './drawings';
 import { frameOf, type Projection } from './projection';
 import { layLabels, layNames, overlap, spread } from './labels';
-import { drawTerrain } from './terrain';
+import { drawTerrain, type Gap } from './terrain';
 
 export interface Mark extends Point {
   id: string;
@@ -97,6 +97,8 @@ interface Props {
   quarters: number;
   /** Dots are drawn when there is no picture. */
   terrain: boolean;
+  /** What the drawing leaves out is filled with the same dots. */
+  gaps?: Gap[];
   places: boolean;
   start: { cx: number; cy: number; half: number } | null;
   marks: Mark[];
@@ -263,6 +265,7 @@ export function MapCanvas({
   frame,
   quarters,
   terrain,
+  gaps,
   places,
   start,
   marks,
@@ -422,6 +425,7 @@ export function MapCanvas({
     }).setView([-projection.height / 2, projection.width / 2], -1);
     leaflet.current = m;
     m.createPane('leads').style.zIndex = '590'; // Marks are at 600.
+    m.createPane('ground').style.zIndex = '350'; // Drawings are at 400.
     let done = fitFirst();
     m.on('click', place);
     const moved = () => {
@@ -491,6 +495,9 @@ export function MapCanvas({
       points.push(projection.forward({ x: pairs[i]!, y: pairs[i + 1]! }));
     return drawTerrain(leaflet.current!, map, projection, frameOf(points));
   }, [terrain, map, projection]);
+  useEffect(() => {
+    if (gaps) return drawTerrain(leaflet.current!, map, projection, null, gaps);
+  }, [gaps, map, projection]);
 
   useEffect(() => {
     if (!places) return;

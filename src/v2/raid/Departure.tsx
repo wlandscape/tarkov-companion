@@ -94,10 +94,13 @@ export function Departure() {
           survey();
           setPrefs({
             seen: [],
-            widened: [],
             // The brighter time of now is the darker one in two hours.
             side: prefs.side ?? brightSide(start),
-            before: { counts: countsOf(book), guests: prefs.guests },
+            before: {
+              counts: countsOf(book),
+              guests: prefs.guests,
+              only: prefs.only,
+            },
           });
           change((b) => ({
             ...b,
@@ -355,7 +358,6 @@ const noCounts = {};
 const raidOnly = {
   start: null,
   seen: [],
-  widened: [],
   before: null,
   side: null,
 };
@@ -366,7 +368,7 @@ export function RaidEnd() {
   const [ending, end] = useState(false);
   /** As if the raid had never begun. The plan stays. */
   function cancel() {
-    const { start, seen, before, guests, side } = prefs,
+    const { start, seen, before, guests, side, only } = prefs,
       { start: began } = book;
     const counted = before
       ? sinceStart(
@@ -383,10 +385,15 @@ export function RaidEnd() {
           ? '開始後に付けた達成のチェックも元に戻しました。'
           : ''),
       (b) => ({ ...revertProgress(book, ids)(b), start: began }),
-      { start, seen, before, guests, side },
+      { start, seen, before, guests, side, only },
     );
     if (!ok) return;
-    setPrefs({ ...raidOnly, side, ...(before && { guests: before.guests }) });
+    setPrefs({
+      ...raidOnly,
+      side,
+      only: before?.only ?? {},
+      ...(before && { guests: before.guests }),
+    });
     if (state.sharing) void locate(null, false);
   }
   return (
@@ -549,13 +556,15 @@ function Finish({ close }: { close: () => void }) {
         seen: prefs.seen,
         before: prefs.before,
         side: prefs.side,
+        only: prefs.only,
         ...(losing.length && { keys: prefs.keys }),
       },
     );
     if (ok && helped.length) guide(helped, false);
     if (state.sharing) void app.locate(null, false);
     if (ok) {
-      app.setPrefs(raidOnly);
+      // What was switched for the raid alone goes back as well.
+      app.setPrefs({ ...raidOnly, only: prefs.before?.only ?? {} });
       if (losing.length) app.putKeys(losing, false);
       close();
     }
