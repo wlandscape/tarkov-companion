@@ -6,6 +6,7 @@ import { Tiles } from '../map/Tiles';
 import type { MapInfo } from '../types';
 import { Names } from '../ui/parts';
 import { fold } from '../ui/useSearch';
+import { ClearButton } from './Clear';
 import { ChoiceTools } from './Spots';
 import { keyNeeds, keysOf, type Thing } from './things';
 
@@ -224,6 +225,14 @@ export function KeyTab() {
           「持っている」を押すと、その鍵の種類が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
         </p>
         <ChoiceTools looks={['key']} />
+        {ownKeys.size > 0 && (
+          <div className="row">
+            <span className="grow">
+              持っている鍵：全マップで{ownKeys.size}本
+            </span>
+            <ClearButton from="keys" />
+          </div>
+        )}
       </div>
       {narrowed && (
         <div className="group found">

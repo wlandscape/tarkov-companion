@@ -267,7 +267,8 @@ const Swatch = ({ turn }: { turn: number }) => {
 
 /** What one of the others is about to do, and how to go along. */
 function Member({ mate }: { mate: Crewmate }) {
-  const { catalog, map, openMap, room, book, change, index } = useApp();
+  const { catalog, map, openMap, room, book, setExit, exitOn, index } =
+    useApp();
   const now = useNow(15000);
   const { person, online } = mate;
   const at = catalog.maps.find((m) => m.id === person.mapId),
@@ -279,7 +280,8 @@ function Member({ mate }: { mate: Crewmate }) {
         choicesOf(at, thingsOn(at, new Map(), new Set()), new Set(spots)),
       )
     : '';
-  const exit = at && person.exit.mapId === at.id ? person.exit.title : '';
+  const exit = at && person.exit.mapId === at.id ? person.exit.title : '',
+    own = at ? exitOn(book, at.id) : '';
   const tasks = at ? (mate.mate.plans[at.id]?.tasks ?? []) : [];
   return (
     <article className="friend">
@@ -333,7 +335,7 @@ function Member({ mate }: { mate: Crewmate }) {
       ) : (
         <p className="note">このマップのタスクは追加していません。</p>
       )}
-      {at && (at !== map || (exit && exit !== book.exit)) && (
+      {at && (at !== map || (exit && exit !== own)) && (
         <div className="row">
           {at !== map && (
             <button
@@ -346,18 +348,8 @@ function Member({ mate }: { mate: Crewmate }) {
               {at.name}を開く
             </button>
           )}
-          {at === map && exit && exit !== book.exit && (
-            <button
-              type="button"
-              onClick={() =>
-                change((b) => ({
-                  ...b,
-                  exit,
-                  raidMap: at.id,
-                  minutes: b.raidMap === at.id ? b.minutes : at.minutes,
-                }))
-              }
-            >
+          {at === map && exit && exit !== own && (
+            <button type="button" onClick={() => setExit(exit, at)}>
               同じ脱出地点にする
             </button>
           )}

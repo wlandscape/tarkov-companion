@@ -10,7 +10,8 @@ import { choicesOf, choiceText, choosable, stashId, thingsOn } from './things';
 
 /** Opens a plan that a teammate sent as a link. Nothing changes until agreed. */
 export function Join({ parts }: { parts: string[] }) {
-  const { catalog, mode, setMode, book, data, choose, change, name } = useApp();
+  const { catalog, mode, setMode, book, data, choose, setExit, name } =
+    useApp();
   const { openMap, survey, prefs, setPrefs, shots } = useApp();
   const [leaving, leave] = useState<string[]>([]);
   const close = () => go('raid', true);
@@ -191,12 +192,7 @@ export function Join({ parts }: { parts: string[] }) {
             }));
             // The exit belongs to the group, but not to a raid somewhere else.
             if (exit && (!book.start || book.raidMap === map.id))
-              change((b) => ({
-                ...b,
-                exit: exit.title,
-                raidMap: map.id,
-                minutes: b.raidMap === map.id ? b.minutes : map.minutes,
-              }));
+              setExit(exit.title, map);
             if (bundle) shots.take(bundle);
             openMap(map.id);
             survey();

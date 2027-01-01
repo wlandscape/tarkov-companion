@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { Saved } from '../data/saved';
 import type { Crewmate } from '../room/crew';
+import { common } from './common';
 import { isSheet, sheetData } from './hosts';
 import {
   listSchema,
@@ -13,20 +14,18 @@ import {
 } from './list';
 
 const key = 'tarkov-companion.app2.pictures';
-/**
- * The list that everybody sees who has not chosen another one: the id of a
- * spreadsheet and of its page, as in "1AbC…/0". Empty means none.
- */
-const common = '';
+/** A page that stays open asks again for the list after this time. */
+const stale = 5 * 60000;
 
 const schema = z.object({
   /** Pictures added in this browser. */
   own: listSchema(),
+  /** Undefined: the common list. Empty: none, as the player chose. */
   sheet: z
     .string()
     .refine((s) => !s || isSheet(s))
-    .catch(common)
-    .default(common),
+    .optional()
+    .catch(undefined),
   /** What the spreadsheet said last, for when it cannot be reached. */
   list: listSchema(),
   bad: z.array(z.number()).catch([]).default([]),
@@ -53,7 +52,8 @@ export interface Shot extends Picture {
 export function useShots(crew: Crewmate[]) {
   const [saved] = useState(() => new Saved<Shelf>(key, read));
   const shelf = useSyncExternalStore(saved.subscribe, saved.get);
-  const { own, sheet, list, at, bad } = shelf;
+  const { own, list, at, bad } = shelf,
+    sheet = shelf.sheet ?? common;
   const [phase, turn] = useState<'' | 'load' | 'failed'>('');
 
   const refresh = useCallback(async () => {
@@ -69,17 +69,23 @@ export function useShots(crew: Crewmate[]) {
       // Without permission, Google answers with a page to sign in.
       if (!answer.ok || /^\s*</.test(text)) throw Error('no list');
       const { pictures, bad } = readSheet(text);
-      if (saved.get().sheet !== sheet) return;
+      if ((saved.get().sheet ?? common) !== sheet) return;
       saved.change({ list: pictures, bad, at: Date.now() });
       turn('');
     } catch {
-      if (saved.get().sheet === sheet) turn('failed');
+      if ((saved.get().sheet ?? common) === sheet) turn('failed');
     }
   }, [saved, sheet]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- shows that the list is being fetched
     void refresh();
-  }, [refresh]);
+    const again = () => {
+      if (!document.hidden && Date.now() - saved.get().at > stale)
+        void refresh();
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [refresh, saved]);
 
   const all = useMemo(() => {
     const shots = new Map<string, Shot>();
@@ -107,14 +113,21 @@ export function useShots(crew: Crewmate[]) {
     [saved],
   );
   const use = useCallback(
-    (sheet: string) => saved.change({ sheet, list: [], bad: [], at: 0 }),
+    (sheet: string) =>
+      saved.change({
+        // The common list stays free to become another one later.
+        sheet: sheet === common ? undefined : sheet,
+        list: [],
+        bad: [],
+        at: 0,
+      }),
     [saved],
   );
   /** Takes over what came with a link. */
   const take = useCallback(
     ({ sheet, pictures }: Bundle) => {
       if (pictures.length) put(pictures);
-      if (sheet && sheet !== saved.get().sheet) use(sheet);
+      if (sheet && sheet !== (saved.get().sheet ?? common)) use(sheet);
     },
     [saved, put, use],
   );

@@ -378,7 +378,7 @@ function Card({
   editPin: (pin: Pin) => void;
   addStop?: () => void;
 }) {
-  const { plan, map, change, put, holds, ownSpots, crewSpots, putSpots } =
+  const { plan, map, setExit, put, holds, ownSpots, crewSpots, putSpots } =
     useApp();
   const shut = useShut();
   const { spot, task, exit, pin, stash, choice } = info;
@@ -429,12 +429,7 @@ function Card({
             type="button"
             className="primary"
             onClick={() => {
-              change((b) => ({
-                ...b,
-                exit: exit.title,
-                raidMap: map!.id,
-                minutes: b.raidMap === map!.id ? b.minutes : map!.minutes,
-              }));
+              setExit(exit.title, map!);
               close();
             }}
           >

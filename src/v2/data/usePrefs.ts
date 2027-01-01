@@ -126,6 +126,8 @@ const schema = z.object({
   otherExits: z.boolean().default(false),
   /** Places, keys and enemies that were put into the raid, by map. */
   spots: z.record(z.string(), z.array(z.string())).default({}),
+  /** Exits chosen for other maps than the one that the records name. */
+  exits: z.record(z.string(), z.string()).default({}),
   /** Item ids of the keys that the player has. */
   keys: z.array(z.string()).default([]),
   /** The ones of `spots` that are done in the running raid. */
@@ -176,6 +178,17 @@ const rare: LayerName[] = [
   'closed',
   'place',
 ];
+/** What goes away together with the records of a mode. */
+export const noPlans = {
+  typed: [],
+  spots: {},
+  exits: {},
+  keys: [],
+  seen: [],
+  start: null,
+  team: [],
+  guests: {},
+} satisfies Partial<Prefs>;
 export const defaultPrefs: Prefs = {
   mapId: '',
   floor: '',
@@ -187,7 +200,7 @@ export const defaultPrefs: Prefs = {
   contrast: 100,
   player: { level: 1, faction: '', ll: {}, rep: {} },
   known: false,
-  typed: [],
+  ...noPlans,
   room: null,
   folded: false,
   needs: true,
@@ -196,12 +209,6 @@ export const defaultPrefs: Prefs = {
   size: 100,
   turns: {},
   otherExits: false,
-  spots: {},
-  keys: [],
-  seen: [],
-  start: null,
-  team: [],
-  guests: {},
   view: firstView,
 };
 

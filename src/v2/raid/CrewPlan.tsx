@@ -4,12 +4,13 @@ import { clock, useNow } from '../ui/useNow';
 /** What the others in the room have settled for this map, where the own exit
  *  and time are chosen. Nothing is taken over without a press. */
 export function CrewPlan() {
-  const { crew, map, book, change, setPrefs, survey } = useApp();
+  const { crew, map, book, change, exitOn, setExit, setPrefs, survey } =
+    useApp();
   const now = useNow(10000);
   if (!map) return null;
   const here = crew.filter((c) => c.online),
     exits = new Map<string, string[]>();
-  const own = book.raidMap === map.id ? book.exit : '';
+  const own = exitOn(book, map.id);
   for (const c of here) {
     const { exit } = c.person;
     if (exit.mapId === map.id && exit.title && exit.title !== own)
@@ -28,17 +29,7 @@ export function CrewPlan() {
           <span className="grow">
             {names.join('、')}の脱出地点：<b>{title}</b>
           </span>
-          <button
-            type="button"
-            onClick={() =>
-              change((b) => ({
-                ...b,
-                exit: title,
-                raidMap: map.id,
-                minutes: b.raidMap === map.id ? b.minutes : map.minutes,
-              }))
-            }
-          >
+          <button type="button" onClick={() => setExit(title, map)}>
             同じにする
           </button>
         </li>
@@ -59,7 +50,7 @@ export function CrewPlan() {
                 start: raid!.start,
                 minutes: raid!.minutes,
                 raidMap: map.id,
-                exit: b.raidMap === map.id ? b.exit : '',
+                exit: exitOn(b, map.id),
               }));
             }}
           >

@@ -2,7 +2,7 @@ import { ExternalLink, MapPin, Timer } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
-import { goalsAt, goalsOn, outside, packTitle } from '../logic/plan';
+import { goalsAt, goalsOn, outside, packTitle, unpacked } from '../logic/plan';
 import {
   allGoalsDone,
   goalDone,
@@ -30,7 +30,8 @@ import { LiveSpots } from './Spots';
 
 /** Exit, time and the start button stay visible below the plan. */
 export function Departure() {
-  const { map, book, change, planned, survey, spots, setPrefs } = useApp();
+  const { map, book, change, planned, survey, spots, setPrefs, exitOn } =
+    useApp();
   const { missing } = usePack();
   if (!map) return null;
   const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
@@ -55,7 +56,7 @@ export function Departure() {
                   ...b,
                   minutes: n,
                   raidMap: map.id,
-                  exit: b.raidMap === map.id ? b.exit : '',
+                  exit: exitOn(b, map.id),
                 }));
             }}
           />
@@ -75,7 +76,7 @@ export function Departure() {
             start,
             minutes,
             raidMap: map.id,
-            exit: b.raidMap === map.id ? b.exit : '',
+            exit: exitOn(b, map.id),
           }));
         }}
       >
@@ -403,7 +404,7 @@ function Finish({ close }: { close: () => void }) {
       )({
         ...b,
         start: null,
-        checklist: own.map((c) => ({ ...c, done: false })),
+        checklist: unpacked(b, catalog, new Set(own.map((c) => c.name))),
         pins: b.pins.filter((p) => !p.temporary),
       });
     const next = assess(catalog, patch(book), prefs.player, judged).verdicts;

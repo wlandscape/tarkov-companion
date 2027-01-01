@@ -121,11 +121,10 @@ export const ExitLegend = () => (
 
 /** The exit can still change in the raid, once the starting point is known. */
 export function ExitChoice() {
-  const { map, book, change } = useApp();
+  const { map, setExit } = useApp();
   const exit = useExit(),
     shut = useShut();
   if (!map) return null;
-  const minutes = book.raidMap === map.id ? book.minutes : map.minutes;
   const own = new Map<string, Exit>(),
     scav = new Map<string, Exit>();
   for (const e of sorted(map.exits)) {
@@ -149,10 +148,7 @@ export function ExitChoice() {
       脱出地点
       <select
         value={exit?.title ?? ''}
-        onChange={(e) => {
-          const title = e.target.value;
-          change((b) => ({ ...b, exit: title, raidMap: map.id, minutes }));
-        }}
+        onChange={(e) => setExit(e.target.value, map)}
       >
         <option value="">未定</option>
         {free.length > 0 && (

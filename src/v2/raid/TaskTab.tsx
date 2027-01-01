@@ -32,6 +32,7 @@ import { Profile } from '../ui/Profile';
 import { go } from '../ui/route';
 import { GoalLine } from './GoalLine';
 import { Share } from './Share';
+import { ClearButton } from './Clear';
 import { ChosenSpots } from './Spots';
 
 /** Runs once for each press on a mark whose task is in the given list. */
@@ -453,13 +454,17 @@ export function TaskTab() {
       <ChosenSpots />
       {(lists.chosen.length > 0 ||
         app.spots.size > 0 ||
-        prefs.team.length > 0) &&
-        !app.live.code && (
-          <button type="button" className="share" onClick={() => share(true)}>
-            <Share2 />
-            仲間に共有する
-          </button>
-        )}
+        prefs.team.length > 0) && (
+        <div className="row share">
+          {!app.live.code && (
+            <button type="button" onClick={() => share(true)}>
+              <Share2 />
+              仲間に共有する
+            </button>
+          )}
+          <ClearButton from="raid" />
+        </div>
+      )}
       {sharing && <Share close={() => share(false)} />}
       {waiting.length > 0 && (
         <p className="note waiting">

@@ -185,7 +185,7 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
     <div className="choice-tools">
       <span className="grow">
         {keys
-          ? '持ち物に入れた鍵：' + mine.length + '件'
+          ? '持ち物に入れた鍵：' + mine.length + '本'
           : mine.length + '件を追加済み'}
       </span>
       <button
@@ -195,7 +195,7 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
           notify(
             ids.length +
               (keys
-                ? '件を持ち物から外しました。'
+                ? '本の鍵を持ち物から外しました。'
                 : '件をレイドから外しました。'),
             () => putSpots(ids, true),
           );

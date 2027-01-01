@@ -46,6 +46,7 @@ import { useShots } from './pictures/useShots';
 import { mostPictures, type Person } from './room/person';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
+import type { Book } from '../types/raid';
 import type { MapInfo, Task } from './types';
 import { go, screenNow } from './ui/route';
 import { useSearch } from './ui/useSearch';
@@ -294,12 +295,26 @@ function useModel(session: Session) {
   );
   const change = useCallback(
     (patch: Patch, text?: string, undo?: Patch) => {
+      const { raidMap, exit } = store.get().book;
       const ok = store.change(patch);
+      // The records have room for one map only.
+      if (ok && raidMap && raidMap !== store.get().book.raidMap)
+        setPrefs((now) => ({ exits: { ...now.exits, [raidMap]: exit } }));
       if (ok && text) notify(text, undo && (() => store.change(undo)));
       return ok;
     },
-    [store, notify],
+    [store, notify, setPrefs],
   );
+  /** The exit chosen for a map, which stays when another map gets one. */
+  const exitOn = (b: Book, mapId: string) =>
+    (b.raidMap === mapId ? b.exit : prefs.exits[mapId]) ?? '';
+  const setExit = (exit: string, at: MapInfo) =>
+    change((b) => ({
+      ...b,
+      exit,
+      raidMap: at.id,
+      minutes: b.raidMap === at.id ? b.minutes : at.minutes,
+    }));
 
   /** Changes a status and completes the earlier tasks it depends on. */
   function setStatus(task: Task, status: Progress['status']) {
@@ -504,6 +519,7 @@ function useModel(session: Session) {
     [setPrefs],
   );
 
+  const ownExit = exitOn(book, mapId);
   const shared = useMemo<Person>(
     () => ({
       name,
@@ -513,7 +529,11 @@ function useModel(session: Session) {
         book.start === null
           ? null
           : { mapId: book.raidMap, start: book.start, minutes: book.minutes },
-      exit: { mapId: book.raidMap, title: book.exit },
+      // The one for the open map, once the raid is not running yet.
+      exit:
+        book.start === null && ownExit
+          ? { mapId, title: ownExit }
+          : { mapId: book.raidMap, title: book.exit },
       tasks: Object.fromEntries(
         catalog.tasks
           .filter((t) => progressOf(book, t.id).chosen)
@@ -540,6 +560,7 @@ function useModel(session: Session) {
       name,
       mode,
       mapId,
+      ownExit,
       book,
       catalog,
       prefs,
@@ -603,6 +624,8 @@ function useModel(session: Session) {
     notify,
     dismiss,
     change,
+    exitOn,
+    setExit,
     setStatus,
     choose,
     guide,

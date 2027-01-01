@@ -11,9 +11,9 @@ export function exitOf(map: MapInfo, title: string) {
 }
 /** The exit chosen for this map. */
 export function useExit() {
-  const { map, book } = useApp();
-  if (!map || book.raidMap !== map.id || !book.exit) return;
-  return exitOf(map, book.exit);
+  const { map, book, exitOn } = useApp();
+  const title = map && exitOn(book, map.id);
+  return title ? exitOf(map, title) : undefined;
 }
 
 /** Where the raid began, once the player has marked it on this map. */

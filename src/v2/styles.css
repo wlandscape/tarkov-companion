@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  /* Firefox would draw white bars in some systems. */
+  scrollbar-color: var(--edge) transparent;
   --ground: #101516;
   --panel: #171d1f;
   --raised: #20282a;
@@ -2692,14 +2694,14 @@ dialog::backdrop {
 }
 .dialog-foot {
   position: sticky;
-  bottom: -20px;
+  bottom: -16px;
   display: flex;
   padding-block: 12px 16px;
   background: var(--panel);
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin: 8px 0 -20px;
+  margin: 8px 0 -16px;
 }
 .dialog-foot .danger:not(:only-child):first-child {
   margin-inline-end: auto;
@@ -3076,6 +3078,14 @@ dialog .group {
 }
 .choice-tools .inline {
   flex: 1 0 100%;
+}
+.clear-list {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.clear-list .inline {
+  min-height: 32px;
 }
 .item.met {
   color: var(--soft);

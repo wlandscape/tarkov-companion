@@ -34,7 +34,9 @@ export function useNews(
       else if (
         person.exit.mapId === mapId &&
         person.exit.title &&
-        (person.exit.title !== old.exit.title || old.exit.mapId !== mapId)
+        (person.exit.title !== old.exit.title || old.exit.mapId !== mapId) &&
+        // Opening another map brings back the exit chosen there before.
+        person.mapId === old.mapId
       )
         notify(
           c.name + 'が脱出地点に「' + person.exit.title + '」を選びました。',

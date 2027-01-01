@@ -18,7 +18,7 @@ import { App } from '../../src/v2/App';
 import type { Dial } from '../../src/v2/room/line';
 import { RoomStore } from '../../src/v2/room/store';
 import { localKey } from '../../src/v2/data/store';
-import { defaultPrefs } from '../../src/v2/data/usePrefs';
+import { defaultPrefs, type Prefs } from '../../src/v2/data/usePrefs';
 import { setProgress } from '../../src/v2/logic/progress';
 import type { Catalog } from '../../src/v2/types';
 import { customs, factory, prapor, raw } from './fixture';
@@ -31,6 +31,9 @@ vi.mock('../../src/repositories/cache', () => ({
   },
 }));
 
+const list = vi.hoisted(() => ({ common: '' }));
+vi.mock('../../src/v2/pictures/common', () => list);
+
 const site = 'tarkov-companion.app2.site';
 let online = true,
   pictures = true;
@@ -42,6 +45,7 @@ beforeEach(() => {
   stored.clear();
   requests.length = 0;
   online = pictures = true;
+  list.common = '';
   location.hash = '';
   vi.stubGlobal('innerWidth', 1440);
   vi.stubGlobal(
@@ -1265,6 +1269,202 @@ it('enters the room of a link only after a name and a press', async () => {
     ),
   );
   bob.leave();
+});
+
+/** A second map to plan for, with an exit, a task and things to bring. */
+function twoMaps() {
+  const data: Record<string, unknown> = raw();
+  const { maps } = data.maps as { maps: Record<string, object> };
+  const at = { x: 20, y: 0, z: 20 };
+  maps[factory] = {
+    ...maps[factory],
+    extracts: [{ name: 'Gate 3', faction: 'pmc', position: at }],
+    locks: [{ position: at, key: 'key-9' }],
+  };
+  const { tasks } = data.tasks as { tasks: Record<string, object> };
+  tasks.hunt = {
+    ...tasks.hunt,
+    objectives: [
+      {
+        id: 'mark',
+        type: 'plantItem',
+        description: 'mark text',
+        optional: false,
+        count: 1,
+        maps: [factory],
+        items: ['marker'],
+        zones: [{ map: factory, position: at }],
+      },
+    ],
+  };
+  Object.assign(data.items_ja as object, {
+    'marker Name': 'マーカー',
+    'key-9 Name': '工場の鍵',
+  });
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
+  );
+}
+const go = (map: string) => {
+  fireEvent.click(document.querySelector('.picker-now')!);
+  fireEvent.click(
+    within(document.querySelector<HTMLElement>('.picker-list')!).getByRole(
+      'button',
+      { name: new RegExp('^' + map) },
+    ),
+  );
+};
+const tab = (name: string) =>
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp('^' + name) }));
+const exit = () => screen.getByLabelText<HTMLSelectElement>('脱出地点');
+const prefs = () =>
+  JSON.parse(localStorage[localKey('prefs', 'regular')]!) as Prefs;
+const ticked = () =>
+  saved()
+    .checklist.filter((c) => c.done)
+    .map((c) => c.name)
+    .sort();
+/** Plans both maps and ends on Customs. */
+async function planBoth() {
+  twoMaps();
+  await open();
+  await ready();
+  go('factory');
+  fireEvent.click(await screen.findByLabelText('hunt nameをレイドに追加する'));
+  fireEvent.change(exit(), { target: { value: 'Gate 3' } });
+  tab('鍵');
+  press('工場の鍵を持っている');
+  press('工場の鍵を持ち物に入れる');
+  tab('持ち物');
+  for (const name of ['マーカー', '工場の鍵'])
+    fireEvent.click(screen.getByLabelText(name + 'を準備済みにする'));
+  go('Customs');
+  tab('タスク');
+  fireEvent.click(await ready());
+  fireEvent.change(exit(), { target: { value: 'Crossroads' } });
+  tab('鍵');
+  press('寮の鍵 Aを持っている');
+  tab('持ち物');
+  for (const box of screen.getAllByLabelText(/を準備済みにする$/))
+    fireEvent.click(box);
+  tab('タスク');
+}
+
+it('keeps what is planned for every map until a raid uses it up', async () => {
+  await planBoth();
+  const before = ticked();
+  expect(before).toEqual(
+    expect.arrayContaining(['マーカー', '工場の鍵', '金のネックレス ×3']),
+  );
+  cleanup();
+  await open();
+  await ready();
+  expect(exit().value).toBe('Crossroads');
+  go('factory');
+  expect(exit().value).toBe('Gate 3');
+  go('Customs');
+  expect(exit().value).toBe('Crossroads');
+  expect(ticked()).toEqual(before);
+
+  press(/^レイド開始/);
+  press('レイドを終了して記録する');
+  press('記録して終了する');
+  // The necklaces went into the raid. Keys and the other map are untouched.
+  expect(ticked()).toEqual(
+    before.filter((name) => name !== '金のネックレス ×3'),
+  );
+  expect(saved().progress.first?.chosen).toBe(true);
+  expect(saved().progress.hunt?.chosen).toBe(true);
+  expect(prefs().keys.sort()).toEqual(['key-1', 'key-9']);
+  expect(exit().value).toBe('Crossroads');
+  go('factory');
+  expect(exit().value).toBe('Gate 3');
+  press(/^元に戻す：レイド/);
+  expect(ticked()).toEqual(before);
+});
+
+it('clears plans at once, for one map or for all, and brings them back', async () => {
+  await planBoth();
+  const all = () => {
+    const { spots, exits, keys } = prefs();
+    return {
+      tasks: ['first', 'hunt'].filter((id) => saved().progress[id]?.chosen),
+      packed: Object.values(spots).flat().length,
+      exits: [saved().exit, exits[factory] ?? ''],
+      ticks: ticked(),
+      keys: [...keys].sort(),
+    };
+  };
+  const before = all();
+  expect(before).toMatchObject({
+    tasks: ['first', 'hunt'],
+    packed: 1,
+    exits: ['Crossroads', 'Gate 3'],
+  });
+  const clear = (more: () => void = () => {}) => {
+    press('一括クリア');
+    const dialog = within(document.querySelector('dialog')!);
+    more();
+    fireEvent.click(dialog.getByRole('button', { name: 'クリアする' }));
+  };
+  clear(() => {
+    // Nothing of the other map is offered.
+    const text = document.querySelector('dialog')!.textContent;
+    expect(text).toContain('追加したタスク1件');
+    expect(text).not.toContain('持ち物に入れた鍵');
+  });
+  expect(all()).toEqual({
+    tasks: ['hunt'],
+    packed: 1,
+    exits: ['', 'Gate 3'],
+    ticks: ['マーカー', '工場の鍵'],
+    keys: ['key-1', 'key-9'],
+  });
+  press(/^元に戻す：追加したタスク/);
+  expect(all()).toEqual(before);
+
+  clear(() => {
+    press('全マップ');
+    fireEvent.click(screen.getByLabelText(/^持っている鍵/));
+  });
+  expect(all()).toEqual({
+    tasks: [],
+    packed: 0,
+    exits: ['', ''],
+    ticks: [],
+    keys: [],
+  });
+  cleanup();
+  await open();
+  await ready();
+  expect(all().tasks).toEqual([]);
+  expect(exit().value).toBe('');
+});
+
+it('shows the common list of pictures from the first visit on', async () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345';
+  list.common = '1SheetSheetSheetSheetSheet_0123456789/0';
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).startsWith('https://docs.google.com/')
+      ? new Response(`"P232","https://drive.google.com/file/d/${id}/view","棚"`)
+      : before(input, init),
+  );
+  location.hash = '#/tasks/first';
+  await open();
+  await screen.findByAltText('棚');
+  // Whoever does not want it stays without it.
+  await visit('#/settings');
+  press('一覧を外す');
+  cleanup();
+  location.hash = '#/tasks/first';
+  await open();
+  await screen.findAllByText('first name');
+  expect(screen.queryByAltText('棚')).toBeNull();
+  await visit('#/settings');
+  press('共通の一覧を使う');
+  await visit('#/tasks/first');
+  await screen.findByAltText('棚');
 });
 
 it('shows pictures from the cloud to everybody who has the link', async () => {

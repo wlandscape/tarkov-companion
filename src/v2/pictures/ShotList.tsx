@@ -3,6 +3,7 @@ import { useApp } from '../context';
 import { copy } from '../ui/copy';
 import { Dialog } from '../ui/parts';
 import { go } from '../ui/route';
+import { common } from './common';
 import { sheetIn, sheetPage } from './hosts';
 import { pack, unpack, type Bundle } from './list';
 
@@ -108,7 +109,14 @@ export function ShotList() {
               Googleスプレッドシートのリンクを貼り付けてください。
             </p>
           )}
-          <button disabled={!found}>この一覧を使う</button>
+          <div className="row">
+            <button disabled={!found}>この一覧を使う</button>
+            {common && (
+              <button type="button" onClick={() => shots.use(common)}>
+                共通の一覧を使う
+              </button>
+            )}
+          </div>
         </form>
       )}
       <details>

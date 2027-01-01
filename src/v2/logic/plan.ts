@@ -200,6 +200,45 @@ export const setPacked =
     ],
   });
 
+/**
+ * The checklist after a raid. Keys and what was prepared for other maps stay
+ * ticked. The rest was used up or may be lost, so it is checked again.
+ */
+export function unpacked(
+  book: Book,
+  catalog: Catalog,
+  /** Names that the player typed. They stay, but without the tick. */
+  own: ReadonlySet<string>,
+): Book['checklist'] {
+  const tasks = catalog.tasks.filter((t) => progressOf(book, t.id).chosen),
+    // Goals that were done in the raid took something along as well.
+    before = { ...book, progress: {} };
+  const named = (mapId: string, keys: boolean) =>
+    pack(tasks, mapId, before)
+      .filter((r) => (r.role === 'key') === keys)
+      .map((r) => plain(r.label));
+  const taken = new Set(named(book.raidMap, false)),
+    keys = new Set(
+      catalog.maps.flatMap((m) => [
+        ...m.locks.map((l) => l.title),
+        ...named(m.id, true),
+      ]),
+    ),
+    later = new Set(
+      catalog.maps
+        .filter((m) => m.id !== book.raidMap)
+        .flatMap((m) => [
+          ...named(m.id, false),
+          ...m.exits.flatMap((e) => e.bring ?? []),
+        ]),
+    );
+  return book.checklist.flatMap((c) => {
+    const name = plain(c.name);
+    if (own.has(c.name)) return { ...c, done: false };
+    return keys.has(name) || (later.has(name) && !taken.has(name)) ? c : [];
+  });
+}
+
 export interface TaskSpot extends Spot {
   task: Task;
   goal?: Goal;

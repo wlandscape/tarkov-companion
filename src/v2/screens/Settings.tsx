@@ -12,6 +12,7 @@ import { stillShared } from '../data/store';
 import { replaceAll } from '../logic/progress';
 import { pictureKey } from '../map/image';
 import { ShotList } from '../pictures/ShotList';
+import { noPlans } from '../data/usePrefs';
 import { Dialog } from '../ui/parts';
 import { Profile } from '../ui/Profile';
 
@@ -254,7 +255,7 @@ function CopyCurrent() {
 }
 
 function Records() {
-  const { book, mode, change, remote } = useApp();
+  const { book, mode, change, remote, prefs, setPrefs, notify } = useApp();
   const [next, offer] = useState<{
       kind: Kind;
       raw: string;
@@ -378,6 +379,9 @@ function Records() {
             <br />
             {count(clearing)}
           </p>
+          <p className="note">
+            追加した地点、持っている鍵、選んだ脱出地点、仲間から受け取ったタスクも削除します。これらは書き出したファイルに含まれません。プレイヤー情報と表示の設定は残ります。
+          </p>
           <div className="dialog-foot">
             <button type="button" onClick={() => save('all')}>
               先に書き出す
@@ -386,11 +390,19 @@ function Records() {
               type="button"
               className="danger"
               onClick={() => {
-                change(
-                  replaceAll(clearing, blank()),
-                  '記録をすべて削除しました。',
-                  replaceAll(blank(), clearing),
+                const before = Object.fromEntries(
+                  Object.keys(noPlans).map((k) => [
+                    k,
+                    prefs[k as keyof typeof noPlans],
+                  ]),
                 );
+                if (change(replaceAll(clearing, blank()))) {
+                  setPrefs(noPlans);
+                  notify('記録をすべて削除しました。', () => {
+                    change(replaceAll(blank(), clearing));
+                    setPrefs(before);
+                  });
+                }
                 clear(null);
               }}
             >
