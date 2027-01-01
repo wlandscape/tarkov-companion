@@ -3,6 +3,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Compass, LogIn, ShieldCheck, RefreshCw } from 'lucide-react';
 import { z } from 'zod';
+import { NewVersion } from '../../app/NewVersion';
 import { rpc } from '../../repositories/room';
 
 export type Account = { userId: string; admin: boolean };
@@ -91,6 +92,10 @@ export function AccessGate({
           </form>
         )}
         <small>招待制 · ページを再読み込みすると再ログインが必要です。</small>
+        <p>
+          ログインなしで試す場合はこちら：
+          <NewVersion />
+        </p>
         {import.meta.env.PROD && (
           <small>
             認証情報は Supabase に直接送信されます。
