@@ -654,6 +654,9 @@ export function MapCanvas({
     const m = leaflet.current!,
       leads = L.layerGroup().addTo(m);
     const arrange = () => {
+      // Leaflet can fire moveend during teardown of a pan to a teammate.
+      const container = box.current;
+      if (!container) return;
       const scale = size / 100;
       leads.clearLayers();
       const all = marks.map((mark) => {
@@ -753,10 +756,10 @@ export function MapCanvas({
       }
       const named = all.filter((a) => a.el).sort((a, b) => b.rank - a.rank);
       const { x: width, y: height } = m.getSize();
-      const frame = box.current!.getBoundingClientRect();
+      const frame = container.getBoundingClientRect();
       const covers = [
-        ...(box
-          .current!.closest('.stage')
+        ...(container
+          .closest('.stage')
           ?.querySelectorAll('.zoom, .toolset, .compass, .card, .hint') ?? []),
       ].map((e) => {
         const b = e.getBoundingClientRect();
@@ -778,7 +781,7 @@ export function MapCanvas({
       const over = named.flatMap((a, i) =>
         seats[i] ? a.el!.getBoundingClientRect() : [],
       );
-      for (const place of box.current!.querySelectorAll('.place > span')) {
+      for (const place of container.querySelectorAll('.place > span')) {
         const at = place.getBoundingClientRect();
         place.classList.toggle(
           'covered',

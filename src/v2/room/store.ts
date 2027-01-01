@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { positionLifetime, type Fix } from '../../types/raid';
 import { cipherOf, readCode, type Cipher } from './cipher';
 import type { Dial, Line } from './line';
 import {
@@ -76,6 +77,8 @@ export class RoomStore {
   /** People who left on purpose. Old copies must not bring them back. */
   private gone = new Map<string, number>();
   private timer = 0;
+  private expiry = 0;
+  private receivedExpiry = 0;
   private soon = 0;
   private asked = 0;
   private visit = 0;
@@ -109,6 +112,17 @@ export class RoomStore {
   private emit(change: Partial<RoomState> = {}) {
     const now = Date.now(),
       old = this.state.people;
+    // A peer may disappear without ever sending a stop message.
+    window.clearTimeout(this.receivedExpiry);
+    let next = Infinity;
+    for (const entry of this.others.values()) {
+      const { fix } = entry.person;
+      if (!fix) continue;
+      if (!current(fix, now)) entry.person = { ...entry.person, fix: null };
+      else next = Math.min(next, fix.at + positionLifetime);
+    }
+    if (Number.isFinite(next))
+      this.receivedExpiry = window.setTimeout(() => this.emit(), next - now);
     const people = [...this.others.values()]
       .sort(before)
       .map(({ heard, ...e }) => ({ ...e, online: now - heard < silence }));
@@ -116,7 +130,12 @@ export class RoomStore {
       people.length === old.length &&
       people.every((p, i) => {
         const o = old[i]!;
-        return p.id === o.id && p.at === o.at && p.online === o.online;
+        return (
+          p.id === o.id &&
+          p.at === o.at &&
+          p.online === o.online &&
+          p.person === o.person
+        );
       });
     // Regular messages mostly bring no news, and the map is costly to draw.
     if (still && !Object.keys(change).length) return;
@@ -223,6 +242,7 @@ export class RoomStore {
       this.line = this.dial!(cipher.topic, {
         ready: (live) => {
           if (visit !== this.visit) return;
+          if (!live) this.share(null);
           this.emit({ live });
           if (live) this.here(true);
         },
@@ -250,6 +270,8 @@ export class RoomStore {
     this.others.clear();
     this.gone.clear();
     window.clearInterval(this.timer);
+    window.clearTimeout(this.receivedExpiry);
+    window.clearTimeout(this.expiry);
     window.clearTimeout(this.soon);
     this.soon = 0;
     this.state = none;
@@ -281,8 +303,21 @@ export class RoomStore {
     this.save();
     this.emit();
   };
-  share = (sharing: boolean) => {
-    if (sharing !== this.state.sharing) this.emit({ sharing });
+  /** Consent ends with this position, even while another screen is open. */
+  share = (fix: Fix | null) => {
+    window.clearTimeout(this.expiry);
+    const now = Date.now();
+    if (this.state.live && fix && current(fix, now)) {
+      this.expiry = window.setTimeout(
+        () => this.share(null),
+        fix.at + positionLifetime - now,
+      );
+      if (!this.state.sharing) this.emit({ sharing: true });
+    } else if (this.state.sharing) {
+      // A reconnect may request our snapshot before React renders again.
+      if (this.own?.person.fix) this.tell({ ...this.own.person, fix: null });
+      this.emit({ sharing: false });
+    }
   };
 
   /** Says what the others should see. Does nothing if that is unchanged. */
@@ -340,7 +375,14 @@ export class RoomStore {
       id,
       at,
       since,
-      person: { ...person, fix: current(person.fix, now) },
+      // An absent player's plan can be relayed, never their position.
+      person: {
+        ...person,
+        fix:
+          this.state.sharing && id === this.id
+            ? current(person.fix, now)
+            : null,
+      },
     }));
     const full = JSON.stringify(people).length > longest;
     if (full)

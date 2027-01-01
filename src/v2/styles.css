@@ -2110,6 +2110,14 @@ summary {
   background: var(--picked);
   font-weight: 600;
 }
+.position-share button {
+  font-variant-numeric: tabular-nums;
+}
+.position-share button.sharing {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--picked);
+}
 .toolset option {
   background: var(--panel);
 }

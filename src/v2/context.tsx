@@ -148,7 +148,7 @@ function useModel(session: Session) {
   );
   /** Positions are only ever set by hand, and only sent while shared. */
   const locate = (fix: Fix | null, on: boolean) => {
-    room.share(on);
+    room.share(on ? fix : null);
     return store.position(fix, on);
   };
   const { prefs, change: setPrefs } = usePrefs(mode, account?.userId);
@@ -188,6 +188,9 @@ function useModel(session: Session) {
   }, [first, setPrefs]);
 
   const mapId = map?.id ?? '';
+  useEffect(() => {
+    if (live.sharing && local.fix?.mapId !== mapId) room.share(null);
+  }, [room, live.sharing, local.fix, mapId]);
   /** Places, keys and enemies that were put into the raid here, by id. */
   const ownSpots = useMemo(
     () => new Set(prefs.spots[mapId] ?? []),
@@ -575,7 +578,7 @@ function useModel(session: Session) {
       pins: book.pins.filter((p) => p.shared).slice(0, 100),
       routes: book.routes.filter((r) => r.shared).slice(0, 10),
       pictures: [...shots.own, ...shots.list].slice(0, mostPictures),
-      fix: live.sharing ? local.fix : null,
+      fix: live.sharing && local.fix?.mapId === mapId ? local.fix : null,
     }),
     [
       name,

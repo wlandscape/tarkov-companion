@@ -75,7 +75,7 @@ export function crewOf(
           name,
           color: p.color,
           online: p.online,
-          fix: person.fix,
+          fix: p.online ? person.fix : null,
           book: {
             ...blank(),
             pins: person.pins,

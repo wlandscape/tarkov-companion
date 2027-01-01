@@ -14,7 +14,14 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { neutral } from '../../features/map/preferences';
 import { project } from '../../features/map/world';
 import type { Point } from '../../types/domain';
-import { fixSchema, fresh, uid, type Pin } from '../../types/raid';
+import {
+  fixSchema,
+  fresh,
+  positionLifetime,
+  uid,
+  type Pin,
+  type Fix,
+} from '../../types/raid';
 import { useApp, type Tool } from '../context';
 import { layerGroups, layerNames, type LayerName } from '../data/usePrefs';
 import { dangerTiles, looks } from '../map/glyphs';
@@ -24,6 +31,7 @@ import { stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
 import { Dialog, Icon, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
+import { clock, useNow } from '../ui/useNow';
 import { dangerNames, type Danger } from '../types';
 import { Compass } from '../map/Compass';
 import { Tiles } from '../map/Tiles';
@@ -43,6 +51,33 @@ const tools = [
   ['me', '現在地', LocateFixed],
   ['route', '経由地', RouteIcon],
 ] as const;
+
+function PositionShare({ fix }: { fix: Fix }) {
+  const { live, locate } = useApp();
+  const now = useNow(1000);
+  if (!fresh(fix, now)) return null;
+  const left = clock(fix.at + positionLifetime - now);
+  return (
+    <div className="toolset position-share">
+      <button
+        type="button"
+        className={live.sharing ? 'sharing' : undefined}
+        disabled={!live.live && !live.sharing}
+        aria-label={live.sharing ? '現在地の共有を停止' : '現在地を仲間と共有'}
+        onClick={() => void locate(fix, !live.sharing)}
+      >
+        <LocateFixed />
+        {live.sharing ? (
+          <>現在地を共有中 {left} · 停止</>
+        ) : live.live ? (
+          <>現在地を仲間と共有（残り {left}）</>
+        ) : (
+          '未接続 · 現在地は非共有'
+        )}
+      </button>
+    </div>
+  );
+}
 
 export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
@@ -179,7 +214,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     }
     if (tool.kind === 'me') {
       setTool({ kind: 'pan' });
-      void locate({ ...place, at: Date.now() }, state.sharing);
+      const at = Date.now();
+      void locate(
+        { ...place, at },
+        state.sharing && (!app.live.code || (!!mine && fresh(mine, at))),
+      );
     }
     if (tool.kind === 'route') {
       addStop(place, title ?? '経由地 ' + ((route?.points.length ?? 0) + 1));
@@ -334,6 +373,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
               }
             />
           )}
+          {app.live.code &&
+            mine &&
+            (app.live.sharing || (!info && tool.kind === 'pan')) && (
+              <PositionShare key={mine.at} fix={mine} />
+            )}
           <div className="toolset" role="group" aria-label="地図の操作">
             {tools
               .filter(([kind]) => kind !== 'route' || start)
@@ -543,23 +587,33 @@ function Hint({
               </button>
             )}
           </div>
-          {together && (
-            <label className="inline">
-              <input
-                type="checkbox"
-                disabled={sending}
-                checked={sharing}
-                onChange={(e) =>
-                  void locate(
-                    e.target.checked && fix && !fresh(fix, Date.now())
-                      ? null
-                      : fix,
-                    e.target.checked,
-                  )
-                }
-              />
-              現在地を仲間と90秒間共有する
-            </label>
+          {app.live.code ? (
+            <small>
+              {sharing
+                ? '置き直すと、その地点を新たに90秒間共有します。'
+                : '地図に置いてから共有を選べます。指定から90秒で自動停止します。'}
+            </small>
+          ) : app.room.possible ? (
+            <a href="#/friends">仲間と現在地を共有するにはルームに参加</a>
+          ) : (
+            together && (
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  disabled={sending}
+                  checked={sharing}
+                  onChange={(e) =>
+                    void locate(
+                      e.target.checked && fix && !fresh(fix, Date.now())
+                        ? null
+                        : fix,
+                      e.target.checked,
+                    )
+                  }
+                />
+                現在地を仲間と90秒間共有する
+              </label>
+            )
           )}
           {state.unconfirmed && (
             <p role="alert">
@@ -588,7 +642,11 @@ function Hint({
                     at: Date.now(),
                   });
                   fail(false);
-                  void locate(next, sharing);
+                  void locate(
+                    next,
+                    sharing &&
+                      (!app.live.code || (!!fix && fresh(fix, next.at))),
+                  );
                   show(next, 'me');
                   setTool({ kind: 'pan' });
                 } catch {

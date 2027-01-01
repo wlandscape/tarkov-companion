@@ -148,12 +148,71 @@ it('sends the fifth player away again, and no one else', async () => {
   expect(fifth.get().code).toBe('');
   await soon(() => stores.forEach((s) => expect(names(s)).not.toContain('E')));
 });
+it('ends position sharing on expiry, disconnection and departure', async () => {
+  let ready!: (ok: boolean) => void;
+  const a = player(
+    (_topic, on) => {
+      ready = on.ready;
+      ready(true);
+      return { send() {}, close() {} };
+    },
+    newCode(),
+    'A',
+  );
+  await soon(() => expect(a.get().live).toBe(true));
+  const fix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
+  vi.useFakeTimers();
+  try {
+    a.share({ ...fix, at: Date.now() });
+    vi.advanceTimersByTime(89999);
+    expect(a.get().sharing).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(a.get().sharing).toBe(false);
+    a.share(fix);
+    expect(a.get().sharing).toBe(false);
+    a.share({ ...fix, at: Date.now() });
+    expect(a.get().sharing).toBe(true);
+    ready(false);
+    ready(true);
+    expect(a.get().sharing).toBe(false);
+    a.share({ ...fix, at: Date.now() });
+    a.leave();
+    expect(a.get().sharing).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('drops a position locally when the sender cannot deliver a stop', async () => {
+  const { dial, net } = relay(),
+    code = newCode();
+  const a = player(dial, code, 'A');
+  const b = player(dial, code, 'B');
+  await soon(() => expect(names(a)).toEqual(['B']));
+  const fix = {
+    x: 1,
+    y: 2,
+    mapId: customs,
+    floor: '1F',
+    at: Date.now() - 88500,
+  };
+  b.share(fix);
+  b.tell(person('B', { fix }));
+  await soon(() => expect(a.get().people[0]?.person.fix?.x).toBe(1));
+  net.up = false;
+  await soon(() => expect(a.get().people[0]?.person.fix).toBeNull());
+  expect(names(a)).toEqual(['B']);
+});
+
 it('keeps the plans over a reload, but never a position', async () => {
   const { dial } = relay(),
     code = newCode();
   const fix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
   const a = player(dial, code, 'A');
-  const b = player(dial, code, 'B', { fix, held: ['second'] });
+  const b = player(dial, code, 'B', { held: ['second'] });
+  await soon(() => expect(b.get().live).toBe(true));
+  b.share(fix);
+  b.tell(person('B', { fix, held: ['second'] }));
   await soon(() => {
     expect(a.get().people[0]?.person.fix?.x).toBe(1);
     expect(names(b)).toEqual(['A']);
