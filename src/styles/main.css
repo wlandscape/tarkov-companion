@@ -249,6 +249,13 @@ header button {
   border-color: transparent;
   min-height: 37px;
 }
+.new-version {
+  white-space: nowrap;
+}
+.new-version small {
+  margin-left: 6px;
+  color: var(--soft);
+}
 header .timer {
   font:
     600 17px Consolas,
