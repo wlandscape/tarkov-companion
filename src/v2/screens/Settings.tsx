@@ -259,7 +259,8 @@ function CopyCurrent() {
 }
 
 function Records() {
-  const { book, mode, change, remote, prefs, setPrefs, notify } = useApp();
+  const { book, state, mode, change, remote, prefs, setPrefs, notify } =
+    useApp();
   const [next, offer] = useState<{
       kind: Kind;
       raw: string;
@@ -345,8 +346,9 @@ function Records() {
               onClick={() => {
                 const { kind, raw, seen } = next;
                 // One part goes on top of the newest records, so whatever
-                // was saved while this question was open stays.
-                if (kind === 'all')
+                // was saved while this question was open stays. Records that
+                // cannot be read are only ever replaced.
+                if (kind === 'all' || !state.ready)
                   change(
                     replaceAll(seen, next.book),
                     '記録を復元しました。',

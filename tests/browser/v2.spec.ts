@@ -56,6 +56,43 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await fits(page);
 });
 
+test('an open question does not block the page after going back', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + 'v2/#/tasks');
+  const nav = (name: string) => page.locator('.top nav a', { hasText: name });
+  await nav('レイド').click();
+  await page.locator('.pick:visible').first().click();
+  await page.getByRole('button', { name: '一括クリア' }).first().click();
+  await expect(page.locator('dialog')).toBeVisible();
+  await page.goBack();
+  await nav('設定').click();
+  await expect(page).toHaveURL(/#\/settings$/);
+});
+
+test('a long card leaves the switches of a raid free', async ({ player }) => {
+  const page = await player();
+  await page.goto(built + 'v2/');
+  await page.getByRole('button', { name: 'レイド開始' }).click();
+  await place(page, 'ピン');
+  await page.locator('dialog button.primary').click();
+  const card = page.locator('.dock .card');
+  if (!(await card.isVisible())) await pin(page).locator('svg').first().click();
+  // As long as one with photographs, which the test data has none of.
+  await page.addStyleTag({
+    content:
+      '.dock .card::after { content: ""; display: block; height: 2000px }',
+  });
+  const quick = (await page.locator('.quick').boundingBox())!,
+    box = (await card.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(quick.y + quick.height);
+  // Its button to close stays in sight, also at the end of the card.
+  await card.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await card.getByRole('button', { name: '閉じる' }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test('a place knows its floor where all floors are shown', async ({
   player,
 }) => {

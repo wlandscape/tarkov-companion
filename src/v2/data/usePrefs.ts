@@ -307,8 +307,17 @@ function read(raw: string | null, old: string): Prefs {
       return undefined;
     }
   };
-  const own = schema.safeParse(parse(raw));
+  const saved = parse(raw),
+    own = schema.safeParse(saved);
   if (own.success) return renewed(own.data);
+  // One setting that cannot be read must not take the others along.
+  if (saved && typeof saved === 'object' && 'mapId' in saved)
+    return renewed(
+      Object.entries(schema.shape).reduce<Prefs>((prefs, [name, type]) => {
+        const part = type.safeParse((saved as Record<string, unknown>)[name]);
+        return part.success ? { ...prefs, [name]: part.data } : prefs;
+      }, defaultPrefs),
+    );
   // Take over only the picture settings of the current site.
   const before = schema
     .pick({

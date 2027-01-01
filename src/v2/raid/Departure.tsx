@@ -556,6 +556,7 @@ function Finish({ close }: { close: () => void }) {
         side: prefs.side,
         only: prefs.only,
         ...(losing.length && { keys: prefs.keys }),
+        ...(helped.length && { team: prefs.team, guests: prefs.guests }),
       },
     );
     if (ok && helped.length) guide(helped, false);

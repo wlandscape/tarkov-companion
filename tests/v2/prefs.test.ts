@@ -86,6 +86,28 @@ it('loses nothing but the broken part when a saved choice is unknown', () => {
     view: defaultPrefs.view,
   });
 });
+it('keeps all other settings when one of them is out of range', () => {
+  const { layered, ...saved } = defaultPrefs;
+  expect(layered).toBe(4);
+  localStorage[key] = JSON.stringify({
+    ...saved,
+    mapId: 'customs',
+    layered: 3,
+    hidden: ['stash'],
+    keys: ['a'],
+    spots: { customs: ['b'] },
+    size: 9999,
+    player: { level: 0 },
+  });
+  expect(savedPrefs('pve').get()).toMatchObject({
+    mapId: 'customs',
+    hidden: ['stash'],
+    keys: ['a'],
+    spots: { customs: ['b'] },
+    size: 100,
+    player: defaultPrefs.player,
+  });
+});
 it('never undoes what was chosen in another tab', () => {
   const a = savedPrefs('pve'),
     b = savedPrefs('pve');

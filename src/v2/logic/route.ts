@@ -27,6 +27,12 @@ export const putRoute =
       ? book.routes.map((r) => (r.id === route.id ? route : r))
       : [...book.routes, route],
   });
+/** The lowest number that no other one has, also after some were deleted. */
+export function freeName(name: string, others: { name: string }[]) {
+  let n = 1;
+  while (others.some((o) => o.name === name + ' ' + n)) n++;
+  return name + ' ' + n;
+}
 /** A place without a task, at one or at each of some spots. */
 export interface Visit {
   title: string;

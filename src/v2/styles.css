@@ -2316,9 +2316,17 @@ summary {
   border: 0;
   background: none;
 }
+/* The list of floors gives way first, so that the switches stay in one line. */
 .tools > .toolset {
+  flex: 0 1000000 auto;
+  min-width: 176px;
   height: fit-content;
   margin-inline-start: auto;
+}
+.toolset select {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 /* The switches used most, beside the list that holds all of them. */
 .quick {
@@ -2433,7 +2441,8 @@ summary {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  max-height: calc(100% - 42px);
+  /* Up to the switches at the top, which stay within reach. */
+  max-height: calc(100% - 92px);
   pointer-events: none;
 }
 .dock > * {
@@ -2496,11 +2505,11 @@ summary {
   padding: 12px 16px;
   overflow-y: auto;
 }
-/* On a low screen the middle scrolls, never the buttons above and below. */
 .dock > .card {
   flex: 0 1 auto;
 }
-.card > .card-head {
+/* On a low screen the middle scrolls, never the buttons above and below. */
+:is(.card, .popover) > .card-head {
   position: sticky;
   z-index: 1;
   top: -12px;
@@ -3236,8 +3245,13 @@ dialog::backdrop {
   background: var(--scrim);
 }
 .dialog-head {
+  position: sticky;
+  z-index: 2;
+  top: -16px;
   align-items: center;
-  margin-bottom: 16px;
+  margin: -16px -16px 8px;
+  padding: 16px 16px 8px;
+  background: var(--panel);
 }
 .dialog-head .square {
   margin-inline-end: -8px;
