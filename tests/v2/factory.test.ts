@@ -5,7 +5,7 @@ import { factoryNight as night, timeOf } from '../../src/v2/data/fixes';
 import { normalize } from '../../src/v2/data/normalize';
 import { codesOf, colorsOf, outlines } from '../../src/v2/logic/codes';
 import { timesOf } from '../../src/v2/logic/plan';
-import { customs, factory, prapor, raw } from './fixture';
+import { customs, factory, prapor, raw, reserve } from './fixture';
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
 const boss = (mob: string, spawnChance: number) => ({
@@ -63,7 +63,7 @@ it('has one Factory, whichever version the data means', () => {
   const data = both(),
     map = data.maps.find((m) => m.id === factory)!,
     task = data.tasks.find((t) => t.id === 'hours')!;
-  expect(data.maps.map((m) => m.id)).toEqual([customs, factory]);
+  expect(data.maps.map((m) => m.id)).toEqual([customs, factory, reserve]);
   expect([map.minutes, map.nightMinutes]).toEqual([20, 25]);
   expect(data.maps[0]!.nightMinutes).toBeUndefined();
   expect(data.maps[0]!.transits[0]!.to).toBe(factory);

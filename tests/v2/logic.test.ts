@@ -282,7 +282,9 @@ it('places every bundled drawing with its own proportions', () => {
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
     const frame = frameIn(
       drawing,
-      turned(drawing.turn ?? (key.includes('factory') ? 90 : 180)),
+      turned(
+        drawing.made ?? drawing.turn ?? (key.includes('factory') ? 90 : 180),
+      ),
     );
     const drawn = Number(box[1]) / Number(box[2]),
       placed = (frame.right - frame.left) / (frame.bottom - frame.top);
@@ -296,7 +298,10 @@ it('places every bundled drawing with its own proportions', () => {
       ...Object.values(drawing.floors ?? {}),
     ];
     for (const id of groups)
-      if (id) expect(svg, key + ' ' + id).toContain('<g id="' + id + '"');
+      if (id)
+        expect(svg + (drawing.added ?? ''), key + ' ' + id).toContain(
+          '<g id="' + id + '"',
+        );
     expect(svg, key).not.toMatch(/<script|<foreignObject|\son\w+=/i);
   }
 });

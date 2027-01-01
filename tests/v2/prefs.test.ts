@@ -26,6 +26,7 @@ it('starts with the layers that help to plan a raid', () => {
   expect(shown).toEqual([
     '追加したタスク',
     'PMCの脱出地点',
+    '地下の出入口',
     '漁る場所',
     '隠しスタッシュ',
     'タスクに必要な鍵',
@@ -40,9 +41,20 @@ it('starts with the layers that help to plan a raid', () => {
     '仲間の位置・タスク',
   ]);
 });
+it('hides the landmarks for those who have used the site before', () => {
+  localStorage[key] = JSON.stringify({
+    ...defaultPrefs,
+    layered: 2,
+    hidden: ['stash'],
+  });
+  expect(savedPrefs('pve').get().hidden).toEqual(['stash', 'landmark']);
+  // Whoever has switched them on since then keeps them.
+  localStorage[key] = JSON.stringify({ ...defaultPrefs, hidden: [] });
+  expect(savedPrefs('pve').get().hidden).toEqual([]);
+});
 it('takes the settings of the first release along', () => {
   const { layered, keys, view, spots, ...old } = defaultPrefs;
-  expect([layered, keys, view.tab, spots]).toEqual([2, [], '', {}]);
+  expect([layered, keys, view.tab, spots]).toEqual([3, [], '', {}]);
   localStorage[key] = JSON.stringify({
     ...old,
     hidden: ['stash', 'lock'],

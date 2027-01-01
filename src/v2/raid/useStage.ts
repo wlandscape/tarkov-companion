@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { markerColors } from '../../types/domain';
+import { markerColors, type Point } from '../../types/domain';
 import {
   floors as levels,
   fresh,
@@ -8,15 +8,32 @@ import {
   type Route,
 } from '../../types/raid';
 import { useApp } from '../context';
-import { frameIn, gapsOf, useDrawing } from '../map/drawings';
+import {
+  drawings,
+  gapsOf,
+  pictureIn,
+  spreadOf,
+  useDrawing,
+  type Turned,
+} from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
-import { exitTiles, hues, looks, signalLooks } from '../map/glyphs';
+import type { Placed } from '../map/panels';
+import {
+  exitTiles,
+  gateTiles,
+  hues,
+  looks,
+  pieceTile,
+  signalLooks,
+} from '../map/glyphs';
 import { signalLifetime, signalNames } from '../room/person';
 import { onLevel } from '../map/levels';
 import { useFloor } from './useFloor';
+import { useLayout, type Seat } from './useLayout';
 import { northAt, spun } from '../map/projection';
-import { size } from '../../features/map/world';
+import { project, size } from '../../features/map/world';
+import { gates, named as toldAbove, pieces, shortOf } from '../data/gates';
 import { spotsOn, timesOf, type TaskSpot } from '../logic/plan';
 import { goalDone, progressOf } from '../logic/progress';
 import {
@@ -70,10 +87,21 @@ export interface Info {
   subject?: string;
 }
 
+/** A place whose height is not known. */
+const onGround = ([x, z]: readonly [number, number]): Point => {
+  const at = project({ x, y: 0, z });
+  return { x: at.x, y: at.y };
+};
+/** The id of a place without the floor beside the map on which it was pressed. */
+const bare = (id: string) => id.split('@')[0]!;
+
 /** Everything drawn on the map, derived from the plan and the settings. */
 export function useStage(
   card: string,
   open: (id: string, task?: string) => void,
+  /** The building whose floors are shown beside the map. */
+  opened: string,
+  enter: (id: string) => void,
 ) {
   const app = useApp();
   // Read from the plan, so that tasks of teammates are on the map as well.
@@ -102,11 +130,19 @@ export function useStage(
   );
   const picture = usePicture(map, floor || '1F', pictures.busy ? 0 : 1);
   const own = sheet?.image ?? picture;
-  const drawn = useDrawing(own ? undefined : map, floor);
+  // With its inside beside it, the map shows what is outside.
+  const outside = map && !floor && prefs.sheets && drawings[map.key]?.beside,
+    drawn = useDrawing(
+      own ? undefined : map,
+      (outside && outside.view) || floor,
+    );
   const image = own ?? drawn?.image ?? null;
   const drawing = drawn?.drawing;
   // While a picture is being aligned, it stays as it is in the file.
-  const quarters = (!aligning && map && prefs.turns[map.id]) || 0;
+  const quarters =
+    aligning || !map
+      ? 0
+      : (prefs.turns[map.id] ?? (own ? 0 : (drawing?.quarters ?? 0)));
   const flat =
     sheet?.projection ??
     northUp(picture ? 0 : (drawing?.turn ?? map?.turn ?? 0));
@@ -127,9 +163,32 @@ export function useStage(
     return { cx: x, cy: y, half };
   }, [sheet, flat, quarters]);
   const frame = useMemo(
-    () => (drawing ? frameIn(drawing, projection) : null),
+    () => (drawing ? spreadOf(drawing, projection) : null),
     [drawing, projection],
   );
+  const placed = useMemo<Turned>(() => {
+    if (drawing) return pictureIn(drawing, projection, quarters);
+    const { width, height } = projection,
+      lying = quarters % 2 === 1;
+    return {
+      x: width / 2,
+      y: height / 2,
+      width: lying ? height : width,
+      height: lying ? width : height,
+      angle: 90 * quarters,
+    };
+  }, [drawing, projection, quarters]);
+
+  const { seats, fits, ...beside } = useLayout(
+    map,
+    own || aligning || drawn?.failed ? undefined : drawing,
+    projection,
+    quarters,
+    floor,
+    opened,
+    enter,
+  );
+  const unfolded = !!beside.layout?.ground;
 
   const gaps = useMemo(
     () => (own ? undefined : gapsOf(drawing)),
@@ -153,15 +212,24 @@ export function useStage(
     const shown = (layer: string) => !prefs.hidden.includes(layer);
     const narrow = new Set(narrowed.split(',')),
       off = new Set(muted.split(','));
-    const here = (s: {
+    type Here = Point & {
       mapId: string;
       floor?: string;
       levels?: Record<string, unknown>;
-    }) =>
-      s.mapId === map.id &&
-      (onLevel(s, floor) ||
-        // A picture without this floor can only show it on the ones it has.
-        !!(separate && s.floor && !separate.includes(s.floor)));
+    };
+    const shownFloor = (s: Here) =>
+      onLevel(s, floor) ||
+      // A picture without this floor can only show it on the ones it has.
+      !!(separate && s.floor && !separate.includes(s.floor));
+    /** Where it is drawn: on the map, on a floor beside it, or on both. */
+    const seated = (s: Here, stays?: boolean) =>
+      s.mapId === map.id ? seats(s, shownFloor(s), stays) : [];
+    const here = (s: Here) => seated(s).length > 0;
+    /** An area, on each of the floors on which its place is drawn. */
+    const addArea = (s: Here, area: Area) => {
+      for (const { panel } of seated(s))
+        if (fits(area.points, panel)) areas.push({ ...area, panel });
+    };
     /** The same badges for everybody, in the same order on every screen. */
     const badges = (others: string[], mine: boolean) =>
       mates.names.length
@@ -172,33 +240,79 @@ export function useStage(
         : undefined;
     const whoWants = (id: string) =>
       badges(crewSpots.get(id) ?? [], ownSpots.has(id));
-    const add = (mark: Mark, info: Info) => {
+    const add = (
+      mark: Mark,
+      info: Info,
+      /** What there is to say about only one of several floors. */
+      on?: (
+        floor: string,
+        beside: boolean,
+      ) => {
+        note?: string;
+        lines: string[];
+        tiles?: Mark['tiles'];
+        named?: boolean;
+        firm?: boolean;
+      },
+      levels?: Record<string, unknown>,
+    ) => {
       const level = info.spot.storey ?? info.spot.floor,
-        upper = level && level !== '1F';
-      marks.push({
-        ...mark,
-        level: upper ? level : undefined,
-        badge: !floor && mark.look !== 'rest',
-        named:
-          mark.named ||
-          (prefs.labels &&
-            mark.look !== 'rest' &&
-            mark.look !== 'stash' &&
-            // One name is enough for the places of one task.
-            !(mark.group && marks.some((m) => m.group === mark.group))),
-        selected: card === mark.id || mark.selected,
-        pick: () => open(mark.id, info.task?.id),
-      });
-      infos.set(mark.id, {
-        ...info,
-        subject:
-          info.subject ??
-          (info.choice
-            ? placeSubject(info.choice)
-            : info.exit && exitSubject(map.key, info.exit.title)),
-      });
-      if (card === mark.id && info.spot.outline)
-        areas.push({
+        upper = level && level !== '1F',
+        place = { ...info.spot, mapId: map.id, levels },
+        // The way to an exit begins on the map, whatever floor it is on.
+        found = seated(place, !!info.exit),
+        // One name is enough for the places of one task.
+        first = !(mark.group && marks.some((m) => m.group === mark.group));
+      const chosen = bare(card) === mark.id;
+      // A signal is on the map even when its floor is not.
+      for (const { panel, floor: own } of found.length ? found : [{} as Seat]) {
+        const id = panel ? mark.id + '@' + panel : mark.id,
+          {
+            note = mark.note,
+            lines = info.lines,
+            tiles = mark.tiles,
+            named = mark.named,
+            firm = mark.firm,
+          } = on?.(own ?? floor, !!panel) ?? {};
+        marks.push({
+          ...mark,
+          id,
+          panel,
+          note,
+          tiles,
+          firm,
+          level: upper ? level : undefined,
+          floor: own ?? info.spot.floor,
+          // A floor with its own drawing has its name above it.
+          badge: !floor && !own && mark.look !== 'rest',
+          // The floors in its name are another floor each now.
+          name: own
+            ? (mark.name ?? mark.title).replace(/（[^（）]*階[^（）]*）$/, '')
+            : mark.name,
+          named:
+            named ||
+            (prefs.labels &&
+              mark.look !== 'rest' &&
+              mark.look !== 'stash' &&
+              first),
+          selected: chosen || mark.selected,
+          pick: () => open(id, info.task?.id),
+        });
+        const whole = {
+          ...info,
+          lines,
+          subject:
+            info.subject ??
+            (info.choice
+              ? placeSubject(info.choice)
+              : info.exit && exitSubject(map.key, info.exit.title)),
+        };
+        infos.set(id, whole);
+        // The floors beside the map can close while the card stays open.
+        if (!infos.has(mark.id)) infos.set(mark.id, whole);
+      }
+      if (chosen && info.spot.outline)
+        addArea(place, {
           points: info.spot.outline,
           color: mark.ring ?? mark.color ?? '#efc374',
         });
@@ -392,6 +506,70 @@ export function useStage(
             },
           );
       });
+    if (shown('gate'))
+      (gates[map.key] ?? []).forEach((g, i, list) => {
+        const at = onGround(g.at),
+          first = list.findIndex((o) => o.name === g.name) === i,
+          // It is on both floors, and beside each other both are there.
+          levels = { B1: true, '1F': true },
+          tiles = gateTiles(i + 1),
+          lines = [
+            g.out
+              ? '地下からここに出られます。外からは入れません。'
+              : '地下から上がると、ここに出ます。',
+            ...(g.note ? ['場所：' + g.note] : []),
+            '同じ番号が、地下の図と地上の地図の両方にあります。',
+          ];
+        const title = '地下の出入口' + (i + 1) + '：' + g.name,
+          place = { ...at, mapId: map.id, title };
+        if (!here({ ...place, levels })) return;
+        add(
+          {
+            id: 'gate/' + (i + 1),
+            look: 'gate',
+            tiles,
+            ...at,
+            title,
+            name: g.piece ? shortOf(g.piece) : g.name,
+            named: true,
+            color: hues.way,
+          },
+          { spot: place, layer: 'gate', lines },
+          (f, beside) => ({
+            lines,
+            tiles: beside && g.piece ? [...tiles, pieceTile(g.piece)] : tiles,
+            // The piece tells the rest where several lead to one building.
+            named:
+              beside && f === 'B1'
+                ? !g.piece || first
+                : !toldAbove.includes(map.key),
+          }),
+          levels,
+        );
+      });
+    // On every floor of the map, as everybody calls the buildings like this.
+    for (const p of pieces[map.key] ?? []) {
+      const at = onGround(p.at);
+      add(
+        {
+          id: 'piece/' + p.name,
+          look: 'piece',
+          tiles: [pieceTile(p)],
+          ...at,
+          title: p.name + '（' + p.what + '）',
+          name: shortOf(p),
+          named: true,
+          firm: true,
+          color: hues.plain,
+        },
+        {
+          spot: { ...at, title: p.name },
+          lines: [
+            p.what + 'です。建物に描かれたこの駒が、呼び名になっています。',
+          ],
+        },
+      );
+    }
     for (const s of map.stashes ?? []) {
       const id = stashId(s),
         chosen = taken.has(id);
@@ -427,7 +605,7 @@ export function useStage(
     if (shown('hazard'))
       for (const h of map.hazards)
         if (h.outline && here(h))
-          areas.push({
+          addArea(h, {
             points: h.outline,
             color: looks.hazard[1],
             // The edge of the map and shelling cover much more than mines.
@@ -451,9 +629,10 @@ export function useStage(
       )
         continue;
       t.spots.forEach((s, i) => {
-        if (!here(s)) return;
+        if (!here({ ...s, levels: t.levels })) return;
+        const spot = { ...s, levels: t.levels };
         if (t.look === 'loot' && s.outline)
-          areas.push({
+          addArea(spot, {
             points: s.outline,
             color: looks.loot[1],
             fill: 0.13,
@@ -489,6 +668,13 @@ export function useStage(
             needed: t.tasks,
             choice: choosable(t) ? t.id : undefined,
           },
+          t.levels && !t.absent
+            ? (f) => ({
+                note: t.levels![f]?.note ?? t.note,
+                lines: linesOn(t, f),
+              })
+            : undefined,
+          t.levels,
         );
       });
     }
@@ -583,7 +769,9 @@ export function useStage(
                         (b) => ({
                           ...b,
                           pins: b.pins.map((x) =>
-                            x.id === p.id ? { ...x, x: p.x, y: p.y } : x,
+                            x.id === p.id
+                              ? { ...x, x: p.x, y: p.y, floor: p.floor }
+                              : x,
                           ),
                         }),
                       );
@@ -641,12 +829,44 @@ export function useStage(
       for (const r of own ? (route ? [route] : []) : routes) {
         if (!shown(own ? 'route' : 'friend')) continue;
         const color = own ? '#eef1f0' : markerColors[m.color].hex;
-        lines.push({
-          // The own route leaves from the place where the raid began.
-          points: [...(own && begun ? [begun] : []), ...r.points.filter(here)],
-          color,
-          dashed: !own,
-        });
+        // The own route leaves from the place where the raid began.
+        const way = [...(own && begun ? [begun] : []), ...r.points];
+        const style = { color, dashed: !own };
+        if (unfolded)
+          way.forEach((p, i) => {
+            const last = way[i - 1];
+            if (!last) return;
+            const on = (q: Here): Placed => ({
+                x: q.x,
+                y: q.y,
+                panel: seated(q)[0]?.panel,
+              }),
+              a = on(last),
+              b = on(p);
+            lines.push({
+              points: [a, b],
+              ...style,
+              faint: a.panel !== b.panel,
+            });
+          });
+        else {
+          lines.push({
+            points: way.filter((p) => p === begun || shownFloor(p)),
+            ...style,
+          });
+          way.forEach((p, i) => {
+            const last = way[i - 1],
+              panel = seated(p).find((s) => s.panel)?.panel;
+            if (last && panel && seated(last).some((s) => s.panel === panel))
+              lines.push({
+                points: [
+                  { ...last, panel },
+                  { ...p, panel },
+                ],
+                ...style,
+              });
+          });
+        }
         r.points.forEach((p, i) => {
           if (here(p))
             add(
@@ -701,6 +921,9 @@ export function useStage(
     }
     return { marks, lines, areas, infos, perFloor };
   }, [
+    seats,
+    fits,
+    unfolded,
     north,
     things,
     narrowed,
@@ -749,10 +972,12 @@ export function useStage(
   return {
     north,
     quarters,
+    picture: placed,
     start,
     map,
     floor,
     floors,
+    ...beside,
     /** False for a place on a floor that is not shown now. */
     onFloor: (f?: string) =>
       !floor || !f || f === floor || !!(separate && !separate.includes(f)),
@@ -773,7 +998,7 @@ export function useStage(
     marks,
     lines,
     areas,
-    info: infos.get(card),
+    info: infos.get(card) ?? infos.get(bare(card)),
     adjustment,
     now,
   };

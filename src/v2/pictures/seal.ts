@@ -54,8 +54,11 @@ function joined(parts: Bytes[]): Bytes {
   return all;
 }
 
-/** Which file has the pictures of which task. The names say nothing. */
+/** Which file has the pictures of which task, by the ID of the task, and of
+ *  which page of the wiki. The names say nothing. */
 export type Index = Record<string, string>;
+/** What the pages of single pictures in the wiki, and their keys, begin with. */
+export const filePage = 'File:';
 /** The index starts with the salt, as the key is needed to read the rest. */
 export const sealIndex = async (key: CryptoKey, salt: Bytes, index: Index) =>
   joined([salt, await seal(key, encode(JSON.stringify(index)))]);

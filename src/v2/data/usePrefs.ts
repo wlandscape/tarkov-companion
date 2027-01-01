@@ -20,6 +20,7 @@ export const layerNames = {
   scav: 'Scavの脱出地点',
   transit: '別マップへの移動',
   lever: 'インタラクト',
+  gate: '地下の出入口',
   loot: '漁る場所',
   stash: '隠しスタッシュ',
   keyTask: 'タスクに必要な鍵',
@@ -35,6 +36,7 @@ export const layerNames = {
   me: '現在地',
   pin: 'ピン',
   friend: '仲間の位置・タスク',
+  landmark: '目立つ建物・残骸',
   place: '地名',
 } as const;
 export type LayerName = keyof typeof layerNames;
@@ -42,11 +44,11 @@ export type LayerName = keyof typeof layerNames;
 export type Kind = 'exit' | 'loot' | 'stash' | 'key' | 'foe';
 export const layerGroups: [string, LayerName[]][] = [
   ['タスク', ['task', 'active', 'rest']],
-  ['脱出と移動', ['exit', 'scav', 'transit', 'lever']],
+  ['脱出と移動', ['exit', 'scav', 'transit', 'lever', 'gate']],
   ['探索', ['loot', 'stash']],
   ['鍵', ['keyTask', 'keyRare', 'keyGood', 'keyLow', 'keyRest']],
   ['敵と危険', ['sure', 'boss', 'hazard', 'closed']],
-  ['目印', ['route', 'me', 'pin', 'friend', 'place']],
+  ['目印', ['route', 'me', 'pin', 'friend', 'landmark', 'place']],
 ];
 
 const player = z.object({
@@ -138,6 +140,8 @@ const schema = z.object({
   /** Names beside every mark, and the size of the marks in percent. */
   labels: z.boolean().default(false),
   size: z.number().min(70).max(170).default(100),
+  /** Small maps with floors above each other show them side by side. */
+  sheets: z.boolean().default(true),
   /** Quarter turns to the right, by map. */
   turns: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
   /** Places, keys and enemies that were put into the raid, by map. */
@@ -219,6 +223,7 @@ const rare: LayerName[] = [
   'boss',
   'hazard',
   'closed',
+  'landmark',
   'place',
 ];
 /** What goes away together with the records of a mode. */
@@ -241,7 +246,7 @@ export const defaultPrefs: Prefs = {
   mapId: '',
   floor: '',
   hidden: [...rare],
-  layered: 2,
+  layered: 3,
   adjustments: {},
   customMaps: [],
   brightness: 100,
@@ -256,6 +261,7 @@ export const defaultPrefs: Prefs = {
   layers: true,
   labels: false,
   size: 100,
+  sheets: true,
   turns: {},
   only: {},
   view: firstView,
@@ -283,9 +289,11 @@ function renewed(old: Prefs): Prefs {
       Object.entries(old.adjustments).filter(([key]) => !late(key)),
     ),
   };
-  if (prefs.layered > 1) return prefs;
-  const kept = prefs.hidden.filter((l) => l !== 'lock');
-  return { ...prefs, layered: 2, hidden: [...new Set([...kept, ...rare])] };
+  if (prefs.layered > 2) return prefs;
+  const kept = prefs.hidden.filter((l) => l !== 'lock'),
+    // Whoever had the layers of today had all but this one.
+    added: LayerName[] = prefs.layered > 1 ? ['landmark'] : rare;
+  return { ...prefs, layered: 3, hidden: [...new Set([...kept, ...added])] };
 }
 function read(raw: string | null, old: string): Prefs {
   const parse = (raw: string | null) => {

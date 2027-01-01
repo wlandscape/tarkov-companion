@@ -28,7 +28,7 @@ import { useApp, type Tool } from '../context';
 import { layerGroups, layerNames, type Kind } from '../data/usePrefs';
 import { dangerTiles, signalLooks } from '../map/glyphs';
 import { signalNames, signalSchema } from '../room/person';
-import { MapCanvas } from '../map/MapCanvas';
+import { MapCanvas, type Place } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
 import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
@@ -56,6 +56,8 @@ import { StashLook } from './StashLook';
 import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
 
+/** While the names of places are switched off. */
+const unnamed: [] = [];
 const tools = [
   ['pan', '移動', Hand],
   ['start', '湧いた地点', ArrowDownToLine],
@@ -108,6 +110,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     [listedInRaid, toggleInRaid] = useState(false),
     [spot, supplement] = useState<(Point & { floor: string }) | null>(null),
     [shown, note] = useState(0);
+  const [opened, enter] = useState('');
   const { focus, ask } = app;
   const press = useCallback(
     (id: string, task = '') => {
@@ -117,7 +120,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     },
     [card, ask],
   );
-  const stage = useStage(card, press);
+  const stage = useStage(card, press, opened, enter);
   const { map, floor, info, sheet } = stage;
   // In a raid the map needs the room, so the list stays closed until asked for.
   const layers = book.start ? listedInRaid : listed;
@@ -143,6 +146,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       if (info && take(info)) open('');
     } else if (info) open('');
     else if (tool.kind !== 'pan') setTool({ kind: 'pan' });
+    else if (opened) enter('');
   });
   useEffect(() => {
     const on = (e: KeyboardEvent) => leave(e);
@@ -151,7 +155,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   }, []);
   if (focus?.card && visible && focus.at !== shown) {
     note(focus.at);
-    const { x, y } = focus.points[0]!,
+    const { x, y, floor: level } = focus.points[0]!,
       kind = {
         scav: 'exit',
         route: 'none',
@@ -170,11 +174,17 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       .filter(
         (m) => away(m) <= 3 && m.id.startsWith((kind ?? focus.card) + '/'),
       )
-      .sort((a, b) => away(a) - away(b))[0];
+      .sort(
+        (a, b) =>
+          away(a) - away(b) ||
+          Number(b.floor === level) - Number(a.floor === level),
+      )[0];
     if (mark) open(mark.id);
   }
   // A mark that was taken off the map does not bring its card back later.
   if (card && !info) open('');
+  // Another map has other buildings.
+  if (opened && !stage.places.some((b) => b.id === opened)) enter('');
   if (!map) return null;
   const aligning = tool.kind === 'align' && sheet;
   const showLayers = (on: boolean) => {
@@ -210,7 +220,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     return now.points.length + 1;
   }
   function click({ title, ...p }: Point & { floor?: string; title?: string }) {
-    const place = { ...p, mapId: map!.id, floor: floor || p.floor || '1F' };
+    // A floor that is drawn beside the map knows better which one it is.
+    const place = { ...p, mapId: map!.id, floor: p.floor ?? (floor || '1F') };
     if (tool.kind === 'pan') open('');
     if (tool.kind === 'start') {
       setTool({ kind: 'pan' });
@@ -268,8 +279,15 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         gaps={stage.gaps}
         places={
           !prefs.hidden.includes('place') && (!stage.image || !!stage.frame)
+            ? map.places
+            : unnamed
         }
-        quarters={stage.quarters}
+        layout={stage.layout}
+        sheets={stage.sheets}
+        titles={stage.titles}
+        buildings={stage.places}
+        seat={stage.seat}
+        picture={stage.picture}
         start={stage.start}
         marks={stage.marks}
         lines={stage.lines}
@@ -318,7 +336,9 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
             onChange={(e) => setPrefs({ floor: e.target.value })}
           >
             {!(sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1) && (
-              <option value="">すべての階</option>
+              <option value="">
+                {stage.side ? stage.foldable + 'を並べて表示' : 'すべての階'}
+              </option>
             )}
             {stage.floors.map((f) => {
               const n = stage.perFloor.get(f);
@@ -356,7 +376,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
                   setPrefs((now) => ({
                     turns: {
                       ...now.turns,
-                      [map.id]: ((now.turns[map.id] ?? 0) + 1) % 4,
+                      [map.id]: (stage.quarters + 1) % 4,
                     },
                   }))
           }
@@ -368,6 +388,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           picture={!!stage.image}
           sheet={!!sheet}
           rest={stage.rest}
+          foldable={stage.foldable}
         />
       )}
       {aligning && <Align floor={floor || '1F'} />}
@@ -376,6 +397,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           {info && (
             <Card
               info={info}
+              building={stage.buildingAt(info.spot)}
               close={() => open('')}
               editPin={editPin}
               addStop={
@@ -472,11 +494,14 @@ function useTake() {
 
 function Card({
   info,
+  building,
   close,
   editPin,
   addStop,
 }: {
   info: Info;
+  /** The building around it whose floors can be shown. */
+  building?: Place;
   close: () => void;
   editPin: (pin: Pin) => void;
   addStop?: () => void;
@@ -624,6 +649,11 @@ function Card({
           >
             <Trash2 />
             {taking}
+          </button>
+        )}
+        {building && !building.open && (
+          <button type="button" onClick={building.press}>
+            {building.name}の詳細図を表示
           </button>
         )}
         {addStop && !info.stop && (
@@ -833,10 +863,13 @@ function Display({
   picture,
   sheet,
   rest,
+  foldable,
 }: {
   close: () => void;
   picture: boolean;
   sheet: boolean;
+  /** What can be shown side by side, if anything. */
+  foldable?: string;
   /** Whether the other tasks are shown right now. */
   rest: boolean;
 }) {
@@ -920,6 +953,25 @@ function Display({
             />
           </label>
         </li>
+        {foldable && (
+          <li>
+            <label className="layer apart">
+              <span className="grow">{foldable}を並べて表示</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={prefs.sheets}
+                onChange={(e) =>
+                  setPrefs({
+                    sheets: e.target.checked,
+                    // Otherwise nothing would seem to happen.
+                    ...(e.target.checked && { floor: '' }),
+                  })
+                }
+              />
+            </label>
+          </li>
+        )}
       </ul>
       <details>
         <summary>アイコンの意味</summary>

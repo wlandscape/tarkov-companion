@@ -1,5 +1,6 @@
 export const customs = '56f40101d2720b2a4d8b45d6',
   factory = '55f2d3fd4bdc2d5f408b4567',
+  reserve = '5704e5fad2720bc05b8b4567',
   prapor = '54cb50c76803fa8b248b4571',
   jaeger = '5c0647fdd443bc2504c2d371',
   fence = '579dc571d53a0658a154fbec';
@@ -73,6 +74,14 @@ export const raw = () => ({
         coordinateToCardinalRotation: 90,
         raidDuration: 20,
         players: '4-6',
+      },
+      {
+        id: reserve,
+        name: 'reserve Name',
+        normalizedName: 'reserve',
+        coordinateToCardinalRotation: 195.209,
+        raidDuration: 40,
+        players: '9-12',
       },
     ]),
   },

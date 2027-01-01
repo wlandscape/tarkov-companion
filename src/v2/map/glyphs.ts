@@ -1,5 +1,7 @@
 import type { Worth } from '../data/keys';
+import type { Sight } from '../data/landmarks';
 import type { Signal } from '../room/person';
+import type { Chessman } from '../data/gates';
 import type { Danger, Way } from '../types';
 
 const shapes = {
@@ -45,10 +47,42 @@ const shapes = {
     'M8 1.5v4M6 3.8l2 2 2-2M8 14.5v-4M6 12.2l2-2 2 2M1.5 8h4M3.8 6l2 2-2 2M14.5 8h-4M12.2 6l-2 2 2 2',
   people:
     'M5.6 7.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6M1.4 13.5c0-2.7 1.6-4.1 4.2-4.1s4.2 1.4 4.2 4.1M10.6 7a2.2 2.2 0 1 0-.5-4.2M12 9.6c1.7.4 2.6 1.7 2.6 3.9',
+  // What can be recognised from a distance.
+  heli: 'M1.5 3h11M7 3v2.8M2.5 9.3A3.5 3.5 0 0 1 6 5.8h1.5c2 0 3.2 1.4 3.2 3.5H2.5ZM10.4 7.4h4.1M14.5 5.6v3.6M3.5 12.5h7M5.2 9.3v3.2M8.8 9.3v3.2',
+  plane:
+    'M8 1.5v12.7M8 5.2 1.5 9.4M8 5.2l6.5 4.2M8 11.6l-2.8 2.2M8 11.6l2.8 2.2',
+  armor:
+    'M1.5 10h12.5l-1.6 3.4H3.1ZM4 10V6.4h5V10M9 7.8h5.8M4.8 11.7h.1M7.8 11.7h.1M10.8 11.7h.1',
+  truck: 'M1.5 11.5V4h7.8v7.5ZM9.3 6.6h2.9l2.3 2.5v2.4H9.3M4 11.5v2M12 11.5v2',
+  boat: 'M1.8 10.3h12.4L12 13.8H4ZM7.5 10.3V2.2l4.8 5.6H7.5',
+  train:
+    'M3.8 2.5h8.4v8.3H3.8ZM3.8 6.6h8.4M5.4 10.8 3.6 13.8M10.6 10.8l1.8 3M6 8.7h.1M10 8.7h.1',
+  mast: 'M8 5.2 4.4 14.2M8 5.2l3.6 9M5.8 10.8h4.4M8 3.9h.01M5 1.5a3.6 3.6 0 0 0 0 4.8M11 1.5a3.6 3.6 0 0 1 0 4.8',
+  chimney: 'M4.8 13.9 6 2.4h4l1.2 11.5M5.7 5.6h4.6M5.2 9.6h5.6M2.8 13.9h10.4',
+  crane: 'M5 14.2V2.2L13.8 5H2M12.4 5v4.6M10.9 9.6h3M2.8 14.2h4.4',
+  silo: 'M3.8 13.8V6.2a4.2 3.4 0 0 1 8.4 0v7.6ZM3.8 6.8h8.4M3.8 10.3h8.4',
+  house: 'M1.8 7.8 8 2.4l6.2 5.4M3.8 6.4v7.4h8.4V6.4M6.7 13.8v-3.6h2.6v3.6',
+  // Steps that lead up.
+  stairs: 'M1.5 14h3.4v-3.2h3.4V7.6h3.4V4.4h3M3.6 7.6V2M1.4 4.2 3.6 2l2.2 2.2',
+  // The pieces on the buildings of Reserve, filled unlike all others.
+  king: 'M7.3 1.2h1.4v1.3H10v1.4H8.7v1.2c1-.9 4.6-1.2 4.6 1.9 0 1.5-1.2 2.6-2 3.6v3.2H4.7v-3.2c-.8-1-2-2.1-2-3.6 0-3.1 3.6-2.8 4.6-1.9V3.9H6V2.5h1.3Z',
+  queen:
+    'M1.6 4.6 4.6 7.6 5 3l2 4 1-5 1 5 2-4 .4 4.6 3-3-1.8 6.6v2.6H3.4v-2.6Z',
+  rook: 'M3.6 2.2h2v1.6h1.4V2.2h2v1.6h1.4V2.2h2v4.2l-1.4 1v3.6h1.4v2.8H3.6V11H5V7.4l-1.4-1Z',
+  bishop:
+    'M8 1.4a1 1 0 0 1 .7 1.7c1.9 1.5 2.7 2.9 2.7 4.3 0 1.3-.7 2.2-1.6 2.8l.5 1.2h2v2.5H3.7v-2.5h2l.5-1.2c-.9-.6-1.6-1.5-1.6-2.8 0-1.4.8-2.8 2.7-4.3A1 1 0 0 1 8 1.4ZM9.3 4.7 7.4 7.2l.9.6L10 5.4Z',
+  knight:
+    'M5 2l1 1.4C9.6 3.2 12.4 5.6 12.4 10v3.8H4.4c0-3 2.6-3.8 2.8-6L4.8 9.4 3 8.2C3.2 6.4 4 5.2 4.6 4.2Z',
+  pawn: 'M8 2.2a2.4 2.4 0 0 1 1.5 4.3l1.1 4.7h1.6v2.6H3.8v-2.6h1.6l1.1-4.7A2.4 2.4 0 0 1 8 2.2Z',
+  sign: 'M6.5 14.2V1.8M6.5 3h5.7L14 5l-1.8 2H6.5M6.5 8.4H3.6L2 10.2 3.6 12h2.9',
 } as const;
 export type Glyph = keyof typeof shapes;
 export const isGlyph = (name: string): name is Glyph =>
   Object.hasOwn(shapes, name);
+
+const solid = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
+/** Filled instead of drawn as lines. */
+export const isSolid = (name: Glyph) => solid.includes(name);
 
 export function glyph(name: Glyph) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -57,14 +91,15 @@ export function glyph(name: Glyph) {
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('aria-hidden', 'true');
   path.setAttribute('d', shapes[name]);
+  if (isSolid(name)) svg.classList.add('solid');
   svg.append(path);
   return svg;
 }
 /**
  * Colours have one meaning on the whole map, in the lists and in the legend:
  * white belongs to a task, green leads out, yellow is operated by hand, orange is worth money, violet
- * is a rare item, pink needs other people, and red is dangerous. Dashes mean
- * that the thing is not there in every raid.
+ * is a rare item, pink needs other people, and red is dangerous. Olive only
+ * shows where one is. Dashes mean that the thing is not there in every raid.
  */
 export const hues = {
   exit: '#35e08b',
@@ -78,6 +113,7 @@ export const hues = {
   quiet: '#9aa8ab',
   box: '#d8bd8c',
   way: '#8fcdf0',
+  sight: '#c3cfa6',
 } as const;
 /** Symbol and colour of each layer, the same on the map and in its list. */
 export const looks = {
@@ -101,6 +137,8 @@ export interface Tile {
   glyph: Glyph;
   color: string;
   dark?: boolean;
+  /** Written instead of the symbol. */
+  text?: string;
 }
 const tile = (glyph: Glyph, color: string, dark?: boolean): Tile => ({
   glyph,
@@ -133,6 +171,16 @@ export const keyTiles = (task: boolean, worth: Worth): Tile[] => {
       : [tile(worth === 'rare' ? 'star' : 'coins', color)]),
   ];
 };
+/** They only help to find the way, so they stand back behind all others. */
+export const sightTile = (sight: Sight) => tile(sight, hues.sight, true);
+/** A black piece is dark on white, and a white one the other way round. */
+export const pieceTile = ({ glyph, white }: Chessman) =>
+  tile(glyph, hues.plain, white);
+/** Where one can go up and down. The number finds the other end. */
+export const gateTiles = (number: number): Tile[] => [
+  tile('stairs', hues.way),
+  { ...tile('stairs', hues.way, true), text: String(number) },
+];
 export const dangerTiles: Record<Danger, Tile> = {
   mine: tile('mine', hues.danger),
   claymore: tile('claymore', hues.danger),

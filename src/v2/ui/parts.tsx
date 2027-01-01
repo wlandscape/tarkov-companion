@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { me, useApp } from '../context';
-import { shapeOf, type Glyph } from '../map/glyphs';
+import { isSolid, shapeOf, type Glyph } from '../map/glyphs';
 import { outside, timesOf } from '../logic/plan';
 import { countOf, setCount } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
@@ -297,7 +297,7 @@ export const StateTag = ({ state }: { state: State }) => (
 
 export const Icon = ({ name }: { name: Glyph }) => (
   <svg className="glyph" viewBox="0 0 16 16" aria-hidden="true">
-    <path d={shapeOf(name)} />
+    <path d={shapeOf(name)} className={isSolid(name) ? 'solid' : undefined} />
   </svg>
 );
 

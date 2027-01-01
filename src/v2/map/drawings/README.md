@@ -15,3 +15,5 @@
 アプリは表示時に階のグループを隠し、色を調整する。ファイル自体は変えない。座標の対応値は [tarkov-dev の maps.json](https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json)(MIT、Copyright (c) 2019 Oskar Risberg)を参照した。
 
 `Labs.svg` は [tarkov-dev の maps.json](https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json) に対応値がないため、扉の座標から求めた ([計算](../../../../docs/DATA_SOURCES.md#the-lab-の画像の位置))。表示時に縦横の比を合わせる。
+
+`Lighthouse.svg` にない地下通路は、[tunnel.ts](../tunnel.ts) にこのサイトのために描いた図を、表示時に重ねる。この図も CC BY-NC-SA 4.0 とする。`Reserve.svg` と `Terminal.svg` は、表示時に傾ける。
