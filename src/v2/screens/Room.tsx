@@ -97,7 +97,7 @@ function Outside() {
       </form>
       <p className="note">
         仲間に表示される内容：{shownItems}
-        。ピン、ルート、現在地は、共有を選んだものだけです。
+        。ルーム内で置くピンは初期設定で共有されます。ルートと現在地は、共有を選んだものだけです。
       </p>
       <p className="note">{privacy}</p>
     </>
@@ -123,7 +123,8 @@ function Waiting() {
 }
 
 function Inside() {
-  const { live, room, crew, name, setName, notify, mode } = useApp();
+  const { live, room, crew, name, setName, notify, mode, locate, state } =
+    useApp();
   const link = location.origin + location.pathname + '#/room/' + live.code;
   const others = live.people.filter((p) => !crew.some((c) => c.id === p.id));
   return (
@@ -176,6 +177,14 @@ function Inside() {
             <Swatch turn={live.turn} />
             {name}
             <small>自分</small>
+            {live.sharing && (
+              <button
+                type="button"
+                onClick={() => void locate(state.fix, false)}
+              >
+                現在地の共有を停止
+              </button>
+            )}
           </h3>
           <form
             className="row"
@@ -233,7 +242,7 @@ function Inside() {
         <h2>共有する内容</h2>
         <p className="note">常に表示：{shownItems}。</p>
         <p className="note">
-          選んだものだけ：ピンは編集画面、ルートは「ルート」タブ、現在地は地図の「現在地」で共有を切り替えます。新しく追加するピンは、共有する設定になっています。
+          ピンは編集画面、ルートは「ルート」タブで共有を切り替えます。ルーム内で置くピンは初期設定で共有されます。地図の「現在地」で位置を置き、「現在地を仲間と共有」を押すと、指定から90秒間だけ共有できます。「停止」でいつでも解除できます。
         </p>
       </section>
       <section>
@@ -267,10 +276,14 @@ const Swatch = ({ turn }: { turn: number }) => {
 
 /** What one of the others is about to do, and how to go along. */
 function Member({ mate }: { mate: Crewmate }) {
-  const { catalog, map, openMap, room, book, setExit, exitOn, index } =
+  const { catalog, map, openMap, room, book, setExit, exitOn, index, show } =
     useApp();
   const now = useNow(15000);
-  const { person, online } = mate;
+  const {
+    person,
+    online,
+    member: { fix },
+  } = mate;
   const at = catalog.maps.find((m) => m.id === person.mapId),
     raid = person.raid,
     left = raid && raid.start + raid.minutes * 60000 - now;
@@ -304,6 +317,17 @@ function Member({ mate }: { mate: Crewmate }) {
           </button>
         )}
       </h3>
+      {fix && catalog.maps.some((m) => m.id === fix.mapId) && (
+        <button
+          type="button"
+          onClick={() => {
+            openMap(fix.mapId);
+            show(fix, 'friend');
+          }}
+        >
+          {mate.name}の現在地を見る
+        </button>
+      )}
       {at && (
         <p>
           <b>{at.name}</b>
@@ -397,6 +421,10 @@ export function Enter({ code: text }: { code: string }) {
         }}
       >
         <p>参加すると、次の内容がルームの全員に表示されます。{shownItems}。</p>
+        <p>
+          共有設定のピンとルートも表示されます。参加中に置くピンは初期設定で共有され、現在地は自分で共有を選んだ場合だけ表示されます。
+        </p>
+        <p className="note">{privacy}</p>
         {live.code && <p role="alert">今のルームからは退出します。</p>}
         <NameField />
         <div className="dialog-foot">

@@ -1293,6 +1293,70 @@ it('offers no room where no server is set up', async () => {
     'ルームを利用できません',
   );
 });
+it('sends only a manually shared position and withdraws it without deleting the local marker', async () => {
+  await open(relay.dial);
+  await ready();
+  await visit('#/friends');
+  press('ルームを作る');
+  const code = screen
+    .getByLabelText<HTMLInputElement>('招待リンク')
+    .value.split('/')
+    .at(-1)!;
+  const bob = await friend(code);
+  try {
+    await visit('#/raid');
+    const received = () => bob.get().people[0]?.person.fix;
+    await waitFor(() => expect(received()).toBeNull());
+    fireEvent.click(
+      within(screen.getByRole('group', { name: '地図の操作' })).getByRole(
+        'button',
+        { name: '現在地' },
+      ),
+    );
+    press('座標を入力する');
+    for (const name of ['X', 'Z']) {
+      fireEvent.change(screen.getByLabelText(name), {
+        target: { value: '10' },
+      });
+    }
+    press('置く');
+    const share = '現在地を仲間と共有';
+    const stop = '現在地の共有を停止';
+    expect(screen.getByRole('button', { name: share })).toBeTruthy();
+    // Wait for another change to arrive to verify the private position was omitted.
+    fireEvent.click(await ready());
+    await waitFor(() =>
+      expect(bob.get().people[0]?.person.tasks).toHaveProperty('first'),
+    );
+    expect(received()).toBeNull();
+    press(share);
+    await waitFor(() => expect(received()?.mapId).toBe(customs));
+    press(stop);
+    await waitFor(() => expect(received()).toBeNull());
+    press(share);
+    await waitFor(() => expect(received()?.mapId).toBe(customs));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: '地図の操作' })).getByRole(
+        'button',
+        { name: '現在地' },
+      ),
+    );
+    press('現在地を削除する');
+    await waitFor(() => expect(received()).toBeNull());
+    expect(screen.queryByRole('button', { name: stop })).toBeNull();
+    await visit('#/friends');
+    const bobFix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
+    bob.share(bobFix);
+    bob.say({ fix: bobFix });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Bobの現在地を見る' }),
+    );
+    await waitFor(() => expect(location.hash).toBe('#/raid'));
+  } finally {
+    bob.leave();
+  }
+});
+
 it('shares tasks, places and the exit in a room, and takes nothing over unasked', async () => {
   await open(relay.dial);
   fireEvent.click(await ready());

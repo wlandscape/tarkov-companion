@@ -156,8 +156,9 @@ export interface Catalog {
   spots: Spot[];
   updated: number;
 }
+export const positionLifetime = 90_000;
 export const fresh = (fix: Fix, now: number) =>
-  now - fix.at < 90000 && fix.at <= now + 5000;
+  now - fix.at < positionLifetime && fix.at <= now + 5000;
 export const visibleOn = (
   p: { mapId: string; floor?: string },
   mapId: string,
