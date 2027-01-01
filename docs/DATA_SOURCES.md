@@ -210,7 +210,9 @@ Wiki の脱出地点の表にない地点は、消さずに「Wikiに記載な�
 
 ## ゲーム内の時刻
 
-ゲーム内の時刻は現実の 7 倍の速さで進み、全員に同じ 2 つの時刻が表示される。計算式は [adamburgess/tarkov-time](https://github.com/adamburgess/tarkov-time) (MIT License) による。「UTC の時刻 × 7 + 3 時間」と、その 12 時間後。コードは取り込まず、式だけを `src/v2/logic/time.ts` に書いた。依頼者が示した eft-time.net は、この作業環境から接続できないため照合していない。サイトは外部の時計に接続しない。
+ゲーム内の時刻は現実の 7 倍の速さで進み、全員に同じ 2 つの時刻が表示される。「UTC の時刻 × 7」と、その 12 時間後。式は `src/v2/logic/time.ts` に書いた。
+
+以前は [adamburgess/tarkov-time](https://github.com/adamburgess/tarkov-time) (MIT License) の式に従い、3 時間を足していた。2027-01-01 に、依頼者がゲーム (カスタムのレイド) で見た時刻が 10:36 と 22:37 で、サイトの表示はちょうど 3 時間進んでいた。同じずれは [2026-12-19 の報告](https://github.com/adamburgess/tarkov-time/issues/57) と、3 時間の加算をやめた [2026-12-26 の修正](https://github.com/MasterGroosha/tarkov-time/pull/1) にもある (検索結果で確認)。公式の発表は見つかっていない。ほかのサイトには、3 時間進んだ時刻を表示するものが残っている可能性がある。依頼者が示した eft-time.net は、この作業環境から接続できないため照合していない。サイトは外部の時計に接続しない。
 
 カルト集団が出現する時間 (22:00〜7:00) とマップは、英語版 Wiki の [Cultists](https://escapefromtarkov.fandom.com/wiki/Cultists) に従う。データには、ほかのボスが時間帯で変わるという条件はない。Factory の昼と夜は別のマップとして登録されていて、確率の違いはそこから分かる。
 

@@ -1,8 +1,8 @@
 /**
  * The clock of the game. It runs seven times as fast as the real one, and
- * every player sees the same two times, which are twelve hours apart. The
- * first one is three hours ahead of UTC, as in Saint Petersburg.
- * Source: github.com/adamburgess/tarkov-time (MIT), named in DATA_SOURCES.
+ * every player sees the same two times, which are twelve hours apart. Seven
+ * times UTC is the first one. Until about the end of 2026 it was three hours
+ * ahead of that, which many tools still show. See docs/DATA_SOURCES.md.
  */
 const speed = 7;
 /** Minutes of a day. */
@@ -11,7 +11,7 @@ export type Side = 0 | 1;
 
 /** Minutes since midnight in the game at a real time. */
 export const gameTime = (real: number, side: Side) =>
-  ((real / 60000) * speed + 180 + side * 720) % day;
+  ((real / 60000) * speed + side * 720) % day;
 /** How long a span of the game takes in real minutes. */
 export const realMinutes = (game: number) => game / speed;
 
