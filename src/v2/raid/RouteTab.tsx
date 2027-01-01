@@ -6,21 +6,13 @@ import { uid, type Pin, type Route } from '../../types/raid';
 import { useApp } from '../context';
 import { belongsTo } from '../logic/plan';
 import { progressOf, type Patch } from '../logic/progress';
-import { suggestStops } from '../logic/route';
+import { putRoute, suggestStops } from '../logic/route';
 import { Icon } from '../ui/parts';
 import { useExit, useStart } from './choice';
 import { StartPoint } from './Exits';
 import { useChoices } from './things';
 import { useRemove } from './useRemove';
 
-export const putRoute =
-  (route: Route): Patch =>
-  (book) => ({
-    ...book,
-    routes: book.routes.some((r) => r.id === route.id)
-      ? book.routes.map((r) => (r.id === route.id ? route : r))
-      : [...book.routes, route],
-  });
 export const putPin =
   (pin: Pin): Patch =>
   (book) => ({
@@ -95,6 +87,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
       )
     )
       openRoute(next.id);
+    app.reveal('route');
   }
   const drop = (r: Route) =>
     change(
@@ -317,11 +310,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                             type="button"
                             className="quiet square"
                             aria-label={p.name + 'をルートから外す'}
-                            onClick={() =>
-                              save({
-                                points: route.points.filter((_, j) => j !== i),
-                              })
-                            }
+                            onClick={() => remove.stop(route, i)}
                           >
                             <Trash2 />
                           </button>
@@ -399,6 +388,11 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
           <Flag />
           地図にピンを置く
         </button>
+        {pins.length > 1 && (
+          <button type="button" onClick={() => remove.pins(pins)}>
+            このマップのピンをすべて削除する
+          </button>
+        )}
         <ul>
           {pins.map((p) => (
             <li className="item" key={p.id}>

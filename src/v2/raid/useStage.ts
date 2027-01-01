@@ -1,8 +1,14 @@
 import { useMemo } from 'react';
 import { markerColors } from '../../types/domain';
-import { floors as levels, fresh, type Fix, type Pin } from '../../types/raid';
+import {
+  floors as levels,
+  fresh,
+  type Fix,
+  type Pin,
+  type Route,
+} from '../../types/raid';
 import { useApp } from '../context';
-import { frameIn, useDrawing } from '../map/drawings';
+import { frameIn, gapsOf, useDrawing } from '../map/drawings';
 import { northUp, sheetView, usePicture } from '../map/image';
 import type { Area, Line, Mark } from '../map/MapCanvas';
 import { exitTiles, hues, looks } from '../map/glyphs';
@@ -22,6 +28,7 @@ import {
 } from '../types';
 import { oneMap } from '../logic/codes';
 import { exitSubject, placeSubject } from '../pictures/list';
+import type { Kind, LayerName } from '../data/usePrefs';
 import { useNow } from '../ui/useNow';
 import { exitOf, useExit, useShut, useStart } from './choice';
 import {
@@ -30,11 +37,10 @@ import {
   layerTiles,
   linesOn,
   stashId,
-  useAlone,
-  useChoices,
   useThings,
   type Thing,
 } from './things';
+import { kinds, useShown } from './useShown';
 
 /** What the card below the map says about the pressed mark. */
 export interface Info {
@@ -48,6 +54,12 @@ export interface Info {
   pin?: Pin;
   /** What the player has marked by hand besides pins. */
   mark?: 'start' | 'me';
+  /** What switches it on and off. */
+  layer?: LayerName;
+  /** A stop of the own route. */
+  stop?: { route: Route; at: number };
+  /** When a place was added to a task by hand. */
+  manual?: number;
   /** Id of a place or key that can be put into the raid. */
   choice?: string;
   /** What its pictures are filed under. */
@@ -72,8 +84,7 @@ export function useStage(
     begun = useStart();
   const shut = useShut();
   const things = useThings(),
-    choices = useChoices(),
-    alone = useAlone();
+    view = useShown();
   const { spots: taken, seen } = app;
 
   const { custom, floor, floors, separate } = useFloor();
@@ -116,8 +127,17 @@ export function useStage(
     [drawing, projection],
   );
 
+  const gaps = useMemo(
+    () => (own ? undefined : gapsOf(drawing)),
+    [own, drawing],
+  );
+
   // Unless it is switched, the map shows other tasks while a filter asks for them.
   const rest = prefs.rest ?? !!found;
+  // As text, so that the marks only change when one of them does.
+  const kindList = Object.keys(kinds) as Kind[],
+    narrowed = kindList.filter(view.narrow).join(),
+    muted = kindList.filter(view.muted).join();
 
   const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
@@ -127,6 +147,8 @@ export function useStage(
       perFloor = new Map<string, number>();
     if (!map) return { marks, lines, areas, infos, perFloor };
     const shown = (layer: string) => !prefs.hidden.includes(layer);
+    const narrow = new Set(narrowed.split(',')),
+      off = new Set(muted.split(','));
     const here = (s: {
       mapId: string;
       floor?: string;
@@ -239,6 +261,8 @@ export function useStage(
           {
             spot: { ...spot, title: text + ' ' + task.name },
             task,
+            layer: kind,
+            manual: spot.at,
             // The letters start anew on every map.
             subject: oneMap(task) ? text : code,
             lines: [
@@ -277,8 +301,8 @@ export function useStage(
           c.person.exit.mapId === map.id &&
           e === exitOf(map, c.person.exit.title),
       );
-      if (!chosen && !theirs.length && !asked(e)) {
-        if (exit && !prefs.otherExits) return;
+      if (!((chosen || theirs.length) && !off.has('exit')) && !asked(e)) {
+        if (chosen || narrow.has('exit')) return;
         if (!(shown(scav ? 'scav' : 'exit') || (e.scav && shown('scav'))))
           return;
       }
@@ -326,6 +350,7 @@ export function useStage(
         {
           spot: e,
           exit: e,
+          layer: scav ? 'scav' : 'exit',
           lines: [
             sideOf(e) + 'の脱出地点' + (termsOf(e) && '。種類：' + termsOf(e)),
             ...(e.unsure
@@ -353,23 +378,20 @@ export function useStage(
               named: true,
               color: looks.transit[1],
             },
-            { spot: t, lines: ['別マップへの移動地点です。'] },
+            {
+              spot: t,
+              layer: 'transit',
+              lines: ['別マップへの移動地点です。'],
+            },
           );
       });
-    /** Kinds of which the map only shows the chosen ones. */
-    const narrow = new Set(
-      alone
-        ? choices
-            .map((c) => c.thing?.look ?? 'stash')
-            .filter((look) => !prefs.widened.includes(look))
-        : [],
-    );
     for (const s of map.stashes ?? []) {
       const id = stashId(s),
         chosen = taken.has(id);
       if (
         here(s) &&
-        (chosen || asked(s) || (shown('stash') && !narrow.has('stash')))
+        (asked(s) ||
+          (chosen ? !off.has('stash') : shown('stash') && !narrow.has('stash')))
       )
         add(
           {
@@ -388,6 +410,7 @@ export function useStage(
           {
             spot: { ...s, title: '隠しスタッシュ' + s.n },
             stash: s,
+            layer: 'stash',
             lines: [],
             choice: id,
           },
@@ -411,9 +434,10 @@ export function useStage(
       const wanted = t.urgent && (t.look !== 'key' || shown('keyTask'));
       if (
         !wanted &&
-        !t.chosen &&
+        !(t.chosen && !off.has(t.look)) &&
         !asked(...t.spots) &&
         (t.absent ||
+          t.chosen ||
           narrow.has(t.look) ||
           !t.layers.some((l) => shown(l) && held(t, l)))
       )
@@ -452,6 +476,7 @@ export function useStage(
               ...(t.absent ? [comesAt(t.time!)] : []),
               ...linesOn(t, floor),
             ],
+            layer: t.layers.find(shown) ?? t.layers[0],
             needed: t.tasks,
             choice: choosable(t) ? t.id : undefined,
           },
@@ -519,6 +544,7 @@ export function useStage(
               {
                 spot: { ...p, title: p.name },
                 pin: own ? p : undefined,
+                layer: own ? 'pin' : 'friend',
                 lines: [
                   ...(p.note ? [p.note] : []),
                   ...(own ? [] : [m.name + 'のピン']),
@@ -554,6 +580,7 @@ export function useStage(
               new Date(m.fix.at).toLocaleTimeString('ja-JP') + 'に手動で指定',
             ],
             mark: own ? 'me' : undefined,
+            layer: own ? 'me' : 'friend',
           },
         );
       const routes = m.book.routes.filter((r) => r.mapId === map.id);
@@ -586,6 +613,8 @@ export function useStage(
               },
               {
                 spot: { ...p, title: i + 1 + ' ' + p.name },
+                layer: own ? 'route' : 'friend',
+                stop: own ? { route: r, at: i } : undefined,
                 lines: [own ? r.name : m.name + 'の「' + r.name + '」'],
               },
             );
@@ -614,6 +643,7 @@ export function useStage(
               {
                 spot: { ...spot, title: task.name },
                 task,
+                layer: 'friend',
                 lines: [m.name + 'のタスク', spot.goal?.text ?? ''],
               },
             );
@@ -624,8 +654,8 @@ export function useStage(
   }, [
     north,
     things,
-    choices,
-    alone,
+    narrowed,
+    muted,
     taken,
     seen,
     crew,
@@ -658,8 +688,6 @@ export function useStage(
     state,
     routeId,
     focus,
-    prefs.otherExits,
-    prefs.widened,
     begun,
     shut,
     now,
@@ -685,6 +713,7 @@ export function useStage(
     frame,
     /** The dots stand in for a drawing that is missing or failed to load. */
     terrain: !image && (!drawn || drawn.failed),
+    gaps: image ? gaps : undefined,
     sheet,
     projection,
     marks,

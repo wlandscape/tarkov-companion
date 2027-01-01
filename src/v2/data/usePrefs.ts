@@ -38,6 +38,8 @@ export const layerNames = {
   place: '地名',
 } as const;
 export type LayerName = keyof typeof layerNames;
+/** What can be chosen for a raid one by one. */
+export type Kind = 'exit' | 'loot' | 'stash' | 'key' | 'foe';
 export const layerGroups: [string, LayerName[]][] = [
   ['タスク', ['task', 'active', 'rest']],
   ['脱出と移動', ['exit', 'scav', 'transit', 'lever']],
@@ -122,8 +124,6 @@ const schema = z.object({
   size: z.number().min(70).max(170).default(100),
   /** Quarter turns to the right, by map. */
   turns: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
-  /** Exits besides the chosen one stay on the map. */
-  otherExits: z.boolean().default(false),
   /** Places, keys and enemies that were put into the raid, by map. */
   spots: z.record(z.string(), z.array(z.string())).default({}),
   /** Exits chosen for other maps than the one that the records name. */
@@ -132,10 +132,14 @@ const schema = z.object({
   keys: z.array(z.string()).default([]),
   /** The ones of `spots` that are done in the running raid. */
   seen: z.array(z.string()).default([]),
-  /** Hides the others of their kind. Undefined: only in a raid. */
+  /** By kind: whether the map leaves out what was not chosen. Where nothing is
+   *  said, it does so for exits, and for the others in a raid. */
+  only: z.record(z.string(), z.boolean()).default({}),
+  /** Kinds of which not even the chosen ones are on the map. */
+  muted: z.array(z.string()).default([]),
+  /** The two settings that did this before, read once. */
   alone: z.boolean().optional(),
-  /** Kinds that are shown in full in spite of that, until the raid is over. */
-  widened: z.array(z.string()).default([]),
+  otherExits: z.boolean().optional(),
   /** Which of the two times in the game the raid is played at. Null: the one
    *  with more daylight. */
   side: z
@@ -159,6 +163,7 @@ const schema = z.object({
     .object({
       counts: z.record(z.string(), z.record(z.string(), z.number())),
       guests: z.record(z.string(), z.array(z.string())),
+      only: z.record(z.string(), z.boolean()).default({}),
     })
     .nullable()
     .default(null),
@@ -203,7 +208,7 @@ export const noPlans = {
   exits: {},
   keys: [],
   seen: [],
-  widened: [],
+  muted: [],
   side: null,
   start: null,
   before: null,
@@ -230,16 +235,26 @@ export const defaultPrefs: Prefs = {
   labels: false,
   size: 100,
   turns: {},
-  otherExits: false,
+  only: {},
   view: firstView,
 };
 
 /** The first release had other layers, and Factory twice. What was hidden then
  *  stays hidden. */
 function renewed(old: Prefs): Prefs {
+  const { alone, otherExits } = old;
+  const only = {
+    ...(alone !== undefined && { loot: alone, stash: alone }),
+    ...(alone !== undefined && { key: alone, foe: alone }),
+    ...(otherExits && { exit: false }),
+    ...old.only,
+  };
   const late = (key: string) => key.startsWith(factoryNight);
   const prefs = {
     ...old,
+    only,
+    alone: undefined,
+    otherExits: undefined,
     mapId: mapIdOf(old.mapId),
     customMaps: old.customMaps.filter((id) => !late(id)),
     adjustments: Object.fromEntries(

@@ -4,7 +4,7 @@ import { Names, Pick, Segmented } from '../ui/parts';
 import { go } from '../ui/route';
 import { ExitList } from './Exits';
 import { Goons } from './LiveData';
-import { ChoiceTools, StashPicker } from './Spots';
+import { AddAll, ChoiceTools, StashPicker } from './Spots';
 import { FloorBar, useFollow } from './FloorBar';
 import {
   choosable,
@@ -139,7 +139,12 @@ function Things({
     <section className="group">
       <h3>{title}</h3>
       {list.length ? (
-        note && <p className="note">{note}</p>
+        <>
+          {note && <p className="note">{note}</p>}
+          {list[0]!.look === 'loot' && (
+            <AddAll ids={list.map((t) => t.id)} name={title} />
+          )}
+        </>
       ) : (
         <p className="note">{none}</p>
       )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { project } from '../../features/map/world';
 import type { MapInfo } from '../types';
 import type { Projection } from './projection';
+import type { Gap } from './terrain';
 
 /** Where a drawing lies on the projected plane. One unit is one meter. */
 export interface Frame {
@@ -20,6 +21,10 @@ interface Drawing {
   /** Rooms on the entrance level that belong on top of the ground. */
   rooms?: string;
   floors?: Record<string, string>;
+  /** The drawing is a little too wide or too high and has to be fitted. */
+  stretched?: boolean;
+  /** Parts of the map that it leaves out, as two corners in world X and Z. */
+  gaps?: [[number, number], [number, number]][];
 }
 
 const ground = 'Ground_Level',
@@ -46,6 +51,30 @@ const groundZero: Drawing = {
     '2F': 'Second_Floor',
     '3F': 'Third_Floor',
   },
+};
+// The project has no corners for this file. They were worked out from the 17
+// locked doors, and the lifts, switches and containers of all three floors fit.
+const lab: Drawing = {
+  file: 'Labs',
+  turn: 270,
+  corners: [
+    [-291.1, -441.3],
+    [-94.8, -221.4],
+  ],
+  ground: 'First_Level',
+  floors: { B1: 'Technical_Level', '2F': 'Second_Level' },
+  stretched: true,
+  // The quarters behind the cargo lift, and the room with the black card.
+  gaps: [
+    [
+      [-129, -480],
+      [-60, -421],
+    ],
+    [
+      [-276, -378],
+      [-255, -364.5],
+    ],
+  ],
 };
 // Corners come from the table that Tarkov.dev uses for the same files.
 export const drawings: Record<string, Drawing> = {
@@ -126,6 +155,8 @@ export const drawings: Record<string, Drawing> = {
       '5F': 'Fifth_Floor',
     },
   },
+  'the-lab': lab,
+  'the-lab-dark': lab,
   terminal: {
     file: 'Terminal',
     corners: [
@@ -163,6 +194,27 @@ export function frameIn(drawing: Drawing, projection: Projection): Frame {
   };
 }
 
+export const gapsOf = (drawing?: Drawing): Gap[] | undefined =>
+  drawing?.gaps?.map((corners) => {
+    const [a, b] = corners.map(([x, z]) => project({ x, y: 0, z }));
+    return {
+      left: Math.min(a!.x, b!.x),
+      right: Math.max(a!.x, b!.x),
+      top: Math.min(a!.y, b!.y),
+      bottom: Math.max(a!.y, b!.y),
+    };
+  });
+
+/** The drawing for the surroundings of one place, unless it leaves that out. */
+export function drawingAt(map: MapInfo, { x, y }: { x: number; y: number }) {
+  const drawing = drawings[map.key];
+  return gapsOf(drawing)?.some(
+    (g) => x >= g.left && x <= g.right && y >= g.top && y <= g.bottom,
+  )
+    ? undefined
+    : drawing;
+}
+
 /** Shows one floor by hiding the other groups. The file itself stays as is. */
 export function withFloor(svg: string, drawing: Drawing, floor: string) {
   const upper = drawing.floors?.[floor];
@@ -176,7 +228,13 @@ export function withFloor(svg: string, drawing: Drawing, floor: string) {
         (drawing.rooms && !upper ? show(drawing.rooms) : ''));
   const end = svg.lastIndexOf('</svg>');
   if (end < 0) throw Error('地図画像の形式が不正です');
-  return svg.slice(0, end) + '<style>' + style + '</style>' + svg.slice(end);
+  const whole = drawing.stretched
+    ? svg.replace('<svg ', '<svg preserveAspectRatio="none" ')
+    : svg;
+  const cut = whole.length - svg.length + end;
+  return (
+    whole.slice(0, cut) + '<style>' + style + '</style>' + whole.slice(cut)
+  );
 }
 
 const texts = new Map<string, Promise<string>>();

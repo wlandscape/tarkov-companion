@@ -22,10 +22,16 @@ import {
   setProgress,
   taskIndex,
 } from '../../src/v2/logic/progress';
+import type { MapInfo } from '../../src/v2/types';
 import { wikiPage } from '../../src/v2/data/places';
 import { suggestStops, untangle } from '../../src/v2/logic/route';
 import { assess, newPlayer } from '../../src/v2/logic/unlock';
-import { drawings, frameIn, withFloor } from '../../src/v2/map/drawings';
+import {
+  drawingAt,
+  drawings,
+  frameIn,
+  withFloor,
+} from '../../src/v2/map/drawings';
 import { layLabels, layNames, spread } from '../../src/v2/map/labels';
 import { turned } from '../../src/v2/map/projection';
 import {
@@ -274,10 +280,16 @@ it('places every bundled drawing with its own proportions', () => {
       'utf8',
     );
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
-    const frame = frameIn(drawing, turned(key.includes('factory') ? 90 : 180));
+    const frame = frameIn(
+      drawing,
+      turned(drawing.turn ?? (key.includes('factory') ? 90 : 180)),
+    );
     const drawn = Number(box[1]) / Number(box[2]),
       placed = (frame.right - frame.left) / (frame.bottom - frame.top);
-    expect(Math.abs(drawn / placed - 1), key).toBeLessThan(0.04);
+    expect(Math.abs(drawn / placed - 1), key).toBeLessThan(
+      // This one is fitted to the doors, which its own shape does not match.
+      drawing.stretched ? 0.1 : 0.04,
+    );
     const groups = [
       drawing.ground,
       drawing.rooms,
@@ -287,6 +299,24 @@ it('places every bundled drawing with its own proportions', () => {
       if (id) expect(svg, key + ' ' + id).toContain('<g id="' + id + '"');
     expect(svg, key).not.toMatch(/<script|<foreignObject|\son\w+=/i);
   }
+});
+it('draws The Lab around its doors, and leaves out what it does not know', () => {
+  const lab = { key: 'the-lab' } as MapInfo,
+    { file } = drawings['the-lab']!;
+  const svg = readFileSync('src/v2/map/drawings/' + file + '.svg', 'utf8');
+  const at = (x: number, z: number) => project({ x, y: 0, z });
+  // The office of the manager, and the quarters that were added later.
+  expect(drawingAt(lab, at(-165, -349))?.file).toBe('Labs');
+  expect(drawingAt(lab, at(-117.3, -439.5))).toBeUndefined();
+  const frame = frameIn(drawings['the-lab']!, turned(270)),
+    door = turned(270).forward(at(-165.2, -338.1));
+  // A red door of the office in the drawing, which is 720 by 586 units large.
+  const x = ((door.x - frame.left) / (frame.right - frame.left)) * 720,
+    y = ((door.y - frame.top) / (frame.bottom - frame.top)) * 586;
+  expect(Math.hypot(x - 339, y - 377)).toBeLessThan(6);
+  expect(withFloor(svg, drawings['the-lab']!, '2F')).toMatch(
+    /^<svg preserveAspectRatio="none".*g#Second_Level\{display:inline/s,
+  );
 });
 it('shows one floor and leaves the source untouched', () => {
   const drawing = drawings.customs!,

@@ -1,14 +1,10 @@
 import { useApp } from '../context';
 import { Tiles } from '../map/Tiles';
 import type { Stash } from '../types';
+import type { Kind } from '../data/usePrefs';
 import { Names, Pick } from '../ui/parts';
-import {
-  stashId,
-  useAlone,
-  useChoices,
-  type Choice,
-  type Thing,
-} from './things';
+import { stashId, useChoices, type Choice, type Thing } from './things';
+import { kinds, useShown } from './useShown';
 
 const Sign = ({ thing }: { thing: Thing }) => (
   <Tiles
@@ -173,12 +169,16 @@ export function LiveSpots() {
 
 /** What to do with the choice in one of the lists, once there is one. */
 export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
-  const { putSpots, ownSpots, setPrefs, notify } = useApp();
-  const alone = useAlone();
+  const { putSpots, ownSpots, notify } = useApp();
+  const shown = useShown();
   const mine = useChoices().filter(
     (c) => ownSpots.has(c.id) && looks.includes(c.thing?.look ?? 'stash'),
   );
   if (!mine.length) return null;
+  const here = looks
+    .filter((l) => l in kinds)
+    .map((l) => l as Kind)
+    .filter((kind) => shown.count(kind));
   const ids = mine.map((c) => c.id),
     keys = looks.includes('key');
   return (
@@ -206,14 +206,37 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
       <label className="inline">
         <input
           type="checkbox"
-          checked={alone}
-          onChange={(e) => setPrefs({ alone: e.target.checked, widened: [] })}
+          checked={here.every((kind) => shown.amount(kind) !== 'all')}
+          onChange={(e) => {
+            for (const kind of here)
+              shown.set(kind, e.target.checked ? 'mine' : 'all');
+          }}
         />
         {keys
           ? '持ち物に入れた鍵だけを地図に表示する'
           : '追加したものだけを地図に表示する'}
       </label>
     </div>
+  );
+}
+
+/** Puts a whole list into the raid. What is in already stays. */
+export function AddAll({ ids, name }: { ids: string[]; name: string }) {
+  const { ownSpots, putSpots, notify } = useApp();
+  const rest = ids.filter((id) => !ownSpots.has(id));
+  if (ids.length < 2 || !rest.length) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        putSpots(rest, true);
+        notify(name + rest.length + 'か所をレイドに追加しました。', () =>
+          putSpots(rest, false),
+        );
+      }}
+    >
+      すべて追加する
+    </button>
   );
 }
 
@@ -227,6 +250,7 @@ export function StashPicker() {
       <p className="note">
         番号は地図と同じです。丸は樽、四角は木箱を表します。
       </p>
+      <AddAll ids={map!.stashes.map(stashId)} name="隠しスタッシュ" />
       <Numbers
         list={map!.stashes}
         on={(id) => ownSpots.has(id)}

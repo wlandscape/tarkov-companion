@@ -15,7 +15,7 @@ export function PinForm({
   initial: Pin;
   close: () => void;
 }) {
-  const { change, book, together } = useApp();
+  const { change, book, together, reveal } = useApp();
   const remove = useRemove();
   const [pin, set] = useState(initial);
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
@@ -26,7 +26,9 @@ export function PinForm({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          if (change(putPin({ ...pin, name: pin.name.trim() }))) close();
+          if (!change(putPin({ ...pin, name: pin.name.trim() }))) return;
+          reveal('pin');
+          close();
         }}
       >
         <label>

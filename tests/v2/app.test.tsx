@@ -199,17 +199,52 @@ it('switches what the map shows with one press while in a raid', async () => {
   expect([state(/^鍵/), marks('key')]).toEqual(['false', 0]);
   fireEvent.click(button(/^鍵/));
   expect([state(/^鍵/), marks('key')]).toEqual(['true', 1]);
-  // With an exit chosen, a press brings the others and hides them again.
+  // With an exit chosen, a press goes on from it to all of them and to none.
   const all = marks('exit');
   fireEvent.click(button(/^脱出/));
   expect(marks('exit')).toBe(0);
   const choice = screen.getByLabelText<HTMLSelectElement>('脱出地点');
   fireEvent.change(choice, { target: { value: 'Crossroads' } });
-  expect([state(/^脱出/), marks('exit')]).toEqual(['false', 1]);
+  expect([state(/^脱出/), marks('exit')]).toEqual(['true', 1]);
   fireEvent.click(button(/^脱出/));
   expect([state(/^脱出/), marks('exit')]).toEqual(['true', all]);
+  fireEvent.click(button(/^脱出/));
+  expect([state(/^脱出/), marks('exit')]).toEqual(['false', 0]);
+  fireEvent.click(button(/^脱出/));
+  expect([state(/^脱出/), marks('exit')]).toEqual(['true', 1]);
   press('表示');
   expect(bar()).toBeNull();
+});
+it('takes back what was chosen on the map, and hides a kind from its mark', async () => {
+  await open();
+  await ready();
+  const mark = (name: string) =>
+    document.querySelector(`.leaflet-marker-pane [aria-label^="${name}"]`);
+  const choice = () =>
+    screen.getByLabelText<HTMLSelectElement>('脱出地点').value;
+  fireEvent.click(mark('Crossroads')!);
+  press('この脱出地点を使う');
+  expect(choice()).toBe('Crossroads');
+  // The switch for the chosen exit is apart from the one for the others.
+  press('表示');
+  fireEvent.click(screen.getByLabelText('選んだ脱出地点'));
+  expect(mark('Crossroads')).toBeNull();
+  fireEvent.click(screen.getByLabelText('選んだ脱出地点'));
+  fireEvent.click(mark('Crossroads')!);
+  press('この脱出地点の選択を解除する');
+  expect([choice(), !!mark('Crossroads')]).toEqual(['', true]);
+  fireEvent.click(mark('Crossroads')!);
+  press('この種類を隠す');
+  expect(mark('Crossroads')).toBeNull();
+  press(/^元に戻す：「脱出地点」/);
+  expect(mark('Crossroads')).not.toBeNull();
+  // Choosing one brings it back, as it is meant to be seen.
+  fireEvent.click(screen.getByLabelText('PMCの脱出地点'));
+  expect(mark('Crossroads')).toBeNull();
+  fireEvent.change(screen.getByLabelText('脱出地点'), {
+    target: { value: 'Crossroads' },
+  });
+  expect(mark('Crossroads')).not.toBeNull();
 });
 it('takes pins and the start off the map from their cards', async () => {
   const pin = {

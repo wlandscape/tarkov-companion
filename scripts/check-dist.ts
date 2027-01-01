@@ -19,6 +19,7 @@ const maps = [
   'Factory',
   'GroundZero',
   'Interchange',
+  'Labs',
   'Lighthouse',
   'Reserve',
   'Shoreline',

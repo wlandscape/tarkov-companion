@@ -1,96 +1,81 @@
-import { useApp } from '../context';
-import type { LayerName } from '../data/usePrefs';
-import { useExit } from './choice';
+import { layerNames, type Kind, type LayerName } from '../data/usePrefs';
 import { Sign } from './Sign';
-import { useAlone, useChoices, usePresent } from './things';
+import { usePresent } from './things';
+import { kinds, useShown, type Amount } from './useShown';
 
-/** What is switched most often while playing. One button may stand for several
- *  layers; the list has them one by one. */
-const groups: {
-  name: string;
-  sign: LayerName;
-  layers: LayerName[];
-  /** The kind of thing that can be put into the raid. */
-  look?: string;
-}[] = [
-  { name: '脱出', sign: 'exit', layers: ['exit'] },
-  { name: '漁る場所', sign: 'loot', layers: ['loot'], look: 'loot' },
-  { name: 'スタッシュ', sign: 'stash', layers: ['stash'], look: 'stash' },
-  {
-    name: '鍵',
-    sign: 'keyTask',
-    layers: ['keyTask', 'keyRare', 'keyGood', 'keyLow'],
-    look: 'key',
-  },
-  { name: 'レバー', sign: 'lever', layers: ['lever'] },
-  { name: '敵', sign: 'sure', layers: ['sure', 'boss'], look: 'foe' },
-  { name: '危険', sign: 'hazard', layers: ['hazard', 'closed'] },
+/** What is switched most often while playing. The list has every layer. */
+const groups: (Kind | LayerName[])[] = [
+  'exit',
+  'loot',
+  'stash',
+  'key',
+  ['lever'],
+  'foe',
+  ['hazard', 'closed'],
 ];
+const names: Partial<Record<LayerName, string>> = {
+  exit: '脱出',
+  lever: 'レバー',
+  hazard: '危険',
+};
 
-/** Switches above the map, for when the list of layers is closed. Every press
- *  changes what the map shows: all of a kind, or just what was chosen. */
+/** Switches above the map, for when the list of layers is closed. Where
+ *  something was chosen, every press goes on from the chosen ones to all of
+ *  them, to none, and back. */
 export function Quick() {
-  const { prefs, setPrefs } = useApp();
-  const alone = useAlone(),
-    choices = useChoices(),
-    present = usePresent(),
-    exit = useExit();
+  const shown = useShown(),
+    present = usePresent();
   return (
     <div className="quick" role="group" aria-label="地図の表示の切り替え">
-      {groups.map(({ name, sign, layers, look }) => {
+      {groups.map((group) => {
+        const kind = typeof group === 'string' ? group : undefined,
+          layers = typeof group === 'string' ? kinds[group].layers : group,
+          sign = kind ? kinds[kind].sign : layers[0]!,
+          name = names[sign] ?? (kind ? kinds[kind].name : layerNames[sign]);
         const here = layers.filter(present),
-          on = here.some((l) => !prefs.hidden.includes(l));
-        const chosen =
-          sign === 'exit'
-            ? Number(!!exit)
-            : choices.filter((c) => (c.thing?.look ?? 'stash') === look).length;
-        // The others of its kind are left out because of the chosen ones.
-        const narrow =
-          chosen > 0 &&
-          (sign === 'exit'
-            ? !prefs.otherExits
-            : alone && !prefs.widened.includes(look!));
-        const all = on && !narrow;
-        const press = () =>
-          setPrefs((now) => {
-            const others = now.widened.filter((k) => k !== look);
-            if (!all)
-              return {
-                hidden: now.hidden.filter((l) => !layers.some((x) => x === l)),
-                ...(narrow &&
-                  (sign === 'exit'
-                    ? { otherExits: true }
-                    : { widened: [...others, look!] })),
-              };
-            // Back to the chosen ones.
-            if (chosen && sign === 'exit') return { otherExits: false };
-            if (chosen && alone) return { widened: others };
-            return { hidden: [...new Set([...now.hidden, ...layers])] };
-          });
+          chosen = kind ? shown.count(kind) : 0;
+        const now: Amount = kind
+          ? shown.amount(kind)
+          : here.some(shown.layer)
+            ? 'all'
+            : 'none';
+        const next: Amount =
+          now === 'mine' && here.length
+            ? 'all'
+            : now !== 'none'
+              ? 'none'
+              : chosen
+                ? 'mine'
+                : 'all';
+        const ready = here.length > 0 || chosen > 0;
         return (
           <button
             key={sign}
             type="button"
-            aria-pressed={all}
-            disabled={!here.length}
+            aria-pressed={now !== 'none'}
+            className={now}
+            disabled={!ready}
             title={
-              !here.length
-                ? name === '鍵'
+              ready
+                ? {
+                    all: name + 'をすべて表示する',
+                    mine: '選んだものだけを表示する',
+                    none: name + 'を隠す',
+                  }[next]
+                : kind === 'key'
                   ? '必要な鍵や持っている鍵は、このマップにありません'
                   : 'このマップにはありません'
-                : all
-                  ? chosen
-                    ? '選んだものだけを表示する'
-                    : name + 'を隠す'
-                  : name + 'をすべて表示する'
             }
-            onClick={press}
+            onClick={() => {
+              if (kind) shown.set(kind, next);
+              else shown.switchLayers(layers, next === 'all');
+            }}
           >
             <Sign layer={sign} />
             {name}
-            {!all && chosen > 0 && (
+            {now === 'mine' && (
               <small>
-                <span className="hidden-text">選んだものを表示中：</span>
+                <span className="hidden-text">選んだものだけを表示中：</span>
                 {chosen}
               </small>
             )}
