@@ -378,7 +378,8 @@ function Card({
   editPin: (pin: Pin) => void;
   addStop?: () => void;
 }) {
-  const { plan, map, change, put, ownSpots, crewSpots, putSpots } = useApp();
+  const { plan, map, change, put, holds, ownSpots, crewSpots, putSpots } =
+    useApp();
   const shut = useShut();
   const { spot, task, exit, pin, stash, choice } = info;
   const chosen = task && progressOf(plan, task.id).chosen,
@@ -440,10 +441,10 @@ function Card({
             この脱出地点を使う
           </button>
         )}
-        {task && !chosen && (
+        {task && !holds(task.id) && (
           <button
             type="button"
-            className="primary"
+            className={chosen ? undefined : 'primary'}
             onClick={() => put([task], true)}
           >
             レイドに追加する

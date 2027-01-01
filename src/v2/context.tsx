@@ -356,13 +356,15 @@ function useModel(session: Session) {
     });
   /** Adds tasks to the raid, or takes them out, whosever tasks they are. */
   function put(tasks: Task[], on: boolean) {
-    const own = tasks.filter((t) => !guests.has(t.id));
     if (!on) {
+      const own = tasks.filter((t) => !guests.has(t.id));
       // Otherwise a task that a teammate needs as well would stay in.
       if (tasks.some((t) => mates.needs.has(t.id))) guide(tasks, false);
       if (own.length) choose(own, false);
       return;
     }
+    // A task that somebody in the room needs can be an own one as well.
+    const own = tasks.filter((t) => !links.needs.has(t.id));
     // Somebody who has finished a task can only be helping a teammate.
     const finished = own.filter(
       (t) => progressOf(book, t.id).status === 'done',

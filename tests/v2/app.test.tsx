@@ -1172,6 +1172,17 @@ it('shares tasks, places and the exit in a room, and takes nothing over unasked'
   )!;
   expect(row.textContent).toContain('Bob');
   expect(saved().progress.second).toBeUndefined();
+  // Both can need the same task.
+  const both = screen.getByLabelText('second nameをレイドに追加する');
+  expect(both.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(both);
+  expect(saved().progress.second!.chosen).toBe(true);
+  await waitFor(() =>
+    expect(bob.get().people[0]!.person.tasks).toHaveProperty('second'),
+  );
+  fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+  expect(saved().progress.second!.chosen).toBe(false);
+  expect(document.querySelectorAll('.live-task, .task.chosen')).toHaveLength(2);
   // The exit of Bob is an offer.
   expect(saved().exit).toBe('');
   press('同じにする');
