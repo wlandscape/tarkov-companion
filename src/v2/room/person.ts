@@ -35,7 +35,7 @@ export const personSchema = z.object({
   exit: z.object({ mapId: z.string().max(100), title: z.string().max(200) }),
   /** Goals that are done, by task in the raid. */
   tasks: z.record(key, keys),
-  /** Other tasks that were accepted from a trader. */
+  /** Other tasks that were accepted from a trader, if the player shows them. */
   held: keys,
   /** Places, keys and enemies in the raid, by map. */
   spots: z.record(key, keys),

@@ -562,7 +562,7 @@ function useModel(session: Session) {
   );
 
   const ownExit = exitOn(book, mapId);
-  const shared = useMemo<Person>(
+  const shared = useMemo<Omit<Person, 'fix'>>(
     () => ({
       name,
       mode,
@@ -584,19 +584,21 @@ function useModel(session: Session) {
             t.goals.filter((g) => goalDone(book, t, g)).map((g) => g.id),
           ]),
       ),
-      held: catalog.tasks
-        .filter((t) => {
-          const p = progressOf(book, t.id);
-          return p.status === 'active' && !p.chosen;
-        })
-        .map((t) => t.id)
-        .slice(0, 300),
+      // Nothing tells the others about these unless the player wants that.
+      held: live.held
+        ? catalog.tasks
+            .filter((t) => {
+              const p = progressOf(book, t.id);
+              return p.status === 'active' && !p.chosen;
+            })
+            .map((t) => t.id)
+            .slice(0, 300)
+        : [],
       spots: prefs.spots,
       seen: prefs.seen,
-      pins: book.pins.filter((p) => p.shared).slice(0, 100),
-      routes: book.routes.filter((r) => r.shared).slice(0, 10),
+      pins: book.pins.filter((p) => live.shown.includes(p.id)).slice(0, 100),
+      routes: book.routes.filter((r) => live.shown.includes(r.id)).slice(0, 10),
       pictures: [...shots.own, ...shots.list].slice(0, mostPictures),
-      fix: live.sharing && local.fix?.mapId === mapId ? local.fix : null,
     }),
     [
       name,
@@ -608,14 +610,17 @@ function useModel(session: Session) {
       prefs,
       shots.own,
       shots.list,
-      live.sharing,
-      local.fix,
+      live.held,
+      live.shown,
     ],
   );
   useEffect(() => {
     if (live.code && name && catalog.tasks.length) room.tell(shared);
   }, [room, live.code, name, catalog, shared]);
   useNews(crew, room.joined, mapId, catalog, notify);
+  /** Whether the others can see a pin or route. A room knows only its own. */
+  const isShared = (x: { id: string; shared: boolean }) =>
+    live.code ? live.shown.includes(x.id) : !!remote && x.shared;
 
   return {
     ...session,
@@ -630,6 +635,7 @@ function useModel(session: Session) {
     locate,
     /** Whether pins, routes and positions can be shown to anybody. */
     together: !!remote || !!live.code,
+    isShared,
     store,
     state,
     book,
