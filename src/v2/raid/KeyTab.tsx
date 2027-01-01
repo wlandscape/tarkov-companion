@@ -3,6 +3,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { keyFacts, keyPage } from '../data/keyFacts';
 import { Tiles } from '../map/Tiles';
+import type { Photos } from '../data/photos';
+import { PhotoSet } from '../pictures/WikiShots';
 import { Sketches } from '../pictures/Sketches';
 import type { MapInfo, Spot } from '../types';
 import { Names } from '../ui/parts';
@@ -252,7 +254,7 @@ export function KeyTab() {
           </label>
         </div>
         <p className="note">
-          「持っている」を押すと、その鍵の種類が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
+          「持っている」を押すと、その鍵の扉が地図に表示されます。このレイドで使う鍵は、持ち物に入れてください。
         </p>
         {onMap && <FloorBar things={mapKeys.map((e) => e.thing)} />}
         <ChoiceTools looks={['key']} />
@@ -264,14 +266,18 @@ export function KeyTab() {
               </span>
               <ClearButton from="keys" />
             </div>
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={shown.owned}
-                onChange={(e) => shown.setOwned(e.target.checked)}
-              />
-              持っている鍵のみを地図に表示する
-            </label>
+            {shown.owns > 0 && (
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  checked={shown.layer('keyOwn')}
+                  onChange={(e) =>
+                    shown.switchLayer('keyOwn', e.target.checked)
+                  }
+                />
+                持っている鍵を地図に表示する
+              </label>
+            )}
           </>
         )}
       </div>
@@ -457,7 +463,12 @@ function Row({
         {!!thing.tasks?.length && (
           <small>使うタスク：{thing.tasks.map((t) => t.name).join('、')}</small>
         )}
-        <DoorSketch title={thing.title} at={at} spots={thing.spots} />
+        <DoorSketch
+          title={thing.title}
+          at={at}
+          spots={thing.spots}
+          photos={thing.photos}
+        />
         <div className="row">
           <OwnKey id={id} name={thing.title} />
           {thing.urgent && at === map && !packed ? (
@@ -498,10 +509,12 @@ function DoorSketch({
   title,
   at,
   spots,
+  photos,
 }: {
   title: string;
   at: MapInfo;
   spots: Spot[];
+  photos?: Photos;
 }) {
   const [open, toggle] = useState(false);
   const doors = spots.filter((s) => s.mapId === at.id);
@@ -512,11 +525,16 @@ function DoorSketch({
         type="button"
         className="link"
         aria-expanded={open}
-        aria-label={title + 'の扉の図'}
+        aria-label={title + (photos ? 'の扉の写真と図' : 'の扉の図')}
         onClick={() => toggle(!open)}
       >
-        {open ? '扉の図を閉じる' : '扉の図を表示する'}
+        {open
+          ? '扉の写真と図を閉じる'
+          : photos
+            ? '扉の写真と図を表示する'
+            : '扉の図を表示する'}
       </button>
+      {open && photos && <PhotoSet of={photos} name={title} />}
       {open && (
         <Sketches
           look="keyRest"

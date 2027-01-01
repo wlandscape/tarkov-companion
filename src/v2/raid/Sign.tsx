@@ -28,8 +28,9 @@ export function Sign({ layer }: { layer: LayerName }) {
         </b>
       </span>
     );
-  // It has no mark of its own, but widens the rows above it.
-  if (layer === 'keyRest') return <span className="layer-sign" />;
+  // They have no mark of their own. The rows below show the classes.
+  if (layer === 'keyOwn' || layer === 'keyRest')
+    return <span className="layer-sign" />;
   const tiles = layerTiles[layer];
   if (tiles)
     return (

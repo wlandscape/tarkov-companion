@@ -854,12 +854,17 @@ it('leaves only the keys on the map that the player has', async () => {
     removeEventListener: () => {},
   }));
   const data: Record<string, unknown> = raw();
-  const marked = '5780cf7f2459777de4559322';
+  const marked = '5780cf7f2459777de4559322',
+    other = '5780cf942459777df90dcb72';
   const maps = (data.maps as { maps: Record<string, { locks?: object[] }> })
     .maps;
-  maps[customs]!.locks!.push({ position: { x: 50, y: 0, z: 50 }, key: marked });
+  maps[customs]!.locks!.push(
+    { position: { x: 50, y: 0, z: 50 }, key: marked },
+    { position: { x: 90, y: 0, z: 90 }, key: other },
+  );
   Object.assign(data.items_ja as object, {
     [marked + ' Name']: 'マークの刻まれた鍵',
+    [other + ' Name']: '別の部屋の鍵',
   });
   vi.stubGlobal('fetch', async (input: string) =>
     Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
@@ -872,13 +877,53 @@ it('leaves only the keys on the map that the player has', async () => {
   fireEvent.click(screen.getByRole('tab', { name: /^鍵/ }));
   press('マークの刻まれた鍵を持っている');
   expect(marks()).toBe(2);
-  // The one for the task is missing, so it goes, and comes back.
+  // Off takes the key away, on brings it back. The one for the task stays.
   const tab = () =>
-    screen.getByLabelText<HTMLInputElement>('持っている鍵のみを地図に表示する');
+    screen.getByLabelText<HTMLInputElement>('持っている鍵を地図に表示する');
   fireEvent.click(tab());
-  expect([marks(), tab().checked]).toEqual([1, true]);
+  expect([marks(), tab().checked]).toEqual([1, false]);
   fireEvent.click(tab());
+  expect([marks(), tab().checked]).toEqual([2, true]);
+  // Whatever was switched before, no switch is without an effect.
+  const group = () => screen.getByRole('region', { name: '鍵' });
+  for (let step = 0; step < 60; step++) {
+    const all = within(group()).getAllByRole<HTMLInputElement>('switch'),
+      one = all[(step * step + 3 * step) % all.length]!,
+      name = one.closest('li')!.textContent,
+      before = marks(),
+      on = one.checked;
+    fireEvent.click(one);
+    expect([name, one.checked, marks() > before]).toEqual([name, !on, !on]);
+    expect(marks()).not.toBe(before);
+  }
+  for (const name of ['持っている鍵', 'タスクに必要な鍵', 'レアな鍵']) {
+    const one = within(group()).getByLabelText<HTMLInputElement>(
+      new RegExp('^' + name),
+    );
+    if (!one.checked) fireEvent.click(one);
+  }
+  const rest =
+    within(group()).getByLabelText<HTMLInputElement>('持っていない鍵');
+  // It may be on, and only kept out by the classes that are off.
+  if (!rest.checked) fireEvent.click(rest);
+  fireEvent.click(rest);
+  expect(marks()).toBe(2);
+  // Looking a key up by its name does not keep it on the map for good.
+  fireEvent.click(tab());
+  const own = () =>
+    within(document.querySelector<HTMLElement>('#plan-panel')!).getByRole(
+      'button',
+      { name: 'マークの刻まれた鍵を持っている' },
+    );
+  const names = [
+    ...document.querySelectorAll<HTMLElement>('#plan-panel .item .plain'),
+  ];
+  fireEvent.click(names.find((n) => n.textContent.startsWith('マーク'))!);
   expect([marks(), tab().checked]).toEqual([2, false]);
+  fireEvent.click(own());
+  expect(marks()).toBe(1);
+  fireEvent.click(own());
+  expect(marks()).toBe(2);
   // The same with the button above the map, also during the raid.
   press(/^レイド開始/);
   const button = () =>
@@ -914,8 +959,6 @@ it('switches each kind of mark, their names and the exits in the list', async ()
     'PMCの脱出地点',
     '漁る場所',
     '隠しスタッシュ',
-    // The map has such a key. That the player has none is said beside it.
-    '優先度が低い鍵',
     '目立つ建物・残骸',
     '地名',
   ]);
@@ -1614,18 +1657,8 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
   expect(marks()).toBe(1);
   expect(layers().hidden).not.toContain('keyRare');
   expect(layers().hidden).toContain('keyRest');
-  // Without a task, the map already shows nothing but this key.
-  const mine = () =>
-    screen.getByRole<HTMLInputElement>('switch', { name: '持っている鍵のみ' });
-  fireEvent.click(screen.getByLabelText('持っていない鍵'));
-  expect([marks(), mine().checked]).toEqual([2, false]);
-  fireEvent.click(mine());
-  expect([marks(), mine().checked]).toEqual([1, true]);
-  // Any other switch for keys ends it, so both never disagree.
-  fireEvent.click(screen.getByLabelText('レアな鍵'));
-  expect([marks(), mine().checked]).toEqual([0, false]);
-  fireEvent.click(mine());
-  expect([marks(), mine().checked]).toEqual([1, true]);
+  // There is nothing to switch for a class without a key.
+  expect(screen.queryByLabelText('うまい鍵')).toBeNull();
   press('マークの刻まれた鍵を持ち物に入れる');
   expect(
     screen.getByRole('region', { name: '必要なもの' }).textContent,
@@ -2366,6 +2399,81 @@ it('shows the photo of a stash instead of the drawing, in room kept for it', asy
   // The one without a photo keeps its drawing.
   fireEvent.click(marks()[1]!);
   screen.getByRole('img', { name: '隠しバレルの見た目のイラスト' });
+});
+
+it('shows all photos of an exit, in room kept for them', async () => {
+  const pass = 'four-friends-only',
+    names = ['ZB013 Grate.png', 'ZB013 Switch.png', 'ZB-013 Building.png'];
+  const salt = crypto.getRandomValues(new Uint8Array(saltSize)),
+    key = await keyOf(pass, salt);
+  const files = new Map([
+    [
+      '/index.bin',
+      await sealIndex(
+        key,
+        salt,
+        Object.fromEntries(names.map((n, i) => ['File:' + n, 'a' + i])),
+      ),
+    ],
+  ]);
+  vault.sealed.set('index', '/index.bin');
+  for (const [i, name] of names.entries()) {
+    vault.sealed.set('a' + i, `/a${i}.bin`);
+    files.set(
+      `/a${i}.bin`,
+      await sealPictures(key, [
+        { note: '', page: '/' + name, by: 'U' + i, data: new Uint8Array([i]) },
+      ]),
+    );
+  }
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => 'blob:photo' }),
+  );
+  localStorage.setItem('tarkov-companion.app2.pass', JSON.stringify({ pass }));
+  let lost = true;
+  const data = raw(),
+    before = vi.mocked(fetch).getMockImplementation()!;
+  data.maps.maps[customs]!.extracts!.push({
+    name: 'ZB-1013',
+    faction: 'pmc',
+    position: { x: 40, y: 0, z: 40 },
+  });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const file = files.get(String(input));
+    if (file && lost && String(input) === '/a2.bin')
+      return new Response('', { status: 500 });
+    if (file) return new Response(file);
+    return String(input).endsWith('/maps')
+      ? Response.json({ data: data.maps })
+      : before(input, init);
+  });
+  await open();
+  await ready();
+  const mark = () =>
+    document.querySelector<HTMLElement>('.mark-box[aria-label^="ZB-1013"]');
+  await waitFor(() => expect(mark()).not.toBeNull());
+  fireEvent.click(mark()!);
+  const card = within(screen.getByRole('region', { name: '選択した地点' }));
+  const room = () =>
+    document.querySelectorAll('.card .shot-room, .card .shot').length;
+  // One large and two small ones, before, without and with the pictures.
+  expect(room()).toBe(3);
+  await card.findByText('写真を読み込めませんでした。', {}, { timeout: 5000 });
+  expect(room()).toBe(3);
+  lost = false;
+  fireEvent.click(card.getByRole('button', { name: 'もう一度読み込む' }));
+  await card.findByRole('button', { name: '写真を大きく表示する' });
+  expect(room()).toBe(3);
+  fireEvent.click(
+    card.getByRole('button', {
+      name: '写真2を大きく表示する：スイッチの場所',
+    }),
+  );
+  const large = within(await screen.findByRole('dialog'));
+  large.getByText('投稿者：U1');
+  fireEvent.click(large.getByRole('button', { name: '次の画像' }));
+  large.getByText('投稿者：U2');
 });
 
 it('shows pictures from the cloud to everybody who has the link', async () => {

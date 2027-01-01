@@ -34,6 +34,7 @@ import { useLayout, type Seat } from './useLayout';
 import { northAt, spun } from '../map/projection';
 import { project, size } from '../../features/map/world';
 import { gates, named as toldAbove, pieces, shortOf } from '../data/gates';
+import { exitPhotos, type Photos } from '../data/photos';
 import { spotsOn, timesOf, type TaskSpot } from '../logic/plan';
 import { goalDone, progressOf } from '../logic/progress';
 import {
@@ -53,11 +54,11 @@ import { exitOf, useExit, useShut, useStart } from './choice';
 import {
   choosable,
   comesAt,
+  keyOn,
   layerTiles,
   linesOn,
   stashId,
   useThings,
-  type Thing,
 } from './things';
 import { kinds, useShown } from './useShown';
 
@@ -69,6 +70,7 @@ export interface Info {
   /** Tasks that need the key of this door. */
   needed?: Task[];
   stash?: Stash;
+  photos?: Photos;
   exit?: Exit;
   pin?: Pin;
   /** What the player has marked by hand besides pins. */
@@ -472,6 +474,7 @@ export function useStage(
         {
           spot: e,
           exit: e,
+          photos: exitPhotos(map, e.title),
           layer: scav ? 'scav' : 'exit',
           lines: [
             sideOf(e) + 'の脱出地点' + (termsOf(e) && '。種類：' + termsOf(e)),
@@ -487,7 +490,7 @@ export function useStage(
       );
     });
     if (shown('transit'))
-      map.transits.forEach((t, i) => {
+      map.transits.forEach((t, i, all) => {
         if (here(t))
           add(
             {
@@ -502,6 +505,16 @@ export function useStage(
             },
             {
               spot: t,
+              photos: exitPhotos(
+                map,
+                t.title,
+                // From the lowest to the highest.
+                all.filter(
+                  (o) =>
+                    o.title === t.title &&
+                    (o.altitude ?? 0) <= (t.altitude ?? 0),
+                ).length,
+              ),
               layer: 'transit',
               lines: ['別マップへの移動地点です。'],
             },
@@ -613,20 +626,15 @@ export function useStage(
             dashed: h.kind === 'mortar',
             fill: { mortar: 0.04, border: 0.1 }[h.kind as string] ?? 0.22,
           });
-    /** A class of keys stands for the ones that the player has. */
-    const held = (t: Thing, layer: string) =>
-      t.look !== 'key' || layer === 'keyTask' || t.own || shown('keyRest');
     for (const t of things) {
-      // Keys for the tasks in the raid have a switch of their own.
-      const wanted = t.urgent && (t.look !== 'key' || shown('keyTask'));
+      const on = t.look === 'key' ? keyOn(t, shown) : t.layers.some(shown);
+      // The chosen ones do not keep out what is needed.
+      const wanted = t.urgent && (t.look !== 'key' || on);
       if (
         !wanted &&
         !(t.chosen && !off.has(t.look)) &&
         !asked(...t.spots) &&
-        (t.absent ||
-          t.chosen ||
-          narrow.has(t.look) ||
-          !t.layers.some((l) => shown(l) && held(t, l)))
+        (t.absent || t.chosen || narrow.has(t.look) || !on)
       )
         continue;
       t.spots.forEach((s, i) => {
@@ -667,6 +675,7 @@ export function useStage(
             ],
             layer: t.layers.find(shown) ?? t.layers[0],
             needed: t.tasks,
+            photos: t.photos,
             choice: choosable(t) ? t.id : undefined,
           },
           t.levels && !t.absent

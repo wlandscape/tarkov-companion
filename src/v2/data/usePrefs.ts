@@ -23,6 +23,7 @@ export const layerNames = {
   gate: '地下の出入口',
   loot: '漁る場所',
   stash: '隠しスタッシュ',
+  keyOwn: '持っている鍵',
   keyTask: 'タスクに必要な鍵',
   keyRare: 'レアな鍵',
   keyGood: 'うまい鍵',
@@ -46,7 +47,7 @@ export const layerGroups: [string, LayerName[]][] = [
   ['タスク', ['task', 'active', 'rest']],
   ['脱出と移動', ['exit', 'scav', 'transit', 'lever', 'gate']],
   ['探索', ['loot', 'stash']],
-  ['鍵', ['keyTask', 'keyRare', 'keyGood', 'keyLow', 'keyRest']],
+  ['鍵', ['keyOwn', 'keyTask', 'keyRest', 'keyRare', 'keyGood', 'keyLow']],
   ['敵と危険', ['sure', 'boss', 'hazard', 'closed']],
   ['目印', ['route', 'me', 'pin', 'friend', 'landmark', 'place']],
 ];

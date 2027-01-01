@@ -1,0 +1,269 @@
+{
+  "factory": {
+    "Med Tent Gate": ["Med tent gates.png"],
+    "Cellars": ["Fac Cellars.png"],
+    "Gate 3": ["Fac Gate 3.png"],
+    "Smuggler's Passage": ["Smuggler's Passage.png"],
+    "Courtyard Gate": [
+      "Factory Courtyard Gate.png",
+      "Factory Courtyard Gate2.png"
+    ],
+    "Camera Bunker Door": ["Fac Camera Bunker Door.png"],
+    "Office Window": ["Fac Office Window.png"],
+    "Gate 0": ["Fac Gate 0.png"],
+    "Transit to Woods": ["Factory Courtyard Gate.png"],
+    "Transit to Customs": ["FactoryTransitToCustoms.png"],
+    "Transit to The Lab": [
+      "FactoryTransitToTheLab.png",
+      "FactoryTransitToTheLab2.png"
+    ]
+  },
+  "customs": {
+    "Old Gas Station Gate": ["Old Gas Station Extraction.png"],
+    "Railroad to Milbase": ["Railroad To Military Base.png"],
+    "Crossroads": ["Crossroads.png"],
+    "Administration Gate": ["Administration Gate.png"],
+    "Old Road Gate": ["Dorms V-Ex.png"],
+    "Boiler Room Basement (Co-op)": [
+      "Boiler room basement.png",
+      "Boiler room basement2.png"
+    ],
+    "Railroad Passage (Flare)": [
+      "Railroad Passage.png",
+      "RailroadPassageCustomsSignalArea.png"
+    ],
+    "Railroad to Military Base": ["Railroad To Military Base.png"],
+    "Railroad to Port": ["Railroad to Port.png"],
+    "Gate near medblock": ["Gate Near Medblock.png"],
+    "ZB-1013": ["ZB013 Grate.png", "ZB013 Switch.png", "ZB-013 Building.png"],
+    "ZB-1011": ["ZB-1011.png"],
+    "Railroad to Tarkov": ["Railroad To Tarkov.png"],
+    "Scav Checkpoint": ["Scavs checkpoint.png"],
+    "Trailer Park": ["Trailer Park.png"],
+    "Dorms V-Ex": ["Dorms V-Ex.png"],
+    "Old Gas Station": ["Old Gas Station Extraction.png"],
+    "Smugglers' Boat": ["Smuggler's Boat.png"],
+    "Smugglers' Bunker (ZB-1012)": ["ZB-1012.png"],
+    "Transit to Reserve": ["CustomsTransitToReserve.png"],
+    "Transit to Factory": ["CustomsTransitToFactory.png"],
+    "Transit to Interchange": ["CustomsTransitToInterchange.png"],
+    "Transit to Shoreline": ["CustomsTransitToShoreline.png"]
+  },
+  "woods": {
+    "ZB-016": ["ZB-016.png"],
+    "Old Railway Depot": ["Old Station.png"],
+    "Scav House": ["Scav House.png"],
+    "Eastern Rocks": ["West Border.png"],
+    "Mountain Stash": ["Mountain Stash.png"],
+    "Power Line Passage (Flare)": [
+      "Power Line Passage.png",
+      "PowerLineWoodsSignalArea.png"
+    ],
+    "Outskirts": ["Outskirts.png"],
+    "UN Roadblock": ["UN Road.png"],
+    "Scav Bunker": ["Scav bunker.png"],
+    "RUAF Roadblock": ["RUAF Roadblock.png"],
+    "RUAF Gate": ["RUAF Gate.png"],
+    "ZB-014": ["ZB-014.png"],
+    "Dead Man's Place": ["Dead Mans Place.png"],
+    "Abandoned UN Post": ["Northern UN roadblock.png"],
+    "Friendship Bridge (Co-Op)": ["Scav bridge.png"],
+    "Boat": ["The Boat.png"],
+    "Railway Bridge to Tarkov": ["Railway Bridge to Tarkov.png"],
+    "Northern UN Roadblock": ["Northern UN roadblock.png"],
+    "Bridge V-Ex": ["Wood Bridge extraction.png"],
+    "Transit to Factory": ["Factory gate extract.png"],
+    "Transit to Reserve": ["WoodsTransitToReserve2.png"],
+    "Transit to Lighthouse": ["WoodsTransitToLighthouse.png"],
+    "Transit to Customs": ["WoodsTransitToCustoms.png"],
+    "Transit to End of the Line": [
+      "WoodsTransitToEndoftheLine.png",
+      "Hindsight Bunker Entrance.png"
+    ],
+    "Transit to End of the Line/2": ["AssessmentPart2Bunker3.png"]
+  },
+  "lighthouse": {
+    "Armored Train": ["Lighthouse - Armored train.png"],
+    "Southern Road": ["Lighthouse - southern road.png"],
+    "Southern Road Landslide": ["Scav Coastal South.png"],
+    "Mountain Pass": ["Lighthouse - Mountain pass.png"],
+    "Passage by the Lake": [
+      "Passage by the Lake.png",
+      "Passage by the Lake 2.png"
+    ],
+    "Northern Checkpoint": ["Lighthouse - Northern checkpoint.png"],
+    "Hideout Under the Landing Stage": ["Hideout under the landing stage.png"],
+    "Passage to Shoreline": ["Lighthouse - Path to Shoreline.png"],
+    "Scav Hideout at the Grotto": ["Scav hideout at the grotto.png"],
+    "Industrial Zone Gates": ["Industrial zone gates.png"],
+    "Road to Military Base V-Ex": ["Lighthousecar.png"],
+    "Side Tunnel (Co-Op)": [
+      "LighthouseSideTunnelExtract.png",
+      "LighthouseSideTunnelExtract2.png"
+    ],
+    "Path to Shoreline": ["Lighthouse - Path to Shoreline.png"],
+    "Transit to Shoreline": ["LighthouseTransitToShoreline2.png"],
+    "Transit to Reserve": ["LighthouseTransitToReserve.png"],
+    "Transit to Woods": ["LighthouseTransitToWoods.png"],
+    "Transit to Icebreaker": ["LighthouseTransitToIcebreaker.png"]
+  },
+  "shoreline": {
+    "Climber's Trail": ["Shoreline Climber's Trail Extraction.png"],
+    "Admin Basement": ["Adm Basement.png"],
+    "Tunnel": ["Tunnel.png"],
+    "Lighthouse": ["Lighthouse.png"],
+    "Smuggler's Path (Co-op)": ["Smuggler's Path Extraction.png"],
+    "Path to Lighthouse": ["Path to Lighthouse.png"],
+    "Ruined Road": ["Ruined Road.png"],
+    "East Wing Gym Entrance": ["Rwing Gym Entrance.png"],
+    "Road to Customs": ["Road To Customs.png"],
+    "Railway Bridge": ["Road at Railbridge.png"],
+    "Pier Boat": ["Pier Boat.png"],
+    "Mountain Bunker": ["South Fence Passage.png"],
+    "Road to North V-Ex": ["Shoreline Road to North V-Ex Extraction.png"],
+    "Transit to Lighthouse": ["Path to Lighthouse.png"],
+    "Transit to Terminal": [
+      "ShorelineTransitToTerminal.png",
+      "ShorelineIMIntercomButton.png"
+    ],
+    "Transit to Labyrinth?": [
+      "The Labyrinth Transit.png",
+      "The Labyrinth Transit Door.png"
+    ],
+    "Transit to Icebreaker": ["ShorelineTransitToIcebreaker.png"]
+  },
+  "reserve": {
+    "Armored Train": ["Armored train 3.png"],
+    "Heating Pipe": ["Heating Pipe.png"],
+    "Exit to Woods": ["Exit to Woods.png"],
+    "Hole in the Wall by the Mountains": [
+      "Hole in fence by the mountains (Northwest Corner of map).png"
+    ],
+    "Cliff Descent": ["Cliff descent (fence behind weather dome).png"],
+    "Sewer Manhole": ["Sewer manhole.png"],
+    "D-2": ["D2 Extract.png", "D2 Switch.png"],
+    "Checkpoint Fence": ["CP Fence.png"],
+    "Bunker Hermetic Door": [
+      "Bunker hermetic door.png",
+      "BunkerHermeticDoorExtractTrigger.png"
+    ],
+    "Scav Lands (Co-Op)": ["Scav lands.png"],
+    "Depot Hermetic Door": ["Depot hermetic door.png"],
+    "Transit to Customs": ["ReserveTransitToCustoms.png"],
+    "Transit to Woods": [
+      "ReserveTransitToWoods.png",
+      "ReserveTransitToWoods2.png"
+    ],
+    "Transit to Lighthouse": [
+      "ReserveTransitToLighthouse.png",
+      "ReserveTransitToLighthouse2.png"
+    ]
+  },
+  "interchange": {
+    "Saferoom Exfil": ["IC-Saferoom EXFIL.png", "Object-14 lever.png"],
+    "Railway Exfil": ["InterchangeNorthWestExit.png"],
+    "Emercom Checkpoint": ["InterchangeSouthEastExit.png"],
+    "Scav Camp (Co-Op)": ["IC-Scav Camp.png"],
+    "Path to River (Flare)": ["Path to River.png", "PathToRiverSignalZone.png"],
+    "Power Station V-Ex": ["InterchangePowerPlantExit.png"],
+    "Transit to Customs": ["InterchangeTransitToCustoms.png"],
+    "Transit to Streets of Tarkov": ["InterchangeTransitToStreetsOfTarkov.png"]
+  },
+  "streets-of-tarkov": {
+    "Collapsed Crane": ["CollapsedCraneExtraction.png"],
+    "Crash Site": ["StreetsCrashSiteExtract.png"],
+    "Damaged House": ["DamagedHouseExtraction.png"],
+    "Cardinal Apartment Complex Parking": ["Cardinal parking.png"],
+    "Entrance to Catacombs": ["EntranceToCatacombsExtraction.png"],
+    "Pinewood Basement (Co-Op)": [
+      "StreetsPinewoodBasementExtract.png",
+      "StreetsPinewoodBasementExtract2.png"
+    ],
+    "Klimov Shopping Mall Exfil": [
+      "Klimov trading exfil.png",
+      "Klimov trading exfil2.png"
+    ],
+    "Stylobate Building Elevator": [
+      "StreetsStylobateElevatorExtract.png",
+      "StreetsStylobateElevatorExtract2.png"
+    ],
+    "Klimov Street (Flare)": [
+      "KlimovStreetExtraction.png",
+      "KlimovStreetSignalArea.png"
+    ],
+    "Near Kamchatskaya Arch": ["Near arch exfil.png", "Near arch exfil2.png"],
+    "Courtyard": ["CourtyardExtraction.png"],
+    "Ventilation Shaft": ["VentilationShaftExtraction.png"],
+    "Expo Checkpoint": ["Expo exfil.png"],
+    "Smuggler's Basement": ["BasementDescentExtraction.png"],
+    "Sewer River": ["SewerRiverExtraction.png"],
+    "Primorsky Ave Taxi V-Ex": ["PrimorskyAveTaxiV-ExExtraction.png"],
+    "Sewer Manhole": ["SewerExtraction.png"],
+    "Basement Entrance": ["EntranceToCatacombsExtraction.png"],
+    "Transit to Ground Zero": ["StreetsOfTarkovTransitToGroundZero.png"],
+    "Transit to Interchange": ["StreetsTransitToInterchange.png"],
+    "Transit to The Lab": [
+      "StreetsTransitToLabsDownstairs.png",
+      "StreetsTransitToLabsUpstairs.png"
+    ]
+  },
+  "the-lab": {
+    "Hangar Gate": [
+      "LabsHangarGateExtract.png",
+      "LabsHangarGateExtractTrigger.png"
+    ],
+    "Medical Block Elevator": [
+      "LabsElevatorOfTheMedicaBlockExtract.png",
+      "LabsElevatorOfTheMedicaBlockExtractTrigger.png"
+    ],
+    "Ventilation Shaft": ["LabsVentilationShaftExtract.png"],
+    "Cargo Elevator": [
+      "LabsCargoElevatorExtract.png",
+      "LabsCargoElevatorExtractTrigger.png"
+    ],
+    "Main Elevator": [
+      "LabsMainElevatorExtract.png",
+      "LabsMainElevatorExtractTrigger.png"
+    ],
+    "Parking Gate": [
+      "LabsParkingGateExtract.png",
+      "LabsParkingGateExtractTrigger.png"
+    ],
+    "Sewage Conduit": [
+      "LabsSewageConduitExtract.png",
+      "LabsSewageConduitExtractTrigger.png"
+    ],
+    "Transit to Streets of Tarkov": ["TheLabTranistToStreetsOfTarkov.png"]
+  },
+  "ground-zero": {
+    "Nakatani Basement Stairs": [
+      "Nakatani Basement Stairs.png",
+      "Nakatani Basement Stairs Way.png"
+    ],
+    "Scav Checkpoint (Co-op)": ["Scav Checkpoint.png"],
+    "Tartowers Sales Office": ["Tartowers Sales Office.png"],
+    "Mira Ave (Flare)": ["Mira Prospect.png"],
+    "Emercom Checkpoint": ["Emercom Checkpoint.png"],
+    "Police Cordon V-Ex": ["Police Checkpoint.png"],
+    "Transit to Streets of Tarkov": ["Ground Zero to Street of Tarkov.png"]
+  },
+  "ground-zero-21": {
+    "Police Cordon V-Ex": ["Police Checkpoint.png"],
+    "Emercom Checkpoint": ["Emercom Checkpoint.png"],
+    "Scav Checkpoint (Co-op)": ["Scav Checkpoint.png"],
+    "Nakatani Basement Stairs": [
+      "Nakatani Basement Stairs.png",
+      "Nakatani Basement Stairs Way.png"
+    ],
+    "Mira Ave (Flare)": ["Mira Prospect.png"],
+    "Tartowers Sales Office": ["Tartowers Sales Office.png"],
+    "Transit to Streets of Tarkov": ["Ground Zero to Street of Tarkov.png"]
+  },
+  "the-labyrinth": {
+    "The Way Up": ["The Way Up.png"],
+    "Ariadne's Path": ["Ariadne's Path.png"]
+  },
+  "icebreaker": {
+    "Helicopter": ["Helicopter.png", "Helicopter2.png"]
+  }
+}
