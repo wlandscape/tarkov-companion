@@ -50,7 +50,7 @@ import { assess, type State } from './logic/unlock';
 import { colorOf, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
 import { useVault } from './pictures/useVault';
-import { mostPictures, type Person } from './room/person';
+import { mostPictures, type Person, type Signal } from './room/person';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
 import type { Book } from '../types/raid';
@@ -65,7 +65,9 @@ export interface Notice {
 }
 /** What the next press on the map does. */
 export interface Tool {
-  kind: 'pan' | 'start' | 'pin' | 'me' | 'route' | 'spot' | 'align';
+  kind: 'pan' | 'start' | 'pin' | 'me' | 'signal' | 'route' | 'spot' | 'align';
+  /** What a signal says. */
+  signal?: Signal['kind'];
   /** Task that receives a spot added by hand. */
   task?: string;
 }
@@ -562,7 +564,7 @@ function useModel(session: Session) {
   );
 
   const ownExit = exitOn(book, mapId);
-  const shared = useMemo<Omit<Person, 'fix'>>(
+  const shared = useMemo<Omit<Person, 'fix' | 'signals'>>(
     () => ({
       name,
       mode,

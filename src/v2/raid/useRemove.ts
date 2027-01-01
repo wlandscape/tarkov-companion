@@ -4,7 +4,8 @@ import { putRoute } from '../logic/route';
 
 /** Takes things off the map that the player has put there. */
 export function useRemove() {
-  const { change, prefs, setPrefs, locate, notify, state, book } = useApp();
+  const { change, prefs, setPrefs, locate, notify, state, book, room } =
+    useApp();
   return {
     pin: (pin: Pin) =>
       change(
@@ -44,6 +45,7 @@ export function useRemove() {
         fix ? () => void locate(fix, false) : undefined,
       );
     },
+    signal: (id: string) => room.unsignal(id),
     stop: (route: Route, at: number) =>
       change(
         putRoute({ ...route, points: route.points.filter((_, i) => i !== at) }),
