@@ -3,6 +3,7 @@ import {
   Layers,
   LocateFixed,
   ArrowDownToLine,
+  EyeOff,
   Flag,
   PanelLeftClose,
   PanelLeftOpen,
@@ -23,11 +24,11 @@ import {
   type Fix,
 } from '../../types/raid';
 import { useApp, type Tool } from '../context';
-import { layerGroups, layerNames } from '../data/usePrefs';
+import { layerGroups, layerNames, type Kind } from '../data/usePrefs';
 import { dangerTiles } from '../map/glyphs';
 import { MapCanvas } from '../map/MapCanvas';
 import { progressOf } from '../logic/progress';
-import { stop } from '../logic/route';
+import { putRoute, stop } from '../logic/route';
 import { Shots } from '../pictures/Shots';
 import { Dialog, PictureLink, WikiLink } from '../ui/parts';
 import { go } from '../ui/route';
@@ -40,9 +41,9 @@ import { NeededBy } from './Guide';
 import { KeyLink, OwnKey } from './KeyTab';
 import { Quick } from './Quick';
 import { Sign } from './Sign';
-import { useAlone, useChoices, usePresent } from './things';
-import { useShut, useStart } from './choice';
-import { putRoute } from './RouteTab';
+import { usePresent } from './things';
+import { kinds, useShown } from './useShown';
+import { useExit, useShut, useStart } from './choice';
 import { StashLook } from './StashLook';
 import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
@@ -121,7 +122,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
   }, [focus]);
   // Escape closes the card first, and then puts the tool away. Delete takes
   // away what the player has put there.
-  const remove = useRemove();
+  const take = useTake();
   const leave = useEffectEvent((e: KeyboardEvent) => {
     if (
       (e.key !== 'Escape' && e.key !== 'Delete') ||
@@ -130,10 +131,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     )
       return;
     if (e.key === 'Delete') {
-      if (info?.pin) remove.pin(info.pin);
-      else if (info?.mark === 'start') remove.start();
-      else return;
-      open('');
+      if (info && take(info)) open('');
     } else if (info) open('');
     else if (tool.kind !== 'pan') setTool({ kind: 'pan' });
   });
@@ -166,6 +164,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       .sort((a, b) => away(a) - away(b))[0];
     if (mark) open(mark.id);
   }
+  // A mark that was taken off the map does not bring its card back later.
+  if (card && !info) open('');
   if (!map) return null;
   const aligning = tool.kind === 'align' && sheet;
   const showLayers = (on: boolean) => {
@@ -197,6 +197,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
       )
     )
       app.openRoute(now.id);
+    app.reveal('route');
     return now.points.length + 1;
   }
   function click({ title, ...p }: Point & { floor?: string; title?: string }) {
@@ -225,6 +226,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     if (tool.kind === 'me') {
       setTool({ kind: 'pan' });
       const at = Date.now();
+      app.reveal('me');
       void locate(
         { ...place, at },
         state.sharing && (!app.live.code || (!!mine && fresh(mine, at))),
@@ -245,6 +247,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         image={stage.image}
         frame={stage.frame}
         terrain={stage.terrain}
+        gaps={stage.gaps}
         places={
           !prefs.hidden.includes('place') && (!stage.image || !!stage.frame)
         }
@@ -422,6 +425,28 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     </div>
   );
 }
+/** What the player has put on the map, and how to say that it goes. */
+function takes({ pin, mark, stop, manual }: Info) {
+  if (pin) return 'ピンを削除する';
+  if (mark)
+    return mark === 'start' ? '湧いた地点を削除する' : '現在地を削除する';
+  if (stop) return 'ルートから外す';
+  return manual !== undefined ? 'この地点を削除する' : '';
+}
+/** Takes it off the map. False when it is not the player's to take. */
+function useTake() {
+  const remove = useRemove();
+  return (info: Info) => {
+    if (info.pin) remove.pin(info.pin);
+    else if (info.mark === 'start') remove.start();
+    else if (info.mark) remove.fix();
+    else if (info.stop) remove.stop(info.stop.route, info.stop.at);
+    else if (info.manual !== undefined) remove.manual(info.manual);
+    else return false;
+    return true;
+  };
+}
+
 function Card({
   info,
   close,
@@ -436,8 +461,11 @@ function Card({
   const { plan, map, setExit, put, holds, ownSpots, crewSpots, putSpots } =
     useApp();
   const shut = useShut(),
-    remove = useRemove(),
+    take = useTake(),
+    taking = takes(info),
+    shown = useShown(),
     { setTool } = useApp();
+  const current = useExit();
   const { spot, task, exit, pin, mark, stash, choice } = info;
   const chosen = task && progressOf(plan, task.id).chosen,
     key = choice?.startsWith('key/') ? choice.slice(4) : '';
@@ -484,22 +512,24 @@ function Card({
         {exit && (
           <button
             type="button"
-            className="primary"
+            className={exit === current ? undefined : 'primary'}
             onClick={() => {
-              setExit(exit.title, map!);
+              setExit(exit === current ? '' : exit.title, map!);
               close();
             }}
           >
-            この脱出地点を使う
+            {exit === current
+              ? 'この脱出地点の選択を解除する'
+              : 'この脱出地点を使う'}
           </button>
         )}
-        {task && !holds(task.id) && (
+        {task && (
           <button
             type="button"
             className={chosen ? undefined : 'primary'}
-            onClick={() => put([task], true)}
+            onClick={() => put([task], !holds(task.id))}
           >
-            レイドに追加する
+            {holds(task.id) ? 'レイドから外す' : 'レイドに追加する'}
           </button>
         )}
         {key && <OwnKey id={key} name={spot.title} />}
@@ -535,26 +565,20 @@ function Card({
             湧いた地点を変更する
           </button>
         )}
-        {(pin || mark) && (
+        {taking && (
           <button
             type="button"
             className="danger"
             onClick={() => {
-              if (pin) remove.pin(pin);
-              else if (mark === 'start') remove.start();
-              else remove.fix();
+              take(info);
               close();
             }}
           >
             <Trash2 />
-            {pin
-              ? 'ピンを削除する'
-              : mark === 'start'
-                ? '湧いた地点を削除する'
-                : '現在地を削除する'}
+            {taking}
           </button>
         )}
-        {addStop && (
+        {addStop && !info.stop && (
           <button type="button" onClick={addStop}>
             ルートに追加する
           </button>
@@ -565,6 +589,19 @@ function Card({
           </button>
         )}
         {task && <WikiLink task={task} />}
+        {info.layer && (
+          <button
+            type="button"
+            title="同じ種類のアイコンを、地図にまとめて表示しないようにします"
+            onClick={() => {
+              shown.hide(info.layer!);
+              close();
+            }}
+          >
+            <EyeOff />
+            この種類を隠す
+          </button>
+        )}
       </div>
     </section>
   );
@@ -740,9 +777,8 @@ function Display({
   rest: boolean;
 }) {
   const { prefs, setPrefs, map, setTool } = useApp();
-  const alone = useAlone(),
-    choices = useChoices();
-  const present = usePresent();
+  const shown = useShown(),
+    present = usePresent();
   const custom = prefs.customMaps.includes(map!.id);
   return (
     <section className="popover layers" aria-label="地図の表示">
@@ -757,23 +793,28 @@ function Display({
           <X />
         </button>
       </div>
-      {alone && choices.length > 0 && (
-        <div className="narrowed">
-          <p className="note">
-            レイドに追加した種類は、追加したものだけを表示しています。
-          </p>
-          <button
-            type="button"
-            onClick={() => setPrefs({ alone: false, widened: [] })}
-          >
-            ほかの地点も表示する
-          </button>
-        </div>
-      )}
       {layerGroups.map(([title, names]) => (
         <section key={title} aria-label={title}>
           <h4>{title}</h4>
           <ul>
+            {(Object.keys(kinds) as Kind[])
+              .filter((k) => names.includes(kinds[k].sign) && shown.count(k))
+              .map((k) => (
+                <li key={k}>
+                  <label className="layer">
+                    <Sign layer={kinds[k].sign} />
+                    <span className="grow">{kinds[k].mine}</span>
+                    {k !== 'exit' && <small>{shown.count(k)}</small>}
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={kinds[k].mine}
+                      checked={!shown.muted(k)}
+                      onChange={(e) => shown.mute(k, !e.target.checked)}
+                    />
+                  </label>
+                </li>
+              ))}
             {names.map((l) =>
               present(l) ? (
                 <li key={l}>
@@ -783,15 +824,11 @@ function Display({
                     <input
                       type="checkbox"
                       role="switch"
-                      checked={l === 'rest' ? rest : !prefs.hidden.includes(l)}
+                      checked={l === 'rest' ? rest : shown.layer(l)}
                       onChange={(e) => {
                         const on = e.target.checked;
                         if (l === 'rest') return setPrefs({ rest: on });
-                        setPrefs((now) => ({
-                          hidden: on
-                            ? now.hidden.filter((x) => x !== l)
-                            : [...now.hidden, l],
-                        }));
+                        shown.switchLayer(l, on);
                       }}
                     />
                   </label>

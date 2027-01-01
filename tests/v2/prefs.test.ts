@@ -117,3 +117,20 @@ it('has a name and the number of uses for every key', () => {
   expect(keyPage('679bac1d61f588ae2b062a26')).toBeUndefined();
   expect(keyPage('unknown')).toBeUndefined();
 });
+it('keeps what the former settings for the chosen places said', () => {
+  const { only, muted, ...old } = defaultPrefs;
+  expect([only, muted]).toEqual([{}, []]);
+  localStorage[key] = JSON.stringify({
+    ...old,
+    alone: true,
+    otherExits: true,
+    widened: ['loot'],
+  });
+  expect(savedPrefs('pve').get().only).toEqual({
+    exit: false,
+    loot: true,
+    stash: true,
+    key: true,
+    foe: true,
+  });
+});

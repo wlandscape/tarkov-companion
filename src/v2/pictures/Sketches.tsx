@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
-import { drawings, frameIn, sheetOf } from '../map/drawings';
+import { drawingAt, drawings, frameIn, sheetOf } from '../map/drawings';
 import { northUp } from '../map/image';
 import type { LayerName } from '../data/usePrefs';
 import type { MapInfo, Spot, Task } from '../types';
@@ -81,7 +81,7 @@ function Sketch({
   near?: boolean;
   labels?: boolean;
 }) {
-  const drawing = drawings[map.key],
+  const drawing = drawingAt(map, spot),
     floor = spot.floor ?? '';
   const [sheet, set] = useState('');
   useEffect(() => {
@@ -221,7 +221,7 @@ const placeName = (p: Place, maps: boolean) =>
 
 /** Says who made the map under the mark, as its licence asks for. */
 function Credit({ places }: { places: Place[] }) {
-  return places.some((p) => drawings[p.map.key]) ? (
+  return places.some((p) => drawingAt(p.map, p.spot)) ? (
     <small className="shot-source">
       図：
       <a

@@ -5,12 +5,14 @@ import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
 import { GoalLine } from '../raid/GoalLine';
+import { useRemove } from '../raid/useRemove';
 import type { Task } from '../types';
 import { Code, PictureLink, Segmented, StateTag, TraderTag } from '../ui/parts';
 import { go } from '../ui/route';
 
 export function TaskDetail({ task }: { task: Task }) {
-  const app = useApp();
+  const app = useApp(),
+    remove = useRemove();
   const { book, verdicts, catalog, index, state, kappa, traders } = app;
   const verdict = verdicts.get(task.id)!,
     { status, chosen } = progressOf(book, task.id);
@@ -159,19 +161,7 @@ export function TaskDetail({ task }: { task: Task }) {
                   <button
                     type="button"
                     className="quiet"
-                    onClick={() =>
-                      app.change(
-                        (b) => ({
-                          ...b,
-                          manual: b.manual.filter((x) => x.at !== m.at),
-                        }),
-                        '地点を削除しました。',
-                        (b) =>
-                          b.manual.some((x) => x.at === m.at)
-                            ? b
-                            : { ...b, manual: [...b.manual, m] },
-                      )
-                    }
+                    onClick={() => remove.manual(m.at)}
                   >
                     削除する
                   </button>

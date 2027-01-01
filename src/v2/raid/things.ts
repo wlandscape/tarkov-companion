@@ -432,11 +432,6 @@ export function useChoices() {
     [map, things, spots],
   );
 }
-/** Whether the map leaves out what was not chosen, for each kind. */
-export function useAlone() {
-  const { prefs, plan } = useApp();
-  return prefs.alone ?? plan.start !== null;
-}
 
 /** The mark of a layer, as the legend and the lists show it. */
 export const layerTiles: Partial<
