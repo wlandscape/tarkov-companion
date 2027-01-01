@@ -262,8 +262,8 @@ export function WikiLink({ task }: { task: Task }) {
   );
 }
 
-/** Opens the wiki's pictures of the places. They are linked, not shown here:
- *  most carry no licence, and the wiki blocks use on other sites. */
+/** Opens the wiki's pictures of the places. Most carry no licence, so they are
+ *  only linked here. WikiShots shows them to friends with the password. */
 export const PictureLink = ({ task }: { task: Task }) =>
   task.pictures && (
     <a
