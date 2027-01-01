@@ -37,8 +37,7 @@ const socket = url.replace(/^https:/, 'wss:');
  * It may also show pictures that players keep on a few hosts, and read the
  * lists of them, and the progress that a player has at TarkovTracker.
  */
-const lists =
-  'https://docs.google.com https://tarkovtracker.io https://api.tarkovtracker.org';
+const lists = 'https://docs.google.com https://tarkovtracker.io';
 const pictures =
   ' https://lh3.googleusercontent.com https://raw.githubusercontent.com https://i.imgur.com';
 

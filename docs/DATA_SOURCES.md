@@ -186,8 +186,8 @@ Wiki の脱出地点の表にない地点は、消さずに「Wikiに記載な�
 利用者本人のトークンで、本人の進捗を読む。データは配布しない。2027-01-01 に次を確認した。
 
 - `https://tarkovtracker.io/api/v2/progress`: 公開サイトのオリジンと `Authorization` ヘッダーを許可する応答 (CORS) を確認した。応答の形は [TarkovTracker のソース](https://github.com/TarkovTracker/TarkovTracker) で確かめた。
-- `https://api.tarkovtracker.org/progress`: 送信先、トークンの先頭の文字とゲームモードの対応を [API の説明](https://github.com/tarkovtracker-org/TarkovTracker-API/blob/main/docs/api.md) で確かめた。実際の接続は未確認。
-- どちらも GPL-3.0 のため、コードは取り込まず、公開された形式に合わせて新しく書いた。
+- `https://api.tarkovtracker.org/progress`: 応答が許可するのは `https://tarkovtracker.org` だけで、このサイトからは読めない。許可を避けて読む方法 (中継サーバーなど) は使わない。
+- コードは GPL-3.0 のため取り込まず、公開された形式に合わせて新しく書いた。
 
 ## The Lab の画像の位置
 

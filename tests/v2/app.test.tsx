@@ -1934,7 +1934,7 @@ it('shows pictures from the cloud to everybody who has the link', async () => {
 
 it('takes over the progress of TarkovTracker once it is agreed to, and back', async () => {
   const before = vi.mocked(fetch).getMockImplementation()!;
-  const token = 'PVP_' + 'x'.repeat(20);
+  const token = 'x'.repeat(20);
   vi.mocked(fetch).mockImplementation(async (input, init) =>
     String(input).includes('tracker')
       ? Response.json({
@@ -1955,7 +1955,9 @@ it('takes over the progress of TarkovTracker once it is agreed to, and back', as
     await act(async () => press('読み込む'));
   };
   await read('PVE_' + 'x'.repeat(20));
-  expect(screen.getByText(/^PvEのトークンです/)).toBeTruthy();
+  expect(
+    screen.getByText(/^tarkovtracker.orgのトークンは使えません/),
+  ).toBeTruthy();
   await read(token);
   expect(field.value).toBe('');
   const dialog = document.querySelector<HTMLElement>('dialog')!;

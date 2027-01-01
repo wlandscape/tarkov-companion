@@ -28,7 +28,7 @@
 
 [取り込み](v2/README.md#tarkovtracker-からの取り込み) では、利用者が貼り付けた API トークンを、ブラウザーから TarkovTracker に直接送る。
 
-- 送信先は、トークンの形式で決まる `https://tarkovtracker.io` か `https://api.tarkovtracker.org` のどちらか 1 つだけ。CSP の `connect-src` にもこの 2 つを加えた。現行バージョンの CSP は変えていない。
+- 送信先は `https://tarkovtracker.io` だけ。CSP の `connect-src` にも加えた。現行バージョンの CSP は変えていない。
 - トークンは入力欄にだけ置き、読み込みに成功するか、設定を閉じると消える。ブラウザーの保存領域、URL、書き出したファイル、ルーム、ログには入れない。
 - 読み取りだけを行い、TarkovTracker の記録は変更しない。案内でも、読み取りだけを許可したトークンを求める。
 - トークン、利用者の記録、実際の応答を Issue、PR、テストに載せない。テストには架空の値を使う。

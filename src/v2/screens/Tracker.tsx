@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useApp } from '../context';
-import { askTracker, news, tokenOf } from '../data/tracker';
+import { askTracker, isOther, isToken, news } from '../data/tracker';
 import { revertProgress, setProgress } from '../logic/progress';
 import { Dialog } from '../ui/parts';
 
-const modes = { regular: 'PvP', pve: 'PvE', season: 'シーズン' };
+const modes = { regular: 'PvP', pve: 'PvE' };
 
 /** Settings: takes over what a player has recorded at TarkovTracker. */
 export function Tracker() {
@@ -12,30 +12,18 @@ export function Tracker() {
   const [typed, type] = useState(''),
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
-    [next, offer] = useState<
-      (ReturnType<typeof news> & { site: string; sure: boolean }) | null
-    >(null);
+    [next, offer] = useState<ReturnType<typeof news> | null>(null);
   async function read() {
     fail('');
-    const token = tokenOf(typed);
-    if (!token) return fail('トークンの形式が正しくありません。');
-    if (token.mode && token.mode !== mode)
+    const token = typed.trim();
+    if (isOther(token))
       return fail(
-        token.mode === 'season'
-          ? 'シーズンの記録には対応していません。PvPかPvEのトークンを入力してください。'
-          : modes[token.mode] +
-              'のトークンです。画面上部で' +
-              modes[token.mode] +
-              'に切り替えてから読み込んでください。',
+        'tarkovtracker.orgのトークンは使えません。ほかのサイトからの読み取りが許可されていないためです。tarkovtracker.ioのトークンを入力してください。',
       );
+    if (!isToken(token)) return fail('トークンの形式が正しくありません。');
     wait(true);
     try {
-      const tracked = await askTracker(token);
-      offer({
-        ...news(tracked, catalog, book),
-        site: token.site,
-        sure: !!token.mode,
-      });
+      offer(news(await askTracker(token), catalog, book));
       type('');
     } catch (e) {
       fail((e as Error).message);
@@ -49,7 +37,7 @@ export function Tracker() {
   return (
     <section id="set-tracker">
       <h2>TarkovTrackerからの取り込み</h2>
-      <p>TarkovTrackerに記録した進捗を、{modes[mode]}の記録に追加します。</p>
+      <p>tarkovtracker.ioに記録した進捗を、{modes[mode]}の記録に追加します。</p>
       <p className="note">
         TarkovTrackerの設定で、進捗の読み取り（Get
         progression）だけを許可したAPIトークンを作成し、貼り付けてください。トークンはTarkovTrackerだけに送信し、このサイトには保存しません。TarkovTracker側の記録は変わりません。
@@ -84,7 +72,6 @@ export function Tracker() {
           }
           close={close}
         >
-          <p>{next.site}から読み込みました。</p>
           {some ? (
             <>
               <dl className="facts">
@@ -105,13 +92,11 @@ export function Tracker() {
                   </div>
                 )}
               </dl>
-              {!next.sure && (
-                <p>
-                  このトークンでは、PvPとPvEのどちらの記録かを確認できません。
-                  {modes[mode]}
-                  の記録であることを確かめてください。
-                </p>
-              )}
+              <p>
+                TarkovTrackerの記録がPvPとPvEのどちらのものかは、自動では確認できません。
+                {modes[mode]}
+                の記録であることを確かめてください。
+              </p>
               <p className="note">
                 このサイトで完了にしたタスクと、多く進めた数はそのまま残ります。失敗したタスクは取り込みません。トレーダーのLLは含まれないため、「プレイヤー情報」で入力してください。
               </p>

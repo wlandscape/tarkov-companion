@@ -3,7 +3,7 @@ import { loadEnv, mergeConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { readMode } from './src/services/supabase/settings.ts';
 import { pictureHosts, sheetHost } from './src/v2/pictures/hosts.ts';
-import { trackerHosts } from './src/v2/data/trackerHosts.ts';
+import { trackerHost } from './src/v2/data/trackerHost.ts';
 import current from './vite.config.ts';
 
 /**
@@ -36,7 +36,7 @@ export default defineConfig((env) => {
             const closed = html.replace(
               /(https:\/\/json\.tarkov\.dev)[^;]*;/,
               '$1 ' +
-                [sheetHost, ...trackerHosts].join(' ') +
+                [sheetHost, trackerHost].join(' ') +
                 (server ? ' ' + server.url.replace(/^http/, 'ws') : '') +
                 ';',
             );

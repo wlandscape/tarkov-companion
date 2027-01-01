@@ -1,44 +1,40 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { askTracker, news, refusals, tokenOf } from '../../src/v2/data/tracker';
+import {
+  askTracker,
+  isOther,
+  isToken,
+  news,
+  refusals,
+} from '../../src/v2/data/tracker';
 import { setProgress } from '../../src/v2/logic/progress';
 import { blank } from '../../src/types/raid';
 import { catalog } from './fixture';
 
 afterEach(() => void vi.unstubAllGlobals());
 
-it('sends a token to the site it belongs to, and nowhere else', async () => {
+it('sends a token to one place only, and knows those of the other site', async () => {
   const asked = vi.fn(async () =>
     Response.json({ data: { tasksProgress: [] } }),
   );
   vi.stubGlobal('fetch', asked);
-  for (const [text, url, mode] of [
-    [
-      ' abcdef0123456789 ',
-      'https://tarkovtracker.io/api/v2/progress',
-      undefined,
-    ],
-    ['PVE_abcdef0123', 'https://api.tarkovtracker.org/progress', 'pve'],
-    ['PVP_abcdef0123', 'https://api.tarkovtracker.org/progress', 'regular'],
-    ['SZN_abcdef0123', 'https://api.tarkovtracker.org/progress', 'season'],
-  ] as const) {
-    const token = tokenOf(text)!;
-    expect(token.mode).toBe(mode);
-    await askTracker(token);
-    expect(asked).toHaveBeenLastCalledWith(
-      url,
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer ' + text.trim() },
-        credentials: 'omit',
-        redirect: 'error',
-      }),
-    );
-  }
+  await askTracker('abcdef0123456789');
+  expect(asked).toHaveBeenCalledExactlyOnceWith(
+    'https://tarkovtracker.io/api/v2/progress',
+    expect.objectContaining({
+      headers: { Authorization: 'Bearer abcdef0123456789' },
+      credentials: 'omit',
+      redirect: 'error',
+    }),
+  );
+  expect(isToken('abcdef0123456789')).toBe(true);
   for (const text of ['', 'short', 'two words here', 'https://site.invalid/a'])
-    expect(tokenOf(text)).toBeNull();
+    expect(isToken(text)).toBe(false);
+  for (const text of ['PVE_abc', 'PVP_abc', 'SZN_abc'])
+    expect(isOther(text)).toBe(true);
+  expect(isOther('PVEabc')).toBe(false);
 });
 
 it('says what to do when the other site refuses', async () => {
-  const token = tokenOf('abcdef0123456789')!;
   for (const [answer, text] of [
     [() => new Response('{}', { status: 401 }), refusals.token],
     [() => new Response('{}', { status: 429 }), refusals.busy],
@@ -47,7 +43,7 @@ it('says what to do when the other site refuses', async () => {
     [() => Promise.reject(new TypeError('offline')), refusals.other],
   ] as const) {
     vi.stubGlobal('fetch', async () => answer());
-    await expect(askTracker(token)).rejects.toThrow(text);
+    await expect(askTracker('abcdef0123456789')).rejects.toThrow(text);
   }
 });
 
@@ -63,7 +59,7 @@ it('adds what is new, and takes nothing back', () => {
       tasksProgress: [
         { id: 'hunt', complete: true },
         { id: 'second', complete: false },
-        // Both sites also report what can no longer be done.
+        // It also reports what can no longer be done.
         { id: 'third', complete: true, failed: true },
         { id: 'bear', complete: true, invalid: true },
         { id: 'somewhere-else', complete: true },

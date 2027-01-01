@@ -1,36 +1,21 @@
 import { z } from 'zod';
-import type { Book, Mode, Progress } from '../../types/raid';
+import type { Book, Progress } from '../../types/raid';
 import { progressOf } from '../logic/progress';
 import type { Catalog } from '../types';
-import { trackerHosts } from './trackerHosts';
+import { trackerHost } from './trackerHost';
 
 /**
- * Progress that a player keeps at TarkovTracker. There are two sites of that
- * name, each with accounts and tokens of its own. Both only get read.
+ * Progress that a player keeps at tarkovtracker.io. It only gets read. The
+ * other site of that name, tarkovtracker.org, lets no page but its own read.
  */
-/** The newer site writes the game mode in front of its tokens. */
-export function tokenOf(text: string) {
-  const token = text.trim();
-  if (!/^[\w.-]{8,200}$/.test(token)) return null;
-  const mode = /^(PVP|PVE|SZN)_/.exec(token)?.[1];
-  return {
-    token,
-    url: mode
-      ? trackerHosts[1] + '/progress'
-      : trackerHosts[0] + '/api/v2/progress',
-    site: mode ? 'tarkovtracker.org' : 'tarkovtracker.io',
-    mode: (mode &&
-      ({ PVP: 'regular', PVE: 'pve', SZN: 'season' } as const)[
-        mode as 'PVP'
-      ]) as Mode | 'season' | undefined,
-  };
-}
-export type Token = NonNullable<ReturnType<typeof tokenOf>>;
+export const isToken = (text: string) => /^[\w.-]{8,200}$/.test(text);
+/** That other site writes the game mode in front of its tokens. */
+export const isOther = (text: string) => /^(PVP|PVE|SZN)_/.test(text);
 
 const row = z.object({
   id: z.string().max(100),
   complete: z.boolean().nullish(),
-  /** A failed task is complete as well in the older answers. */
+  /** A failed task is complete as well. */
   failed: z.boolean().nullish(),
   /** Of the other faction, or closed by another choice. */
   invalid: z.boolean().nullish(),
@@ -53,9 +38,9 @@ export const refusals = {
     'TarkovTrackerから読み込めませんでした。時間をおいて、もう一度お試しください。',
 };
 
-/** Asks once. The token goes to its own site only, and is not kept. */
-export async function askTracker({ token, url }: Token): Promise<Tracked> {
-  const res = await fetch(url, {
+/** Asks once. The token goes nowhere else, and is not kept. */
+export async function askTracker(token: string): Promise<Tracked> {
+  const res = await fetch(trackerHost + '/api/v2/progress', {
     headers: { Authorization: 'Bearer ' + token },
     signal: AbortSignal.timeout(20000),
     credentials: 'omit',
