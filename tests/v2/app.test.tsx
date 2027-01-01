@@ -1534,7 +1534,7 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     [...document.querySelectorAll('.layers li')].find((e) =>
       e.textContent.startsWith(name),
     )!;
-  expect(row('レアな鍵').textContent).toContain('なし');
+  expect(row('レアな鍵').textContent).toContain('未所持');
   press('マークの刻まれた鍵を持っている');
   expect(marks()).toBe(1);
   fireEvent.click(screen.getByLabelText('レアな鍵'));
