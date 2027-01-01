@@ -10,7 +10,7 @@
 | 本家 main への Push・マージ、main からの手動実行 | 同じ検証と公開前検査       | 成功した実行の dist のみ配信 |
 | 別ブランチからの手動実行、Fork での実行          | 通常検証のみ               | 実行しない                   |
 
-`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 11 枚、IBM Plex Sans JP のフォント、暗号化した Wiki の画像だけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。
+`npm run build` は現行バージョンを `dist`、[新バージョン](v2/README.md) を `dist/v2` に作る。統合すると両方が公開される。`npm run check:dist` は両方を検査し、`dist/v2` では条件を確認した地図画像 11 枚（The Lab を含む）、IBM Plex Sans JP のフォント、暗号化した Wiki の画像だけを許す。新バージョンは試験中ログインなしで公開するため、共有サーバーの URL、キー、接続許可が含まれていれば失敗させる。例外は、`V2_ROOMS` を設定した場合のメッセージの中継だけ。画像を表示できる接続先も、決めた 3 つと一致しなければ失敗させる。
 
 `dist/v2/assets` の `.bin` は、[仲間だけに表示する Wiki の画像](v2/README.md#wiki-の画像-仲間用) を暗号化したもの (合計 37.2 MB)。パスワードはリポジトリにも配信ファイルにも含めない。配信をやめるときは `src/v2/pictures/wiki` を削除する PR を出す。サイトからは消えるが、Git の履歴には残る。
 
@@ -23,6 +23,8 @@
 3. Settings → Environments → github-pages の配信元をブランチ `main` に限定し、Settings → Pages → Source を GitHub Actions にする。[GitHub のカスタムワークフロー](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) も参照。
 4. [Actions 履歴](https://github.com/wlandscape/tarkov-companion/actions/workflows/ci-pages.yml) で対象のコミット、verify と deploy を確認する。変数だけを更新した場合は Run workflow から最新の main を選択する。HTTPS で本体、JS、CSS、ライセンス、ログイン画面を確認する。
 5. [main の保護ルール](https://github.com/wlandscape/tarkov-companion/rules/30988317) で PR と最新の main に対する `verify` の成功を必須にする。承認数は 0、例外なし。Settings → General → Pull Requests の Allow auto-merge を有効にし、[PR ごとに方式を選ぶ](../CONTRIBUTING.md#auto-merge)。手動・自動ともに統合後の配信手順は同じ。
+
+地図画像を追加するときは、出典と利用条件を確認し、[配信検査の地図一覧](../scripts/check-dist.ts) にファイル名の拡張子を除いた名前を昇順で追加する。PR の必須チェックでは配信検査を実行しないため、マージ前に検証用の接続設定で `npm run build` と `npm run check:dist` を順に実行する。
 
 ## 新バージョンのルーム
 
