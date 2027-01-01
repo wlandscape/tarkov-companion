@@ -467,13 +467,33 @@ it('closes what is below the ground and brings it back', async () => {
     now = () => floor.selectedOptions[0]!.text;
   expect(now()).toBe('地上と地下を並べて表示');
   press('地下の図を閉じる');
-  expect([now(), titles()]).toEqual(['地下の図を表示しない', []]);
+  expect([now(), titles()]).toEqual(['地上のみ', []]);
   press(/^元に戻す/);
   await waitFor(() => expect(titles()).toHaveLength(5));
   fireEvent.change(floor, { target: { value: 'stacked' } });
   expect(titles()).toEqual([]);
   fireEvent.change(floor, { target: { value: '' } });
   await waitFor(() => expect(titles()).toHaveLength(5));
+});
+it('calls the map with the inside drawn into it what it is', async () => {
+  const data: Record<string, unknown> = raw();
+  const { maps } = data.maps as { maps: Record<string, object> };
+  Object.assign(maps[reserve]!, { normalizedName: 'interchange' });
+  const usual = fetch;
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.endsWith('/maps') ? Response.json({ data: data.maps }) : usual(input),
+  );
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    mapId: reserve,
+  });
+  await open();
+  await waitFor(() => expect(titles().length).toBeGreaterThan(0));
+  const floor = screen.getByLabelText<HTMLSelectElement>('階');
+  expect([...floor.options].slice(0, 2).map((o) => o.text)).toEqual([
+    '屋外と屋内を並べて表示',
+    '屋外と屋内を重ねて表示',
+  ]);
 });
 it('gives each way up the same number below the ground and above', async () => {
   localStorage[localKey('prefs', 'regular')] = JSON.stringify({
