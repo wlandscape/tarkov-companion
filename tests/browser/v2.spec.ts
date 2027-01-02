@@ -83,6 +83,8 @@ test('the guide leads to an exit and leaves the map free', async ({
   ).toBe('call');
   await exit.click();
   await page.getByRole('button', { name: 'この脱出地点を使う' }).click();
+  // Two lines at most on a wide screen.
+  expect((await guide.boundingBox())!.height).toBeLessThanOrEqual(60);
   await expect(guide.locator('[aria-current=step]')).toContainText(
     '方法を確認する',
   );
@@ -95,9 +97,46 @@ test('the guide leads to an exit and leaves the map free', async ({
   await page.reload();
   await expect(map).toBeVisible();
   await expect(guide).toHaveCount(0);
-  await page.getByRole('button', { name: '使い方', exact: true }).click();
+  // The page with the pictures starts it again.
+  await page.getByRole('link', { name: '使い方', exact: true }).click();
+  await page
+    .getByRole('link', { name: /脱出地点を決める/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: '地図で順番に試す' }).click();
   await expect(guide).toBeVisible();
 });
+
+for (const width of widths)
+  test(`the pictures of how to use V2 fit ${width}px`, async ({ player }) => {
+    const page = await player(width);
+    await page.goto(built + '#/help');
+    const topics = page
+      .getByRole('navigation', { name: '使い方の項目' })
+      .getByRole('link');
+    await expect(topics).toHaveCount(10);
+    for (const topic of await topics.all()) {
+      await topic.click();
+      await expect(page.locator('.help h1')).toHaveText(
+        (await topic.textContent())!,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            [...document.querySelectorAll<HTMLImageElement>('.help img')].every(
+              (i) => i.naturalWidth > 1000,
+            ),
+          ),
+        )
+        .toBe(true);
+      await fits(page);
+      expect(
+        await page
+          .locator('.help article')
+          .evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollTop]),
+      ).toEqual([0, 0]);
+    }
+  });
 
 test('the closest task to the start does not cover the map', async ({
   player,

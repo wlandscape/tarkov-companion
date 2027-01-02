@@ -21,6 +21,7 @@ import { RaidTime } from './raid/Departure';
 import { GameClock } from './raid/GameClock';
 import { ServerTrouble } from './raid/LiveData';
 import { Logo } from './ui/Logo';
+import { Help } from './help/Help';
 import { Friends } from './screens/Friends';
 import { Enter, Room } from './screens/Room';
 import type { Dial } from './room/line';
@@ -33,7 +34,7 @@ import { Settings } from './screens/Settings';
 import { Tasks } from './screens/Tasks';
 import { Segmented, Toasts } from './ui/parts';
 import { NearNotice } from './raid/NearBy';
-import { go, useRoute } from './ui/route';
+import { useRoute } from './ui/route';
 import type { Topic } from './raid/topics';
 
 const screens = [
@@ -41,6 +42,7 @@ const screens = [
   ['tasks', 'タスク', ClipboardList],
   ['friends', '仲間', Users],
   ['settings', '設定', Settings2],
+  ['help', '使い方', CircleHelp],
 ] as const;
 
 export function App({
@@ -181,7 +183,6 @@ function Shell({ moved }: { moved: boolean }) {
           <GameClock />
           {(current !== 'raid' || prefs.folded) && <RaidTime />}
           <DataAge />
-          {!app.book.start && <LessonButton here={current === 'raid'} />}
           <FullScreen />
         </div>
       </header>
@@ -245,6 +246,7 @@ function Shell({ moved }: { moved: boolean }) {
         {current === 'friends' &&
           (account ? <Friends /> : <Room part={part} />)}
         {current === 'settings' && <Settings part={part} />}
+        {current === 'help' && <Help part={part} />}
       </main>
       <Toasts />
       {near > 0 && (
@@ -255,28 +257,6 @@ function Shell({ moved }: { moved: boolean }) {
         />
       )}
     </div>
-  );
-}
-
-/** Opens the guide from any screen, also for those who switched it off. */
-function LessonButton({ here }: { here: boolean }) {
-  const { lesson, teach } = useApp();
-  const open = !!lesson && here;
-  return (
-    <button
-      type="button"
-      className="quiet how-to"
-      aria-label="使い方"
-      aria-expanded={open}
-      title={open ? '使い方の案内を閉じる' : '使い方の案内を表示する'}
-      onClick={() => {
-        teach(open ? '' : lesson || 'exit');
-        if (!here) go('raid');
-      }}
-    >
-      <CircleHelp />
-      <span>使い方</span>
-    </button>
   );
 }
 

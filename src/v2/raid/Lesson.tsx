@@ -3,11 +3,10 @@ import { useApp } from '../context';
 import { startRule } from '../data/starts';
 import { spotsOn } from '../logic/plan';
 import { termsOf } from '../types';
-import { Segmented } from '../ui/parts';
 import { go } from '../ui/route';
 import { useExit, useShut, useStart } from './choice';
 import { useSteps } from './Steps';
-import { topics, type Topic } from './topics';
+import { topics } from './topics';
 
 interface Step {
   /** Names what it is about, which is then marked on the screen. */
@@ -38,7 +37,7 @@ function useExitSteps(): Step[] {
         tool.kind === 'start'
           ? 'ゲームで湧いた場所を、地図で選んでください。'
           : rule === 'areas'
-            ? '使える脱出地点の候補が分かります。'
+            ? '使える脱出地点の候補が分かります。レイドの前は、好きな場所に置いて試せます。'
             : 'いちばん近いタスクが分かります。' +
               (start
                 ? ''
@@ -158,76 +157,51 @@ function useCrewSteps(): Step[] {
 }
 
 /**
- * How to use the site, along the top of the map: a few things to do, which tick
- * themselves off. Nothing is blocked meanwhile, and whoever knows it already
- * can switch it off for good.
+ * The first things to do, in one line above the map. Only the current one is
+ * explained, and each ticks itself off. Nothing is blocked meanwhile. What goes
+ * beyond that is told in pictures, on a page of its own.
  */
 export function Lesson({ list }: { list: () => void }) {
-  const { lesson, teach, guided, setGuided, room, notify, setSteps } = useApp();
+  const { lesson, teach, guided, setGuided, notify } = useApp();
   const steps = {
     exit: useExitSteps(),
     task: useTaskSteps(list),
     crew: useCrewSteps(),
   };
-  const names = Object.entries(topics).filter(
-    ([key]) => key !== 'crew' || room.possible,
-  ) as [Topic, string][];
   if (!lesson) return null;
-  const now = steps[lesson],
-    at = now.findIndex((s) => !s.done),
-    next = names[names.findIndex(([key]) => key === lesson) + 1];
+  const all = steps[lesson],
+    at = all.findIndex((s) => !s.done),
+    now = all[at]!,
+    last = at === all.length - 1;
   return (
-    <section
-      className="lesson"
-      aria-label="使い方の案内"
-      data-step={now[at]!.id}
-    >
-      <div className="lesson-topic">
-        <b>使い方</b>
-        <Segmented
-          label="案内の内容"
-          value={lesson}
-          options={names}
-          change={teach}
-        />
-      </div>
+    <section className="lesson" aria-label="使い方の案内" data-step={now.id}>
+      <h2>{topics[lesson]}</h2>
       <ol>
-        {now.map((s, i) => (
+        {all.map((s, i) => (
           <li
             key={s.id}
             className={s.done ? 'met' : undefined}
             aria-current={i === at ? 'step' : undefined}
           >
             <i aria-hidden="true">{s.done ? <Check /> : i + 1}</i>
-            <div>
-              <b>
-                {s.title}
-                {s.done && <span className="hidden-text">（完了）</span>}
-              </b>
-              <p>{s.text}</p>
-            </div>
-            {i === at && s.act && (
-              <button type="button" onClick={s.act[1]}>
-                {s.act[0]}
-              </button>
-            )}
+            {s.title}
+            {s.done && <span className="hidden-text">（完了）</span>}
           </li>
         ))}
       </ol>
+      <p role="status">{now.text}</p>
+      {now.act && (
+        <button type="button" onClick={now.act[1]}>
+          {now.act[0]}
+        </button>
+      )}
+      <a
+        className={last ? 'button' : undefined}
+        href={'#/help' + (last ? '' : '/' + lesson)}
+      >
+        {last ? 'ほかの使い方を見る' : '画像で見る'}
+      </a>
       <div className="lesson-end">
-        {at === now.length - 1 && next && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              teach(next[0]);
-              // The steps to the exit would cover what comes next.
-              setSteps(null);
-            }}
-          >
-            次：{next[1]}
-          </button>
-        )}
         <label className="inline">
           <input
             type="checkbox"
@@ -244,7 +218,7 @@ export function Lesson({ list }: { list: () => void }) {
             teach('');
             if (!guided)
               notify(
-                '次回から案内を表示しません。上の「使い方」から、いつでも開けます。',
+                '次回から案内を表示しません。使い方は、画面上部の「使い方」でいつでも確認できます。',
               );
           }}
         >

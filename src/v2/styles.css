@@ -452,6 +452,15 @@ legend,
   color: var(--soft);
   text-align: center;
 }
+.empty ul {
+  display: grid;
+  font-feature-settings: normal;
+  gap: 8px;
+  max-width: 480px;
+  padding-inline-start: 20px;
+  list-style: disc;
+  text-align: start;
+}
 .segmented {
   display: inline-flex;
   max-width: 100%;
@@ -675,45 +684,35 @@ progress::-moz-progress-bar {
 .lesson {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--raised);
 }
-.lesson-topic {
-  display: grid;
+.lesson > h2 {
   flex: none;
-  gap: 4px;
-}
-.lesson-topic > b {
-  font-weight: 500;
-}
-.lesson-topic button {
-  min-height: 28px;
-  padding: 0 8px;
+  font-size: var(--type-s);
+  line-height: var(--line-s);
 }
 .lesson > ol {
   display: flex;
-  flex: 1;
-  gap: 24px;
-  min-width: 0;
-  margin: 0;
+  flex: none;
+  gap: 16px;
   padding: 0;
   list-style: none;
 }
 .lesson li {
   display: flex;
-  flex: 1;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  min-width: 0;
   color: var(--soft);
 }
 .lesson li[aria-current] {
-  flex: 1.5;
   color: var(--text);
+  font-weight: 500;
 }
-.lesson li > i {
+.lesson li > i,
+.help-number {
   display: grid;
   flex: none;
   place-items: center;
@@ -724,8 +723,10 @@ progress::-moz-progress-bar {
   font-size: var(--type-s);
   line-height: var(--line-s);
   font-style: normal;
+  font-weight: 500;
 }
-.lesson li[aria-current] > i {
+.lesson li[aria-current] > i,
+.help-number {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -734,25 +735,13 @@ progress::-moz-progress-bar {
   border-color: var(--done);
   color: var(--done);
 }
-.lesson li svg {
-  width: 16px;
-  height: 16px;
-}
-.lesson li > div {
+.lesson > p {
   flex: 1;
-  min-width: 0;
-}
-.lesson li b {
-  font-weight: 500;
-}
-.lesson li p {
-  margin: 0;
   font-size: var(--type-s);
   line-height: var(--line-s);
 }
-.lesson li > button {
+.lesson > :is(a, button) {
   flex: none;
-  align-self: center;
 }
 .lesson-end {
   display: flex;
@@ -771,21 +760,15 @@ progress::-moz-progress-bar {
     flex-wrap: wrap;
     gap: 4px 16px;
   }
-  .lesson-topic {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 12px;
+  .lesson-end {
+    margin-inline-start: auto;
   }
-  .lesson > ol {
-    flex: 1 0 100%;
+  .lesson > p {
+    flex: 1 0 60%;
     order: 1;
   }
-  .lesson li:not([aria-current]) {
-    flex: none;
-  }
-  .lesson li:not([aria-current]) p {
-    display: none;
+  .lesson > :is(a, button) {
+    order: 1;
   }
 }
 /* A low screen has no room for the list as well as for what the exit takes. */
@@ -819,6 +802,252 @@ progress::-moz-progress-bar {
   opacity: 0;
   pointer-events: none;
   animation: call 900ms ease-out 600ms 3;
+}
+.help {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  height: 100%;
+}
+.help > nav {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0;
+  border-inline-end: 1px solid var(--line);
+  overflow: auto;
+}
+.help > nav a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-inline: 2px solid transparent;
+  color: var(--soft);
+  text-decoration: none;
+}
+.help > nav a:hover {
+  color: var(--text);
+}
+.help > nav a[aria-current] {
+  border-inline-start-color: var(--accent);
+  color: var(--text);
+  font-weight: 500;
+}
+.help > article {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+  padding: 24px 32px 40px;
+  background: var(--panel);
+  overflow: auto;
+}
+.help header {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  max-width: 800px;
+}
+.help header p {
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+.help header button {
+  margin-top: 8px;
+}
+.help-shot {
+  position: relative;
+  border: 1px solid var(--line);
+}
+.help-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A little wider than what it is about. */
+.help-shot > i {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -4px;
+  padding: 2px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  font-style: normal;
+  pointer-events: none;
+}
+/* Beside the corner, and so not on the words inside or above the frame. */
+.help-shot > i > b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -100% -66%;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+}
+.help-shot > i.hot {
+  background: rgb(239 195 116 / 0.2);
+  outline: 2px solid var(--accent);
+}
+.help-part {
+  display: grid;
+  grid-template-columns: minmax(0, 800px) minmax(260px, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+.help-part > ol {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+.help-part li {
+  display: flex;
+  gap: 12px;
+}
+.help-part li h2 {
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+.help-flow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  max-width: 1160px;
+  padding: 0;
+  list-style: none;
+}
+.help-flow li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+/* Only the part of the picture that matters, large enough to be read. */
+.help-crop {
+  position: relative;
+  aspect-ratio: 1.6;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.help-crop img {
+  position: absolute;
+  height: auto;
+}
+.help-flow a:hover .help-crop {
+  border-color: var(--edge);
+}
+.help-flow a {
+  display: grid;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+.help-flow a > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+.help-flow a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.help-flow p {
+  padding-inline-start: 36px;
+  color: var(--soft);
+}
+.help-signs,
+.help-more {
+  display: grid;
+  gap: 12px;
+  max-width: 800px;
+}
+.help-signs dl + h2 {
+  margin-top: 16px;
+}
+.help-signs dl,
+.help-words {
+  display: grid;
+  max-width: 800px;
+}
+.help-signs dl > div,
+.help-words > div {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.help-signs dt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.help-words dt {
+  font-weight: 500;
+}
+:is(.help-signs, .help-words) dd,
+.help-more li {
+  line-height: var(--line-read);
+  font-feature-settings: normal;
+}
+.help-more ul {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+.help footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.help footer .note {
+  width: 100%;
+}
+@media (max-width: 1280px) {
+  .help-part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .help-part .help-shot {
+    max-width: 880px;
+  }
+}
+@media (max-width: 760px) {
+  /* No room beside the picture. */
+  .help-shot > i > b {
+    translate: -66% -66%;
+  }
+  .help {
+    display: block;
+    overflow: auto;
+  }
+  .help > nav {
+    flex-direction: row;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .help > nav a {
+    flex: none;
+  }
+  .help > article {
+    padding: 16px;
+  }
+  .help-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .help-signs dl > div,
+  .help-words > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 .kit {
   display: flex;
@@ -4047,9 +4276,6 @@ dialog .segmented + .note {
 /* Phones: one job at a time, the map gets the whole screen */
 @media (max-width: 760px) {
   .wordmark,
-  .how-to span {
-    display: none;
-  }
   .top {
     min-height: 46px;
     padding: 0 8px 0 16px;

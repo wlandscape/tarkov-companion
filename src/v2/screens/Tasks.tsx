@@ -70,13 +70,7 @@ export function Tasks({ part }: { part: string }) {
         <div className="split">
           <List current={task} />
           <div className="detail">
-            {task ? (
-              <TaskDetail key={task.id} task={task} />
-            ) : (
-              <p className="empty">
-                タスクを選択すると、受注条件と必要なアイテムが表示されます。
-              </p>
-            )}
+            {task ? <TaskDetail key={task.id} task={task} /> : <Empty />}
           </div>
         </div>
       )}
@@ -84,8 +78,37 @@ export function Tasks({ part }: { part: string }) {
   );
 }
 
+/** Before a task is opened, and what to begin with as long as no task is known
+ *  to be held or done. One that was only added to a raid says nothing of it. */
+function Empty() {
+  const { book } = useApp();
+  return (
+    <div className="empty">
+      <p>タスクを選択すると、受注条件と必要なアイテムが表示されます。</p>
+      {Object.values(book.progress).every((p) => p.status === 'open') && (
+        <>
+          <h2>はじめに登録すること</h2>
+          <ul>
+            <li>
+              ゲーム内で受けているタスクを「受注中」にします。前提タスクもまとめて完了になります。
+            </li>
+            <li>
+              このサイトを使う前に終えたタスクは、
+              <a href="#/tasks/finished">終了済みタスク一括登録</a>
+              でまとめて登録できます。
+            </li>
+            <li>
+              次のレイドで進めるタスクは、タスクを選択し、「レイドに追加する」でマップを選びます。レイドの画面の一覧でも追加できます。
+            </li>
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function List({ current }: { current?: Task }) {
-  const { catalog, traders, verdicts, book, kappa, judged, codes } = useApp();
+  const { catalog, traders, verdicts, kappa, judged, codes } = useApp();
   const { view: kept, setView } = useApp();
   // Without judging, tasks are held, done, or neither.
   const tabs = judged
@@ -263,13 +286,6 @@ function List({ current }: { current?: Task }) {
             </button>
           )}
         </div>
-      )}
-      {!Object.keys(book.progress).length && (
-        <p className="note lead">
-          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。このサイトを使う前に終えたタスクは、
-          <a href="#/tasks/finished">終了済みタスク一括登録</a>
-          でまとめて登録できます。
-        </p>
       )}
     </div>
   );
