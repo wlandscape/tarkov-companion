@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
 import { goalDone } from '../logic/progress';
-import { packTitle } from '../logic/plan';
+import { nowhere, packTitle } from '../logic/plan';
 import { Counter, Hours } from '../ui/parts';
 import { kinds, roles, type Goal, type Task } from '../types';
 
@@ -41,7 +41,9 @@ export function GoalLine({
           {goal.text}
           <Hours goal={goal} />
         </span>
-        {goal.place && <span className="goal-place">場所：{goal.place}</span>}
+        {goal.place && !(locate && spot) && (
+          <span className="goal-place">場所：{goal.place}</span>
+        )}
         {goal.notes.length > 0 && (
           <span className="goal-notes">{goal.notes.join('、')}</span>
         )}
@@ -61,10 +63,11 @@ export function GoalLine({
               )}
             </span>
           ))}
+        {nowhere(goal) && <span className="nowhere">{nowhere(goal)}</span>}
         {locate && spot && (
           <button
             type="button"
-            className="link"
+            className="link to-map"
             onClick={() => {
               if (spot.mapId !== map?.id) openMap(spot.mapId);
               pick(task.id);
@@ -72,6 +75,8 @@ export function GoalLine({
               next(turn + 1);
             }}
           >
+            {/* The place itself can be pressed as well. */}
+            {goal.place && <span>場所：{goal.place}</span>}
             {everywhere &&
               catalog.maps.find((m) => m.id === spot.mapId)?.name + 'の'}
             {spot.candidate

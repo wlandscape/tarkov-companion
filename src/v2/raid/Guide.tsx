@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useApp } from '../context';
 import { Tiles } from '../map/Tiles';
+import { PhotoSet } from '../pictures/WikiShots';
 import { Names, Pick, Segmented } from '../ui/parts';
 import { go } from '../ui/route';
 import { ExitList } from './Exits';
@@ -201,22 +203,45 @@ function Things({
                 color={t.color}
                 dashed={t.dashed}
               />
-              {t.spots.length ? (
-                <button
-                  type="button"
-                  className="plain grow"
-                  onClick={() => show(t.spots, t.layers[0], true)}
-                >
-                  {text}
-                </button>
-              ) : (
-                <div className="plain grow">{text}</div>
-              )}
+              <div className="grow">
+                {t.spots.length ? (
+                  <button
+                    type="button"
+                    className="plain"
+                    onClick={() => show(t.spots, t.layers[0], true)}
+                  >
+                    {text}
+                  </button>
+                ) : (
+                  <div className="plain">{text}</div>
+                )}
+                {/* A single mark opens its card, which has the pictures. */}
+                {t.spots.length !== 1 && <Look of={t} />}
+              </div>
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** The pictures of a thing in the list, for those that open no card. */
+function Look({ of: { title, photos } }: { of: Thing }) {
+  const [open, toggle] = useState(false);
+  if (!photos) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="link"
+        aria-expanded={open}
+        onClick={() => toggle(!open)}
+      >
+        {open ? '写真を閉じる' : '写真を見る'}
+      </button>
+      {open && <PhotoSet of={photos} name={title} />}
+    </>
   );
 }
 

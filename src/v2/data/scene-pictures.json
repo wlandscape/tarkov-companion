@@ -1,0 +1,335 @@
+{
+  "loot/社員寮（3階建て）": [["Customs Showcase 9.png", "外から見た様子"]],
+  "loot/社員寮（2階建て）": [
+    ["Customs Showcase 8.png", "外から見た様子"],
+    ["105 entrance.png", "105号室の扉"]
+  ],
+  "loot/物流倉庫（Big Red）": [
+    ["Customs-Factory1-Outside-3.png", "外から見た様子"],
+    ["Customs-Office-key-room2.png", "Tarcone管理事務室"]
+  ],
+  "loot/新ガソリンスタンド": [
+    ["Customs-GasStation-Outside.png", "外から見た様子"],
+    ["Customs-Cabinet-key-room.png", "事務室"]
+  ],
+  "loot/Scav拠点（建設中のビル）": [
+    ["Provide Viewership building.png", "隣の工業プラント"],
+    ["Break the Deal building.png", "足場のある設備"]
+  ],
+  "loot/ボイラー室とタンクの周辺": [
+    ["BoilerBuilding.png", "ボイラー棟"],
+    ["CompanyDirectorsRoomCustoms.png", "会社役員室"]
+  ],
+  "loot/USECの隠し倉庫の周辺": [
+    ["The second Door.png", "倉庫の扉"],
+    ["Inside the second room.png", "扉の先"]
+  ],
+  "loot/医療棟の周辺": [["MarathonSecretsOfPolikhimCustoms1.png", "保管室"]],
+  "loot/Scav拠点の居住区画": [
+    ["ZB-013 Building.png", "外から見た様子"],
+    ["EasyMoneyPart1CustomsBeds1.png", "ベッドのある部屋"]
+  ],
+  "loot/事務室（3階と1階）": [
+    ["FactoryLockedRoom.png", "鍵のかかった部屋の扉"]
+  ],
+  "loot/地下の金庫": [
+    ["TerraGroup storage room keycard door.png", "近くにある保管室の扉"],
+    ["TerraGroupStorageRoomInside.png", "保管室の中"]
+  ],
+  "loot/ガスアナライザーのある部屋の周辺": [
+    ["One Less Loose End Factory Lab.png", "研究室の入口"]
+  ],
+  "loot/Med Tent Gateの周辺": [["Med tent gates.png", "Med Tent Gateの扉"]],
+  "loot/倉庫（Train Depot）": [
+    ["Warehouse Depot Woods.png", "倉庫"],
+    ["A Helping Hand Building.png", "事務所"],
+    ["Garages Depot Woods.png", "車庫"]
+  ],
+  "loot/USECキャンプ": [["Search mission camp.png", "外から見た様子"]],
+  "loot/製材所": [["Shturman crate location.png", "Shturmanの隠し場所"]],
+  "loot/山のバンカー": [
+    ["Hindsight Bunker Entrance.png", "入口"],
+    ["Hindsight 1st.png", "中の様子"]
+  ],
+  "loot/RUAF側の拠点": [
+    ["Come by the Fire Location 1.png", "大きなテント"],
+    ["EmercomMedicalTent.png", "医療用テントの机"]
+  ],
+  "loot/Old Sawmillの周辺": [["Provide Cover Woods Building.png", "納屋"]],
+  "loot/浄水場 3号棟": [
+    ["Building3.png", "外から見た様子"],
+    ["BarracksKey-Inside.jpg", "Rogue USECの兵舎"]
+  ],
+  "loot/浄水場 2号棟": [
+    ["CorporateSecretsOfficeBuilding2.png", "外から見た様子"],
+    ["Storage Room Building.png", "保管室のある側"],
+    ["Inside Storage Room.png", "保管室"]
+  ],
+  "loot/浄水場 1号棟": [
+    ["OfficeBuilding1.png", "外から見た様子"],
+    ["OperatingRoomClose.png", "手術室"]
+  ],
+  "loot/青いシャレー": [
+    ["Second harley building.png", "北側の車庫"],
+    ["BlueChaletBedroomSafe.png", "2階の寝室の金庫"]
+  ],
+  "loot/南側のシャレー": [
+    ["MissingCargoChalet.png", "外から見た様子"],
+    ["First harley.png", "門番小屋の前"],
+    ["Stimulating Demand Spawn.png", "中の様子"]
+  ],
+  "loot/丘陵地の集落": [
+    ["LeonsHideoutKeyHouse.png", "Leonの隠れ家"],
+    ["Convenience store.png", "コンビニ"]
+  ],
+  "loot/鉄道駅とドラッグの研究室": [
+    ["ContainerGroup.png", "研究室の入口があるコンテナ"],
+    ["InsideLab.png", "研究室の中"]
+  ],
+  "loot/ローグの拠点の周辺": [
+    ["SnatchContainer.png", "緑のコンテナ"],
+    ["SnatchContainerBlue.png", "青のコンテナ"]
+  ],
+  "loot/灯台の島（警備棟）": [
+    ["ConferenceRoomBuilding.png", "会議室のある建物"],
+    ["Lighthouse Island Stash Building.png", "隠し場所のある建物"]
+  ],
+  "loot/灯台の島（レーダー施設）": [
+    ["RadarStation.png", "外から見た様子"],
+    ["Radar Station Commandant Room Inside.png", "司令官室"]
+  ],
+  "loot/保養所 西棟": [["220WestBalcony219.png", "219号室から見た220号室"]],
+  "loot/保養所 東棟": [
+    ["East 310 Inside.png", "310号室"],
+    ["Inside East 110.png", "110号室"]
+  ],
+  "loot/保養所 管理棟": [
+    ["TTLClipTheirWingsHealthResortAdmin.png", "外から見た様子"],
+    ["Admin Building - Locked safe room.png", "金庫のある部屋"]
+  ],
+  "loot/コテージ": [
+    ["ShorelineLockedVillaBackEntrance.png", "鍵のかかったコテージの裏口"],
+    ["AnesthesiaxRiggedGameLocation2.png", "コテージの庭"]
+  ],
+  "loot/埠頭の事務所": [["PierOfficeBuilding.png", "外から見た様子"]],
+  "loot/気象観測所": [["Signal2.png", "アンテナ"]],
+  "loot/水力発電所": [
+    ["104loc 2.png", "外から見た様子"],
+    ["Key to HEP station storage Lock Location.png", "保管室の扉"]
+  ],
+  "loot/密輸業者の基地": [["NaturalExchangePlacement1.png", "南側の倉庫の中"]],
+  "loot/軍学校（ブラックビショップ）": [
+    ["Black Bishop Outside.png", "外から見た様子"],
+    ["Inside RB-AM part 1.png", "RB-AMの部屋"]
+  ],
+  "loot/航空管制センター（キング）": [
+    ["RB-GN door.png", "RB-GNの扉"],
+    ["Inside RB-RH part 1.png", "RB-RHの部屋"]
+  ],
+  "loot/レーダー基地（ドーム）": [
+    ["Outside-KPRL.png", "外から見た様子"],
+    ["RB RLSSA inside.png", "RB-RLSAの部屋"]
+  ],
+  "loot/修理棟（ホワイトナイト）": [
+    ["White Knight ADS at RB-MP22.png", "外から見た様子"],
+    ["Inside RB-MP22 part 1.png", "RB-MP22の部屋"]
+  ],
+  "loot/修理棟（ブラックナイト）": [
+    ["RB-MP21 key outside door.png", "RB-MP21の扉"],
+    ["MP-12 1.png", "RB-MP12の部屋"]
+  ],
+  "loot/兵舎（ブラックポーン）": [
+    ["Reserve - Black pawn.png", "外から見た様子"],
+    ["RB-BK1.png", "RB-BKの部屋"]
+  ],
+  "loot/兵舎（ホワイトポーン）": [
+    ["White pawn.png", "外から見た様子"],
+    ["Reserve - RB-ORB2 key - inside (1).png", "RB-ORB2の部屋"]
+  ],
+  "loot/地下壕（司令部）": [
+    ["Bunker Part 1 Guide 1.png", "司令室"],
+    ["PKPM-Room.png", "RB-PKPMの部屋"]
+  ],
+  "loot/地下倉庫": [
+    ["Safe corridor.png", "倉庫の中"],
+    ["The food storage.png", "食料の保管場所"],
+    ["RB-PS81 Door.png", "鍵のかかった倉庫の扉"]
+  ],
+  "loot/OLI": [
+    ["Interchange Showcase 18.png", "店内"],
+    ["Interchange Showcase 25.png", "外から見た様子"]
+  ],
+  "loot/OLIの事務室": [
+    ["Oli Offices.png", "入口"],
+    ["InsideOliLogisticsOffice.png", "物流部門の事務室"],
+    ["OLI Admin Inside.png", "管理部門の事務室"]
+  ],
+  "loot/OLIの手前の店舗": [
+    ["BurgerSpotToilets.png", "Burger Spotのトイレ"],
+    ["ProvocationCouch.png", "中の様子"]
+  ],
+  "loot/EMERCOMの診療所と周辺": [
+    ["Emercom outside.png", "外から見た様子"],
+    ["Emercom Inside.png", "中の様子"]
+  ],
+  "loot/Kiba Arms": [
+    ["Kiba Door.png", "外側の扉"],
+    ["Inside Kiba1.png", "店内"]
+  ],
+  "loot/モール中央": [
+    ["MinuteOfFameStore.png", "通路と店舗"],
+    ["The key to success Book1Store.png", "本のある店"]
+  ],
+  "loot/NecrusPharm": [
+    ["Interchange Pharmacy.png", "外から見た様子"],
+    ["Interchange Pharmacy 2.png", "中の様子"]
+  ],
+  "loot/ULTRAの薬局（2階）": [
+    ["Ultra med storage.jpg", "外から見た様子"],
+    ["Inside ultra med.jpg", "中の様子"]
+  ],
+  "loot/IDEAとGoshanの間の店舗": [
+    ["IDEA Manifest 1 Outside.png", "IDEAの事務室の入口"],
+    ["Database Part 1 Guide (3).png", "IDEAのPCがある部屋"]
+  ],
+  "loot/Goshanの搬入口": [["FCond Goshan Staging.png", "中の様子"]],
+  "loot/発電所": [
+    ["InterchangePowerStation.png", "外から見た様子"],
+    ["Station 14-4 KORD Inside 1.png", "14-4 KORDの中"]
+  ],
+  "loot/カーディーラー（LexOs）": [["CarDealer.png", "外から見た様子"]],
+  "loot/コンコルディア": [["ConcordiaBuilding.png", "外から見た様子"]],
+  "loot/金融機関": [["FinancialInstitutionBuilding.png", "外から見た様子"]],
+  "loot/TerraGroupの警備詰所": [
+    ["TerraGroup security post Building.png", "入口"]
+  ],
+  "loot/プリモルスキー通り46〜48番地": [
+    ["Primorsky48Building.png", "48番地の建物"],
+    ["PostOffice.png", "郵便局"]
+  ],
+  "loot/小児診療所": [
+    ["X-ray clinic outside.png", "外から見た様子"],
+    ["VetClinic1.png", "隣の動物病院"]
+  ],
+  "loot/IT企業のオフィスの周辺": [
+    ["Developer's Secrets - Part 1 Building.png", "外から見た様子"]
+  ],
+  "loot/チェカンナヤ通り15番地": [
+    ["Chekannaya15ApartmentBuilding.png", "入口（赤い枠の中）"]
+  ],
+  "loot/Cardinalアパート": [
+    ["Cardinal apartment complex.png", "外から見た様子"]
+  ],
+  "loot/Klimovショッピングモール": [
+    ["Klimov trading exfil.png", "モールの中にある脱出地点"]
+  ],
+  "loot/建設現場": [
+    ["Route Deviation Collapsed Crane.png", "ミキサー車の横の小屋"]
+  ],
+  "loot/Pinewood Hotel": [["PineWoodHotelNorthBuilding.png", "北側の入口"]],
+  "loot/AGSのあるオフィス": [
+    ["Capital Insight Building.png", "Capital Insightのビル"]
+  ],
+  "loot/TerraGroup本社": [
+    ["Ground Zero TerraGroup Building.png", "外から見た様子"]
+  ],
+  "loot/Tarbankの周辺": [["Tarbank Building.png", "Tarbankのビル"]],
+  "loot/カフェとレストランの周辺": [
+    ["Distraction1RestaurantGuide.png", "レストラン"]
+  ],
+  "loot/地下駐車場と酒店": [
+    ["ASAP Winery.png", "酒店"],
+    ["Underground Parking Utility Room Key Location 2.png", "地下へ下りる坂"]
+  ],
+  "loot/Tartowers販売事務所": [["Tartowers Sales Office.png", "脱出地点の前"]],
+  "loot/Emercomの検問所": [
+    ["Ground Zero Emercom Station.png", "テントと救急車"],
+    ["Emercom Checkpoint.png", "脱出地点の前"]
+  ],
+  "loot/所長室の周辺": [["Lab Managers Inside.png", "所長室の中"]],
+  "loot/医療区画（グリーン・ブラック）": [
+    ["Lab Lab2 Door.png", "グリーンの扉"],
+    ["Lab Lab2 Inside.png", "グリーンの扉の先"]
+  ],
+  "loot/隔離区画（ブルー）の周辺": [
+    ["Lab Quarantine Outside.png", "ブルーの扉"]
+  ],
+  "loot/警備武器庫（レッド・ヴァイオレット）": [
+    ["Lab. key. Security arsenal Behind the Lock.png", "レッドの扉の先"]
+  ],
+  "loot/ブラックカードの事務室の周辺": [
+    ["Kruglov's office door.png", "事務室の扉"]
+  ],
+  "loot/住居区画": [
+    ["TerraGroup Labs residential unit 7 door.png", "7号室の扉"],
+    ["TerraGroup Labs residential unit 7 inside.png", "7号室の中"]
+  ],
+  "loot/警報装置室（イエロー）の周辺": [["Lab Alarm Door.png", "イエローの扉"]],
+  "loot/武器試験場": [
+    ["Lab Key testing area (weap.) - Outside.png", "外から見た様子"]
+  ],
+  "loot/船室と厨房の周辺": [
+    ["Boreas crew quarters keycard door 12.png", "12号室の扉"],
+    ["Boreas crew quarters keycard room 12 1.png", "12号室の中"]
+  ],
+  "loot/医療区画": [
+    ["Lab Lab2 Door.png", "グリーンの扉"],
+    ["Lab Lab2 Inside.png", "グリーンの扉の先"]
+  ],
+  "loot/隔離区画の周辺": [["Lab Quarantine Outside.png", "ブルーの扉"]],
+  "foe/Killa": [["KillaInfobox.png", ""]],
+  "foe/Reshala": [["ReshalaInfobox.png", ""]],
+  "foe/Shturman": [["ShturmanInfobox.png", ""]],
+  "foe/Glukhar": [["GlukharInfobox.png", ""]],
+  "foe/Sanitar": [["SanitarInfobox.png", ""]],
+  "foe/Knight": [
+    ["KnightInfobox.png", "Knight"],
+    ["BigpipeInfobox.png", "Big Pipe"],
+    ["BirdeyeInfobox.png", "Birdeye"]
+  ],
+  "foe/Partisan": [["PartisanInfobox.png", ""]],
+  "foe/Zryachiy": [["ZryachiyInfobox.png", ""]],
+  "foe/Kaban": [["KabanInfobox.png", ""]],
+  "foe/Kollontay": [["Kollontay Infobox.png", ""]],
+  "foe/Tagilla": [["Tagilla.png", ""]],
+  "foe/Shadow of Tagilla": [["ShadowOfTagilla.png", ""]],
+  "foe/The Wedge": [["The Wedge Infobox.png", ""]],
+  "foe/Povodyr": [["Povodyr Infobox.png", ""]],
+  "foe/カルトの司祭": [["CultistPriest.png", ""]],
+  "foe/ローグ": [["Rogue 1.PNG", ""]],
+  "foe/レイダー": [["BannerScavRaiders.png", ""]],
+  "foe/Black Division": [["Black Division Soldier.png", ""]],
+  "foe/RUAF兵": [
+    ["RUAF Soldier.png", ""],
+    ["RUAF Soldiers.png", ""]
+  ],
+  "hazard/mine": [
+    ["DangerMinesSignLighthouse.png", "地雷原の手前にある看板の例"]
+  ],
+  "hazard/border": [
+    ["DangerSniperSignCustoms.png", "狙撃される境界にある看板の例"]
+  ],
+  "hazard/trap/the-labyrinth": [
+    ["The Labyrinth Spike Pit Open.png", "落とし穴の例"]
+  ],
+  "closed/3階建て寮2階の廊下（205号室の手前）": [
+    ["DormRoom205Entrance.png", "瓦礫の先にある205号室"]
+  ],
+  "closed/クレーンの操縦室": [["WallsHaveEyesPlacement2.png", ""]],
+  "closed/海岸沿いのトンネル": [["Shoreline Showcase 16.png", ""]],
+  "closed/Primorsky 48の10号室": [
+    ["UnderpassKeyUnderpass.png", "地上から見た渡り廊下"],
+    ["Apartment10Entrance.png", "渡り廊下の先"]
+  ],
+  "closed/埠頭の扉": [["Pier door key door.png", ""]],
+  "closed/区画C-3の研究室": [
+    ["Compartment C-3 keycard door.png", "研究室の扉"]
+  ],
+  "closed/脱出地点「Smugglers' Tunnel」": [["Smugglers' Tunnel.png", ""]],
+  "closed/USECキャンプの西側と北西側": [
+    ["Woods USEC camp west approach mines.png", "西側"],
+    ["Woods USEC camp northwest approach mines.png", "北西側"]
+  ],
+  "stash/barrel": [["Buried Barrel Cache.png", ""]],
+  "stash/crate": [["Groundcache.png", ""]]
+}

@@ -5,6 +5,7 @@ import { placesOf } from '../logic/codes';
 import {
   goalsAt,
   goalsOn,
+  nowhere,
   outside,
   pack,
   packTitle,
@@ -41,8 +42,9 @@ import { LiveSpots } from './Spots';
 
 /** Exit, time and the start button stay visible below the plan. */
 export function Departure() {
-  const { map, book, change, planned, survey, spots, prefs, setPrefs, exitOn } =
-    useApp();
+  const app = useApp(),
+    { map, book, change, planned, survey, setSteps, spots } = app,
+    { prefs, setPrefs, exitOn } = app;
   const { missing } = usePack();
   if (!map) return null;
   const minutes =
@@ -86,6 +88,8 @@ export function Departure() {
         onClick={() => {
           const start = Date.now();
           survey();
+          // They would cover part of the map, and the button brings them back.
+          setSteps(null);
           setPrefs({
             seen: [],
             // The brighter time of now is the darker one in two hours.
@@ -251,7 +255,19 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
           <Hours goal={goal} />
           {!goalDone(plan, task, goal) && <HourState times={[goal.time]} />}
         </span>
-        {goal.place && <span className="goal-place">場所：{goal.place}</span>}
+        {goal.place &&
+          (places[0] ? (
+            <button
+              type="button"
+              className="link goal-place"
+              onClick={() => look(places[0]![1])}
+            >
+              場所：{goal.place}
+            </button>
+          ) : (
+            <span className="goal-place">場所：{goal.place}</span>
+          ))}
+        {nowhere(goal) && <span className="nowhere">{nowhere(goal)}</span>}
         {goal.notes.length > 0 && (
           <span className="goal-notes">{goal.notes.join('、')}</span>
         )}

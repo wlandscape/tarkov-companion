@@ -5,7 +5,12 @@ import { useHours } from './useHours';
 import { isDark, isOpen } from '../logic/time';
 import { keyFacts } from '../data/keyFacts';
 import { keyLayer, keys, worths } from '../data/keys';
-import { keyPhotos, switchPhotos, type Photos } from '../data/photos';
+import {
+  keyPhotos,
+  scenePhotos,
+  switchPhotos,
+  type Photos,
+} from '../data/photos';
 import { gates } from '../data/gates';
 import { isExact, landmarks, sightPhoto } from '../data/landmarks';
 import type { LayerName } from '../data/usePrefs';
@@ -307,6 +312,7 @@ function listed(
           ? '攻略サイトでも紹介されている場所です。'
           : 'ゲームデータで、コンテナや素材が集まっている場所です。',
       ],
+      photos: scenePhotos('loot/' + l.title),
     })),
     ...keysOf(map.locks, needs, planned, owned),
     ...map.foes
@@ -335,6 +341,7 @@ function listed(
             (f.time ? '・' + f.time : ''),
           spots: drawn ? f.spots : [],
           lines: f.lines,
+          photos: scenePhotos('foe/' + f.name),
         };
       })
       .sort((a, b) => Number(!a.spots.length) - Number(!b.spots.length)),
@@ -352,6 +359,7 @@ function listed(
               title: dangerNames[kind],
               spots,
               lines: [dangers[kind]],
+              photos: scenePhotos('hazard/' + kind, map.key),
             },
           ]
         : [];
@@ -365,6 +373,7 @@ function listed(
       title: c.title,
       spots: c.spots,
       lines: [c.text + '。'],
+      photos: scenePhotos('closed/' + c.title),
     })),
     ...(landmarks[map.key] ?? []).map(([sight, title, ...places]): Thing => {
       const exact = isExact(places[0]!);

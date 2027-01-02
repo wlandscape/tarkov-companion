@@ -13,7 +13,7 @@ type At = (position: World, title: string, outline?: World[] | null) => Spot[];
 
 // The data has these names in English only. Key: the part of the name that
 // tells the switches of a map apart. Checked against the exits they belong to
-// and against the English wiki.
+// and against the English wiki. Those of one exit are in the order of use.
 const levers: [
   map: string,
   part: string,
@@ -21,6 +21,8 @@ const levers: [
   does: string,
   /** Name of the exit in the data that cannot be used without it. */
   exit?: string,
+  /** Where it is, for when the data does not have it. */
+  position?: World,
 ][] = [
   [
     'customs',
@@ -34,12 +36,16 @@ const levers: [
     'OuterSwitcher',
     'Lightkeeperの扉のスイッチ（外側）',
     'Lightkeeperがいる灯台の扉を操作します',
+    undefined,
+    { x: 445.3, y: 33.4, z: 457.6 },
   ],
   [
     'lighthouse',
     'InnerSwitcher',
     'Lightkeeperの扉のスイッチ（内側）',
     'Lightkeeperがいる灯台の扉を操作します',
+    undefined,
+    { x: 444.6, y: 33.4, z: 457.6 },
   ],
   [
     'reserve',
@@ -78,13 +84,6 @@ const levers: [
   ['interchange', '00059', '警報のスイッチ', '鳴っている店の警報を止めます'],
   [
     'interchange',
-    '00060',
-    '{exit}のボタン',
-    '脱出地点「{exit}」の扉を内側から施錠し、脱出を始めます',
-    'ex_interchange_pmc_saferoom',
-  ],
-  [
-    'interchange',
     '00064',
     'Burger Spotのトイレの小便器',
     'モールの主電源を入れてから水を流すと、脱出地点「{exit}」に使うカードの読み取り機が出てきます',
@@ -92,9 +91,22 @@ const levers: [
   ],
   [
     'interchange',
+    '00060',
+    '{exit}のボタン',
+    '脱出地点「{exit}」の扉を内側から施錠し、脱出を始めます',
+    'ex_interchange_pmc_saferoom',
+  ],
+  [
+    'interchange',
     '00061',
     'Object 14のコンテナのレバー',
     'Object 14のコンテナを開けます',
+  ],
+  [
+    'interchange',
+    'Basement_reserve',
+    '14-4 KORDのレバー',
+    '発電所の地下にあるサーバー室の冷却装置を動かします',
   ],
   [
     'the-lab',
@@ -176,15 +188,8 @@ const levers: [
   [
     'the-lab',
     '00415_Pump',
-    '下水管のポンプのボタン',
-    '脱出地点「{exit}」に使います。水を抜く操作のポンプです',
-    'lab_Under_Storage_Collector',
-  ],
-  [
-    'the-lab',
-    '00414_Water',
     '下水管の水位のスイッチ',
-    '脱出地点「{exit}」に使います。水が引くまで約80秒かかります',
+    '水を抜くと、脱出地点「{exit}」を使えるようになります。水が引くまで約80秒かかります',
     'lab_Under_Storage_Collector',
   ],
   ['the-lab', '00418_Disable', '警報のスイッチ', '警報を止めます'],
@@ -211,25 +216,35 @@ const levers: [
     'ガスバーナーで切って開けます',
   ],
   ['the-labyrinth', 'Interactive_button', '警報のスイッチ', '警報を止めます'],
+  // The only switch there. The wiki has the drain in the control room.
+  [
+    'end-of-the-line',
+    'DesignStuff_00000',
+    '制御室の排水スイッチ',
+    '水を抜くと、脱出地点「{exit}」を使えるようになります',
+    'eol_water_exit',
+  ],
 ];
 
+/** The switches that are of use. The data has dozens of others, which are parts
+ *  of a door or an event and do not say what they do. */
 export function leversOf(
   key: string,
   rows: { name: string; position: World }[],
   nameOf: (exit: string) => string,
   at: At,
 ): Lever[] {
-  return rows.flatMap((row) => {
-    const [, , name, does, exit] =
-      levers.find(([map, part]) => map === key && row.name.includes(part)) ??
-      [];
+  // The Lab has the same rooms in the dark.
+  const all = levers.filter(([map]) => map === key.replace(/-dark$/, ''));
+  const own = (name: string) => all.find(([, part]) => name.includes(part));
+  return all.flatMap((lever) => {
+    const [, , name, does, exit, position] = lever,
+      found = rows.filter((row) => own(row.name) === lever);
     const opens = exit && nameOf(exit),
       fill = (text: string) => text.replace('{exit}', opens ?? '');
-    return at(row.position, fill(name ?? 'スイッチ')).map((p) => ({
-      ...p,
-      does: fill(does ?? '何に使うかは、データにありません'),
-      opens,
-    }));
+    return [...found, ...(!found.length && position ? [{ position }] : [])]
+      .flatMap((row) => at(row.position, fill(name)))
+      .map((p) => ({ ...p, does: fill(does), opens }));
   });
 }
 

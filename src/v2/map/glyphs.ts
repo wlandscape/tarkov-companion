@@ -161,6 +161,11 @@ export const exitTiles = (ways: Way[] = [], scav = false) =>
   ways.length
     ? ways.map((w) => wayTiles[w])
     : [tile('run', scav ? hues.quiet : hues.exit)];
+/** The number of a step to an exit that has to be opened first. */
+export const stepTile = (n: number | string): Tile => ({
+  ...tile('lever', hues.act, true),
+  text: String(n),
+});
 /** The key itself shows whether a task needs it, the second square its worth. */
 export const keyTiles = (task: boolean, worth: Worth): Tile[] => {
   const color = { rare: hues.item, good: hues.money, low: hues.quiet }[worth];

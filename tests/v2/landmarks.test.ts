@@ -26,7 +26,7 @@ it('shows each place its own picture', () => {
   expect(sightPhoto('ground-zero-21', 'Empire', 0)).toBe(
     sightPhoto('ground-zero', 'Empire', 0),
   );
-  expect(sightPhoto('terminal', 'ポンプ場', 0)).toBeUndefined();
+  expect(sightPhoto('terminal', 'コンテナ船', 0)).toBeUndefined();
   expect(sightPhoto('unknown', 'Empire', 0)).toBeUndefined();
 });
 it('never counts a picture of a stash as one of a landmark', () => {

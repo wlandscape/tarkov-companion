@@ -52,9 +52,33 @@ it('explains a switch and names the exit that needs it', () => {
     does: '電源を入れると、脱出地点「ZB-1013」を使えるようになります',
     opens: 'ZB-1013',
   });
-  // An unknown switch says so and does not claim anything.
-  expect(levers[1]).toMatchObject({ title: 'スイッチ', opens: undefined });
-  expect(levers[1]!.does).toContain('データにありません');
+  // What an unknown switch does is not known either, so it is left out.
+  expect(levers).toHaveLength(1);
+});
+it('takes the switches of The Lab also in the dark, in the order of use', () => {
+  const rows = ['00412_floor_button', '00410_call_button', '00409_power'].map(
+      (name, i) => ({ name: 'switch_' + name, position: at(i, i) }),
+    ),
+    titles = (map: string, list = rows) =>
+      leversOf(map, list, (exit) => exit, spot).map((l) => l.title);
+  const order = ['電源', '呼び出しボタン', '脱出ボタン'];
+  expect(titles('the-lab')).toEqual(
+    order.map((t) => '医療区画エレベーターの' + t),
+  );
+  expect(titles('the-lab-dark')).toEqual(titles('the-lab'));
+});
+it('keeps the switches of the lighthouse while the data lacks them', () => {
+  const doors = (rows: { name: string; position: typeof inner }[]) =>
+    leversOf('lighthouse', rows, (exit) => exit, spot);
+  const inner = at(1, 2);
+  expect(doors([]).map((l) => l.title)).toEqual([
+    'Lightkeeperの扉のスイッチ（外側）',
+    'Lightkeeperの扉のスイッチ（内側）',
+  ]);
+  // Once the data has one, its own place counts.
+  const [outside, inside] = doors([{ name: 'InnerSwitcher', position: inner }]);
+  expect(outside).toMatchObject(project({ x: 445.3, y: 33.4, z: 457.6 }));
+  expect(inside).toMatchObject(project(inner));
 });
 it('sums up hazards that lie close together and tells the kinds apart', () => {
   const area = (x: number, side: number) => ({

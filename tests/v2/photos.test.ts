@@ -1,9 +1,15 @@
 import { expect, it } from 'vitest';
+import { closedOn } from '../../src/v2/data/closed';
+import { hauls } from '../../src/v2/data/loot';
+import scenes from '../../src/v2/data/scene-pictures.json';
 import {
   exitFiles,
   exitPhotos,
   keyFiles,
   keyPhotos,
+  sceneFiles,
+  scenePhotos,
+  switchFiles,
   switchPhotos,
 } from '../../src/v2/data/photos';
 
@@ -12,9 +18,10 @@ const customs = { key: 'customs', name: 'Customs' },
 
 it('lists pictures of the wiki by their file names', () => {
   expect(keyFiles.length).toBeGreaterThan(200);
-  for (const file of [...keyFiles, ...exitFiles].flat())
+  const all = [...keyFiles, ...exitFiles, ...switchFiles, ...sceneFiles];
+  for (const file of all.flat())
     expect(file).toMatch(/^[^/:_]+\.(png|jpe?g|webp)$/i);
-  for (const list of [...keyFiles, ...exitFiles]) {
+  for (const list of all) {
     expect(list.length).toBeGreaterThan(0);
     expect(new Set(list).size).toBe(list.length);
   }
@@ -40,9 +47,13 @@ it('shows a switch only with its own picture', () => {
     'ZB013 Switch.png',
   ]);
   const lab = { key: 'the-lab', name: 'The Lab' };
+  const button = 'メインエレベーターの呼び出しボタン';
+  expect(switchPhotos(lab, button)!.files[0]![1]).toBe('エレベーターの扉');
+  // The same rooms in the dark. The page is the one of the map.
   expect(
-    switchPhotos(lab, 'メインエレベーターの呼び出しボタン'),
-  ).toBeUndefined();
+    switchPhotos({ key: 'the-lab-dark', name: 'The Lab(dark)' }, button),
+  ).toEqual(switchPhotos(lab, button));
+  expect(switchPhotos(lab, 'unknown')).toBeUndefined();
   // All versions of a map are on one page.
   expect(
     exitPhotos(
@@ -50,4 +61,33 @@ it('shows a switch only with its own picture', () => {
       'Emercom Checkpoint',
     )!.page,
   ).toBe('https://escapefromtarkov.fandom.com/wiki/Ground_Zero#Extractions');
+});
+it('has pictures only for places and enemies that exist', () => {
+  const spot = () => [],
+    loot = Object.values(hauls).flatMap((rows) => rows.map(([name]) => name)),
+    closed = Object.keys({ ...hauls, terminal: 0 }).flatMap((map) =>
+      closedOn(map, spot).map((c) => c.title),
+    );
+  const named = (kind: string, title: string) =>
+    !!scenePhotos(kind + '/' + title);
+  expect(loot.filter((t) => named('loot', t)).length).toBeGreaterThan(80);
+  expect(closed.filter((t) => named('closed', t))).toHaveLength(8);
+  // All of them are in use, so none is there under a wrong name.
+  const known = new Set([
+    ...loot.filter((t) => named('loot', t)),
+    ...closed.filter((t) => named('closed', t)),
+  ]);
+  const others = ['foe', 'hazard', 'stash'];
+  expect(
+    Object.keys(scenes)
+      .map((id) => id.split('/'))
+      .filter(([kind]) => !others.includes(kind!))
+      .map(([, ...title]) => title.join('/'))
+      .filter((title) => !known.has(title)),
+  ).toEqual([]);
+});
+it('shows the pits only where there are any', () => {
+  expect(scenePhotos('hazard/trap', 'the-labyrinth')).toBeDefined();
+  expect(scenePhotos('hazard/trap', 'customs')).toBeUndefined();
+  expect(scenePhotos('hazard/mine', 'customs')!.whole).toBe(true);
 });

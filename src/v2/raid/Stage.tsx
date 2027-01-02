@@ -58,6 +58,7 @@ import { dangerNames, type Danger } from '../types';
 import { Compass } from '../map/Compass';
 import { Tiles } from '../map/Tiles';
 import { ExitLegend, HowTo } from './Exits';
+import { Steps, useSteps } from './Steps';
 import { NeededBy } from './Guide';
 import { NearBy } from './NearBy';
 import { KeyLink, OwnKey } from './KeyTab';
@@ -167,8 +168,10 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     // The card would lie on the floors.
     if (id) open('');
   }, []);
+  const [where, move] = useState('');
   const stage = useStage(card, press, opened, enter);
   const { map, floor, info, sheet } = stage;
+  const steps = useSteps().length > 0;
   // In a raid the map needs the room, so the list stays closed until asked for.
   const layers = book.start ? listedInRaid : listed;
   // A place can be on a floor that is not shown, so the floor follows it.
@@ -201,6 +204,14 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
+  // A mark that was taken off the map does not bring its card back later, and
+  // the card of another map does not stand in the way of the one asked for.
+  let next = card && !info ? '' : card;
+  if (map && map.id !== where) {
+    // Exits are numbered, so the next map has marks with the same ids.
+    move(map.id);
+    next = '';
+  }
   if (focus?.card && visible && focus.at !== shown) {
     note(focus.at);
     const { x, y, floor: level } = focus.points[0]!,
@@ -228,10 +239,13 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           away(a) - away(b) ||
           Number(b.floor === level) - Number(a.floor === level),
       )[0];
-    if (mark) open(mark.id);
+    if (mark) next = mark.id;
+  } else if ((focus?.points.length ?? 0) > 1 && focus!.at !== shown) {
+    // Several places at once: the card of an earlier one is about none of them.
+    note(focus!.at);
+    next = '';
   }
-  // A mark that was taken off the map does not bring its card back later.
-  if (card && !info) open('');
+  if (next !== card) open(next);
   // Another map has other buildings.
   if (opened && !stage.places.some((b) => b.id === opened)) enter('');
   if (!map) return null;
@@ -345,6 +359,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         marks={stage.marks}
         put={stage.put}
         clear={app.near}
+        steps={steps ? app.steps!.at : 0}
         lines={stage.lines}
         areas={stage.areas}
         hot={app.hot || (info?.task?.id ?? '')}
@@ -488,6 +503,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
               }
             />
           )}
+          {!info && tool.kind === 'pan' && <Steps />}
           {tool.kind !== 'pan' && (
             <Hint
               tool={tool}

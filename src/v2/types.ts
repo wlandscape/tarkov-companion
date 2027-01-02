@@ -88,7 +88,12 @@ export interface Task {
   before: { task: string; status: string[] }[];
   rules: TraderRule[];
   /** Loyalty tier of the group and how many tasks of that tier open it. */
-  tier?: { level: number; count: number };
+  tier?: {
+    level: number;
+    count: number;
+    /** The tasks that count. Missing in older data. */
+    pool?: string[];
+  };
   dialogue: boolean;
   prestige: boolean;
   /** Completing any of these fails this task. */
@@ -121,6 +126,9 @@ export interface Exit extends Spot {
   needs?: string[];
   /** What to do there, one step after another, written in the same way. */
   steps?: string[];
+  /** Where each step is: the title of a switch, or nothing for the exit. Missing
+   *  when all of it happens at the exit. */
+  stops?: string[];
   /** What to bring. */
   bring?: string[];
   /** Areas a raid has to begin in. Missing: wherever it began. */
@@ -166,6 +174,8 @@ export interface Stash extends Spot {
 }
 export interface Boss {
   mob: string;
+  /** Who comes along with the boss. */
+  guards: string[];
   name: string;
   chance: number;
   spots: Spot[];
@@ -262,14 +272,14 @@ export interface MapInfo extends GameMap {
 }
 export interface Catalog {
   /** Raised when names or links that `normalize` writes change. */
-  version: 5;
+  version: 6;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 5,
+  version: 6,
   updated: 0,
   maps: [],
   tasks: [],

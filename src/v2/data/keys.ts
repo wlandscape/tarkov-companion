@@ -1460,6 +1460,23 @@ export const keys: Record<
     '',
     '4番の出現部屋',
   ],
+  // Keys of boxes and tills. The wiki says what they open.
+  '5d08d21286f774736e7c94c3': [
+    'good',
+    'Shturmanの隠し箱（Common fund stash）',
+    '製材所の丸太置き場',
+  ],
+  '5a0eff2986f7741fd654e684': ['low', '金庫', '保養所 西棟3階', '321号室'],
+  '5a0f08bc86f77478f33b84c2': ['low', '金庫', '保養所 管理棟', '事務室'],
+  '5a0f0f5886f7741c4e32a472': ['low', '金庫', '保養所 管理棟2階', '倉庫'],
+  '5a0f068686f7745b0d4ea242': [
+    'low',
+    '金庫。建物に入るには「コテージの裏口の鍵」も必要',
+    'コテージ2階',
+  ],
+  '5ad7217186f7746744498875': ['low', 'レジ18台', 'OLIの入口側'],
+  '5ad7247386f7747487619dc3': ['low', 'レジ30台', 'Goshanの入口側'],
+  '5ad7242b86f7740a6a3abd43': ['low', 'レジ20台', 'IDEAの入口側'],
 };
 
 /** Where the door of a key is: building, floor and room. */

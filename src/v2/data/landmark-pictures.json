@@ -123,7 +123,9 @@
     "シーポートターミナル": "Seaport terminal building outer.png",
     "管理棟": "Terminal administration building.png",
     "大型クレーン": "Terminal Showcase 3.jpg",
-    "エアクッション揚陸艦（Zubr）": "Zubr Boat.png"
+    "エアクッション揚陸艦（Zubr）": "Zubr Boat.png",
+    "武器庫": "Armory key Door.png",
+    "ポンプ場": "TerminalPumpingStation.png"
   },
   "factory": {
     "クレーンの運転席": [

@@ -176,6 +176,28 @@ export const goalRooms: Record<string, string> = {
   '6a7ae5f66e0065c75adca672': '下側のシャレー 1階 暖炉の向かいの食堂',
   // Stimulating Demand
   '6a7af0a1ab2c638179e73c4c': '黒いシャレー（南側） 地下 緑色の金属の机の下',
+  // Background Check
+  '5975de1f86f7744ca53b7c82':
+    '社員寮（3階建て）2階 205号室の青いジャケット（必ずあります）',
+  // Chemical - Part 1
+  '5979fc5386f77426d702a0f3':
+    '西側の貨車の中、または倉庫7の隣にある黄色いトラックの荷台',
+  // Ice Cream Cones
+  '5967938c86f77468cf5f9f54': '社員寮（3階建て）2階 220号室の机の上',
+  // Reserve Expert
+  '6a6d0ec764f81ad96ce823eb': '東側と南側の兵舎（黒・白のポーン）の武器庫',
+  // Against the Conscience - Part 1
+  '67e6b531ca71d03c35350b31':
+    '密輸業者の基地の中（4か所のどれかに必ずあります）',
+  '6834233fecd5cf3a440d8567':
+    '密輸業者の基地の中（4か所のどれかに必ずあります）',
+  // War Never Changes
+  '69ce204c8702b378f9091e4d':
+    'レベル1の医務室の中央に2個。ほかの医薬品の出現場所やスポーツバッグにも出現',
+  // Radio transmitter: not done in a raid.
+  '6391e31bfa894f0a866afdec': '隠れ家のインテリジェンスセンター（レベル2）',
+  '6391dc3e744e45201147080b': '隠れ家のインテリジェンスセンター（レベル2）',
+  '6391d9e7ee79ee703e3012e5': '隠れ家のインテリジェンスセンター（レベル2）',
 };
 
 /**

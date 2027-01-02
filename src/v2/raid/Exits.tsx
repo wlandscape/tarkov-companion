@@ -1,4 +1,4 @@
-import { ArrowDownToLine } from 'lucide-react';
+import { ArrowDownToLine, MapPinned } from 'lucide-react';
 import { useApp } from '../context';
 import { exitTiles, hues } from '../map/glyphs';
 import { Tiles } from '../map/Tiles';
@@ -7,6 +7,7 @@ import { areaAt, startRule } from '../data/starts';
 import { useExit, useShut, useStart } from './choice';
 import { useRemove } from './useRemove';
 import { useShown } from './useShown';
+import { useSteps } from './Steps';
 
 const order = Object.keys(wayNames) as Way[];
 /** Exits that are always open come first, then one kind after another. The
@@ -184,7 +185,9 @@ export function ExitChoice() {
 export function ExitNeeds() {
   const exit = useExit(),
     shut = useShut(),
-    shown = useShown();
+    shown = useShown(),
+    { map, lead } = useApp(),
+    steps = useSteps();
   if (!exit) return null;
   return (
     <>
@@ -217,6 +220,12 @@ export function ExitNeeds() {
               </b>
             )}
             <HowTo exit={exit} />
+            {exit.stops && !steps.length && (
+              <button type="button" onClick={() => lead(exit.title, map!)}>
+                <MapPinned />
+                手順の場所と写真を見る
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { stashNames } from '../data/normalize';
+import { scenePhotos } from '../data/photos';
 import pictures from '../data/stash-pictures.json';
 import {
   fileAt,
@@ -115,11 +116,17 @@ export function StashLook({ map, stash }: { map: string; stash: Stash }) {
   const { kind } = stash,
     { text, size, page } = about[kind],
     photo = photoOf(map, stash),
-    seen = useSeen(photo);
-  if (photo && seen)
+    example = scenePhotos('stash/' + kind)!.files[0]![0],
+    file = photo ?? example;
+  if (useSeen(file))
     return (
       <>
-        <WikiPhoto file={photo} name={stash.title} />
+        <WikiPhoto file={file} name={stash.title} />
+        {!photo && (
+          <p className="note">
+            この場所の写真はWikiにありません。見た目の例です。
+          </p>
+        )}
         <p>
           <strong>{stashNames[kind]}</strong>（収納：{size}マス）
         </p>

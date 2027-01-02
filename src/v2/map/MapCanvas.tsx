@@ -16,7 +16,7 @@ import { glyph, type Glyph, type Tile } from './glyphs';
 import type { Frame, Turned } from './drawings';
 import { boardOf, type Layout, type Panel, type Placed } from './panels';
 import { frameOf, type Projection } from './projection';
-import { glider } from './glide';
+import { glider, isAt, isMoving, type View } from './glide';
 import { wayFor, type Seats, type Side } from './beside';
 import {
   layLabels,
@@ -93,6 +93,8 @@ export interface Mark extends Placed {
   /** Letters and colors of the people who want to go there. */
   people?: { text: string; color: string }[];
   pick?: () => void;
+  /** Its place among the steps to an exit, which are announced in this order. */
+  turn?: number;
   /** Places that a message about it names, which must not hide them. */
   along?: Placed[];
   /** The floor is there when the place tells it. */
@@ -149,10 +151,6 @@ export interface Place {
   open: boolean;
   press: () => void;
 }
-interface View {
-  center: L.LatLng;
-  zoom: number;
-}
 interface Props {
   map: MapInfo;
   projection: Projection;
@@ -180,6 +178,8 @@ interface Props {
   put: ReadonlyMap<string, string>;
   /** When the message about the start came up, and 0 without one. */
   clear: number;
+  /** When the steps to an exit came up, and 0 without them. */
+  steps: number;
   lines: Line[];
   areas: Area[];
   hot: string;
@@ -347,10 +347,16 @@ function lead(place: [number, number], to: Point, color = '') {
 
 /** Rings that close in on a place and then spread from it. They catch the eye
  *  from anywhere on the map, and are gone after a moment. */
-function announce(to: L.Map, place: [number, number], mark: Mark) {
+function announce(
+  to: L.Map,
+  place: [number, number],
+  mark: Mark,
+  after: number,
+) {
   const el = document.createElement('span');
   el.className = 'wave ' + mark.look;
   if (mark.color) el.style.setProperty('--mark', mark.color);
+  el.style.setProperty('--after', after + 'ms');
   for (let i = 0; i < (mark.look === 'signal' ? 4 : 3); i++)
     el.append(document.createElement('i'));
   const wave = L.marker(place, {
@@ -359,7 +365,7 @@ function announce(to: L.Map, place: [number, number], mark: Mark) {
     interactive: false,
     keyboard: false,
   }).addTo(to);
-  window.setTimeout(() => wave.remove(), 2600);
+  window.setTimeout(() => wave.remove(), after + 2600);
 }
 
 function face(mark: Mark) {
@@ -379,7 +385,8 @@ function face(mark: Mark) {
     el.classList.add('tiles');
     for (const tile of mark.tiles) {
       const cell = document.createElement('i');
-      cell.className = 'tile' + (tile.dark ? ' dark' : '');
+      cell.className =
+        'tile' + (tile.dark ? ' dark' : '') + (tile.text ? ' written' : '');
       cell.style.setProperty('--tile', tile.color);
       cell.append(tile.text ?? glyph(tile.glyph));
       el.append(cell);
@@ -475,6 +482,7 @@ export function MapCanvas({
   marks,
   put,
   clear,
+  steps,
   lines,
   areas,
   hot,
@@ -545,11 +553,20 @@ export function MapCanvas({
       // Nothing of the map must be under the tools, which take two lines when
       // there is little room.
       top = width < 950 ? 112 : 84;
+    // The steps to an exit lie above the tools at the bottom.
+    const below = box.current!.parentElement!.querySelector('.stops'),
+      more = below ? below.getBoundingClientRect().height + 24 : 0;
     return {
-      paddingTopLeft: (narrow ? [20, 60] : [66, top]) as [number, number],
+      paddingTopLeft: (narrow ? [20, 60] : [more ? 96 : 66, top]) as [
+        number,
+        number,
+      ],
       paddingBottomRight: (narrow
-        ? [20, 96]
-        : [Math.max(40, side + 20), 84]) as [number, number],
+        ? [20, 96 + more]
+        : [Math.max(more ? 96 : 40, side + (more ? 60 : 20)), 84 + more]) as [
+        number,
+        number,
+      ],
     };
   };
   const bounds = () => {
@@ -586,14 +603,13 @@ export function MapCanvas({
   const calm = () =>
     !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   /** Goes there, and remembers where that is until the map has arrived. */
-  const fly = (center: L.LatLng, zoom: number) => {
-    const m = leaflet.current!;
-    m.setView(center, zoom, { animate: calm(), duration: 0.2 });
-    // A short way is over at once.
-    const there =
-      m.getZoom() === zoom &&
-      m.project(m.getCenter(), zoom).distanceTo(m.project(center, zoom)) < 1;
-    flight.current = there ? null : { center, zoom };
+  const fly = (center: L.LatLng, zoom: number, animate = calm()) => {
+    const m = leaflet.current!,
+      busy = !!flight.current;
+    flight.current = null;
+    m.setView(center, zoom, { animate, duration: 0.2 });
+    // A short way is over at once, unless an earlier one is still to end.
+    if (busy || !isAt(m, { center, zoom })) flight.current = { center, zoom };
   };
   /** Where the map has to be to show all of this. Leaflet keeps it to itself. */
   const aim = (bounds: L.LatLngBounds, maxZoom: number) =>
@@ -608,8 +624,7 @@ export function MapCanvas({
     glide.current?.end();
     aside.current = null;
     const { center, zoom } = aim(bounds(), 2.5);
-    if (animate) fly(center, zoom);
-    else m.setView(center, zoom, { animate });
+    fly(center, zoom, animate && calm());
     base.current = zoom;
     fitted.current = true;
     return true;
@@ -625,8 +640,7 @@ export function MapCanvas({
     fitted.current = false;
     aside.current = null;
     glide.current?.end();
-    const near = Math.min(2.5, base.current + 1.25),
-      animate = calm();
+    const near = Math.min(2.5, base.current + 1.25);
     const [first, ...more] = spots.map((p) => at(board.forward(seat(p))));
     const room = focus?.card && !more.length ? seats() : null;
     if (room) {
@@ -636,18 +650,13 @@ export function MapCanvas({
         by = (room.left[1] + room.end) / 2 - (middle.left + middle.right) / 2,
         center = m.unproject(m.project(first!, zoom).subtract([by, 0]), zoom);
       fly(center, zoom);
-    } else if (more.length)
-      m.fitBounds(L.latLngBounds([first!, ...more]), {
-        ...margins(),
-        maxZoom: Math.max(m.getZoom(), near),
-        animate,
-        duration: 0.2,
-      });
-    else
-      m.setView(first!, Math.max(m.getZoom(), near), {
-        animate,
-        duration: 0.2,
-      });
+    } else if (more.length) {
+      const all = aim(
+        L.latLngBounds([first!, ...more]),
+        Math.max(m.getZoom(), near),
+      );
+      fly(all.center, all.zoom);
+    } else fly(L.latLng(first!), Math.max(m.getZoom(), near));
   });
   /** Where the map is, or is going to be in a moment. */
   const view = (): View =>
@@ -659,8 +668,10 @@ export function MapCanvas({
    *  Once the card is closed, the map is where it was. If it is to go somewhere
    *  else, it goes there at once in the right way. */
   const makeWay = useEffectEvent((next?: View) => {
-    const m = leaflet.current!,
-      mark = marks.find((mark) => mark.id === card),
+    const m = leaflet.current;
+    // React runs effects twice in development, once before there is a map.
+    if (!m) return;
+    const mark = marks.find((mark) => mark.id === card),
       room = card ? seats() : null;
     // The way to a place that is looked up leaves room for the card.
     if (focus?.card && focus.at !== visited.current) {
@@ -704,6 +715,7 @@ export function MapCanvas({
   const zoomBy = (step: number) => {
     fitted.current = false;
     aside.current = null;
+    flight.current = null;
     glide.current?.by(step);
   };
   /** Where a mark is on the screen, without its name. */
@@ -776,10 +788,16 @@ export function MapCanvas({
     const moved = () => {
       fitted.current = false;
       aside.current = null;
+      flight.current = null;
     };
     m.on('dragstart', moved);
+    // Leaflet ignores where it is sent while it still zooms, and comes to rest
+    // at the earlier place. So the last one is made up for here.
     m.on('moveend', () => {
+      const to = flight.current;
+      if (!to || isMoving(m)) return;
       flight.current = null;
+      if (!isAt(m, to)) m.setView(to.center, to.zoom, { animate: false });
     });
     box.current!.addEventListener('wheel', moved, { passive: true });
     box.current!.addEventListener('touchmove', moved, { passive: true });
@@ -1158,15 +1176,29 @@ export function MapCanvas({
 
   // What is put on the map by hand, here or by a friend, is easy to miss.
   const heard = useRef<ReadonlyMap<string, string>>(null);
+  const land = (mark: Mark, after = 0) => {
+    const el = drawn.current.get(mark.id)?.marker.getElement();
+    if (!el) return;
+    announce(leaflet.current!, at(board.forward(mark)), mark, after);
+    el.style.setProperty('--after', after + 'ms');
+    el.classList.add('landed');
+    window.setTimeout(() => el.classList.remove('landed'), after + 2600);
+  };
   const tellOf = useEffectEvent((ids: string[]) => {
-    for (const mark of marks) {
-      const el = drawn.current.get(mark.id)?.marker.getElement();
-      if (!el || !ids.includes(mark.id.split('@')[0]!)) continue;
-      announce(leaflet.current!, at(board.forward(mark)), mark);
-      el.classList.add('landed');
-      window.setTimeout(() => el.classList.remove('landed'), 2600);
-    }
+    for (const mark of marks)
+      if (ids.includes(mark.id.split('@')[0]!)) land(mark);
   });
+  // One step to an exit after another, and then the exit that they open.
+  const tellSteps = useEffectEvent(() => {
+    const turns = [...new Set(marks.map((mark) => mark.turn ?? 0))]
+      .filter(Boolean)
+      .sort((a, b) => a - b);
+    for (const mark of marks)
+      if (mark.turn) land(mark, 250 + turns.indexOf(mark.turn) * 500);
+  });
+  useEffect(() => {
+    if (steps) tellSteps();
+  }, [steps]);
   const tellAt = useEffectEvent(({ x, y }: Point) =>
     tellOf(
       marks
