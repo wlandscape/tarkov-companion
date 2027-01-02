@@ -2,6 +2,7 @@ import { Check, X } from 'lucide-react';
 import { useApp } from '../context';
 import { startRule } from '../data/starts';
 import { spotsOn } from '../logic/plan';
+import { progressOf } from '../logic/progress';
 import { termsOf } from '../types';
 import { go } from '../ui/route';
 import { useExit, useShut, useStart } from './choice';
@@ -15,11 +16,14 @@ interface Step {
   text: string;
   /** The last one has nothing to do. It says what comes of the others. */
   done?: boolean;
+  /** Whether that was so before the guide was opened. */
+  kept?: boolean;
   act?: [string, () => void];
 }
 
 function useExitSteps(): Step[] {
-  const { map, tool, setTool, turn, show, lead, setPrefs } = useApp();
+  const { map, tool, setTool, turn, show, lead, setPrefs } = useApp(),
+    { before, exitOn } = useApp();
   const start = useStart(),
     exit = useExit(),
     shut = useShut(),
@@ -28,6 +32,8 @@ function useExitSteps(): Step[] {
     own = map!.exits.filter((e) => e.faction !== 'scav'),
     closed = own.filter(shut),
     left = new Set(own.filter((e) => !shut(e)).map((e) => e.title)).size;
+  const old = before.prefs.start,
+    marked = !!start && start.at === old?.at && start.mapId === old?.mapId;
   const known = exit && (termsOf(exit) || exit.needs?.length || exit.steps);
   return [
     {
@@ -36,15 +42,18 @@ function useExitSteps(): Step[] {
       text:
         tool.kind === 'start'
           ? 'ゲームで湧いた場所を、地図で選んでください。'
-          : rule === 'areas'
-            ? '使える脱出地点の候補が分かります。レイドの前は、好きな場所に置いて試せます。'
-            : 'いちばん近いタスクが分かります。' +
-              (start
-                ? ''
-                : rule === 'same'
-                  ? '脱出地点は変わりません。'
-                  : '脱出地点の候補は未確認です。'),
+          : marked
+            ? '前に置いた地点が残っています。レイドごとに、置き直してください。'
+            : rule === 'areas'
+              ? '使える脱出地点の候補が分かります。レイドの前は、好きな場所に置いて試せます。'
+              : 'いちばん近いタスクが分かります。' +
+                (start
+                  ? ''
+                  : rule === 'same'
+                    ? '脱出地点は変わりません。'
+                    : '脱出地点の候補は未確認です。'),
       done: !!start,
+      kept: marked,
       act:
         tool.kind === 'start'
           ? undefined
@@ -60,7 +69,9 @@ function useExitSteps(): Step[] {
       id: 'exit',
       title: '脱出地点を選ぶ',
       text: exit
-        ? '「' + exit.title + '」を選んでいます。'
+        ? '「' +
+          exit.title +
+          '」を選んでいます。左下の「脱出地点」で変えられます。'
         : (start && rule === 'areas'
             ? '候補は' +
               left +
@@ -68,6 +79,7 @@ function useExitSteps(): Step[] {
               (closed.length ? '灰色の地点は使えません。' : '')
             : '') + '地図のアイコンを選び、「この脱出地点を使う」を押します。',
       done: !!exit,
+      kept: !!exit && exitOn(before.book, map!.id, before.prefs) === exit.title,
     },
     {
       id: 'way',
@@ -92,7 +104,8 @@ function useExitSteps(): Step[] {
 }
 
 function useTaskSteps(list: () => void): Step[] {
-  const { map, book, chosen, holds, asked, focus, show, pick } = useApp();
+  const { map, book, chosen, holds, asked, focus, show, pick, before } =
+    useApp();
   const own = chosen.filter((t) => holds(t.id)),
     here = own.flatMap((task) =>
       spotsOn(task, map!.id, book)
@@ -107,6 +120,7 @@ function useTaskSteps(list: () => void): Step[] {
         ? own.length + '件を追加しています。'
         : '左の一覧でボックスを選びます。場所が地図に出ます。',
       done: own.length > 0,
+      kept: own.every((t) => progressOf(before.book, t.id).chosen),
       act: ['一覧を見る', list],
     },
     {
@@ -162,7 +176,7 @@ function useCrewSteps(): Step[] {
  * beyond that is told in pictures, on a page of its own.
  */
 export function Lesson({ list }: { list: () => void }) {
-  const { lesson, teach, guided, setGuided, notify } = useApp();
+  const { lesson, teach, guided, setGuided, notify, before, pass } = useApp();
   const steps = {
     exit: useExitSteps(),
     task: useTaskSteps(list),
@@ -170,7 +184,8 @@ export function Lesson({ list }: { list: () => void }) {
   };
   if (!lesson) return null;
   const all = steps[lesson],
-    at = all.findIndex((s) => !s.done),
+    open = (s: Step) => !s.done || (!!s.kept && !before.passed.includes(s.id)),
+    at = all.findIndex(open),
     now = all[at]!,
     last = at === all.length - 1;
   return (
@@ -180,20 +195,26 @@ export function Lesson({ list }: { list: () => void }) {
         {all.map((s, i) => (
           <li
             key={s.id}
-            className={s.done ? 'met' : undefined}
+            className={open(s) ? undefined : 'met'}
             aria-current={i === at ? 'step' : undefined}
           >
-            <i aria-hidden="true">{s.done ? <Check /> : i + 1}</i>
+            <i aria-hidden="true">{open(s) ? i + 1 : <Check />}</i>
             {s.title}
-            {s.done && <span className="hidden-text">（完了）</span>}
+            {!open(s) && <span className="hidden-text">（完了）</span>}
           </li>
         ))}
       </ol>
       <p role="status">{now.text}</p>
-      {now.act && (
-        <button type="button" onClick={now.act[1]}>
-          {now.act[0]}
+      {now.done ? (
+        <button type="button" onClick={() => pass(now.id)}>
+          次へ
         </button>
+      ) : (
+        now.act && (
+          <button type="button" onClick={now.act[1]}>
+            {now.act[0]}
+          </button>
+        )
       )}
       <a
         className={last ? 'button' : undefined}

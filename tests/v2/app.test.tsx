@@ -1889,6 +1889,50 @@ it('guides to an exit, until it is switched off for good', async () => {
     { guided: true },
   );
 }, 15000);
+it('guides players of an earlier version from the first step', async () => {
+  const guide = () => screen.getByRole('region', { name: '使い方の案内' });
+  const now = () => guide().querySelector('[aria-current=step]')!.textContent;
+  const site = 'tarkov-companion.app2.site';
+  const mark = (x: number) => {
+    fireEvent.click(document.querySelector('[data-tool=start]')!);
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: x,
+      clientY: 300,
+    });
+  };
+  const again = async () => {
+    cleanup();
+    // The record of a version that knew no guide.
+    localStorage.setItem(
+      site,
+      JSON.stringify({ ...JSON.parse(localStorage[site]!), guided: undefined }),
+    );
+    await open();
+    await ready();
+  };
+  await open();
+  await ready();
+  mark(450);
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  await again();
+  // What is left of the last raid is no step that was just done.
+  expect(exit().value).not.toBe('');
+  expect(now()).toBe('1湧いた地点を置く');
+  const next = () =>
+    fireEvent.click(within(guide()).getByRole('button', { name: '次へ' }));
+  next();
+  expect(now()).toBe('2脱出地点を選ぶ');
+  next();
+  expect(now()).toBe('3方法を確認する');
+  await again();
+  // Doing it anew goes on by itself.
+  mark(420);
+  expect(now()).toBe('2脱出地点を選ぶ');
+  fireEvent.change(exit(), { target: { value: '' } });
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  next();
+  expect(now()).toBe('3方法を確認する');
+});
 it('explains each part in pictures, and lets the player try it', async () => {
   const guide = () => screen.queryByRole('region', { name: '使い方の案内' });
   const now = () => guide()!.querySelector('[aria-current=step]')!.textContent;

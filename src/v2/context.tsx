@@ -215,6 +215,13 @@ function useModel(session: Session) {
     change: setPrefs,
     latest: latestPrefs,
   } = usePrefs(mode, account?.userId);
+  /** What was chosen when the guide was opened. It is no step that the player
+   *  has just done, so each such step is shown until it is passed by hand. */
+  const [before, setBefore] = useState(() => ({
+    prefs,
+    book,
+    passed: [] as string[],
+  }));
   const { view } = prefs;
   const setView = useCallback(
     (part: Partial<View>) =>
@@ -487,8 +494,8 @@ function useModel(session: Session) {
     [store, latestPrefs, notify, setPrefs],
   );
   /** The exit chosen for a map, which stays when another map gets one. */
-  const exitOn = (b: Book, mapId: string) =>
-    (b.raidMap === mapId ? b.exit : prefs.exits[mapId]) ?? '';
+  const exitOn = (b: Book, mapId: string, { exits } = prefs) =>
+    (b.raidMap === mapId ? b.exit : exits[mapId]) ?? '';
   /** Layers that were switched off come back for what is put there by hand. */
   const reveal = useCallback(
     (layer: LayerName) =>
@@ -868,6 +875,13 @@ function useModel(session: Session) {
 
   return {
     ...session,
+    teach: (topic: Topic | '') => {
+      setBefore({ prefs, book, passed: [] });
+      session.teach(topic);
+    },
+    before,
+    pass: (step: string) =>
+      setBefore((b) => ({ ...b, passed: [...b.passed, step] })),
     live,
     crew,
     crewSpots,
