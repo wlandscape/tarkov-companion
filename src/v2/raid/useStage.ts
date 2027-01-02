@@ -31,6 +31,7 @@ import { signalLifetime, signalNames } from '../room/person';
 import { onLevel } from '../map/levels';
 import { useFloor } from './useFloor';
 import { useLayout, type Seat } from './useLayout';
+import { useNear } from './useNear';
 import { northAt, spun } from '../map/projection';
 import { project, size } from '../../features/map/world';
 import { gates, named as toldAbove, pieces, shortOf } from '../data/gates';
@@ -204,6 +205,11 @@ export function useStage(
     narrowed = kindList.filter(view.narrow).join(),
     muted = kindList.filter(view.muted).join();
 
+  // They stand out as long as they are recommended.
+  const around = useNear(),
+    advised = app.near > 0 || bare(card) === 'start',
+    near = useMemo(() => (advised ? around : []), [advised, around]);
+
   const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
       lines: Line[] = [],
@@ -227,6 +233,12 @@ export function useStage(
     const seated = (s: Here, stays?: boolean) =>
       s.mapId === map.id ? seats(s, shownFloor(s), stays) : [];
     const here = (s: Here) => seated(s).length > 0;
+    /** Its place on the floors side by side, if that is how they are shown. */
+    const on = (s: Here): Placed => ({
+      x: s.x,
+      y: s.y,
+      panel: unfolded ? seated(s)[0]?.panel : undefined,
+    });
     /** An area, on each of the floors on which its place is drawn. */
     const addArea = (s: Here, area: Area) => {
       for (const { panel } of seated(s))
@@ -320,11 +332,13 @@ export function useStage(
         });
     };
 
+    const close = new Map(near.map((n) => [n.task.id, n]));
     for (const task of catalog.tasks) {
       const chosen = planned.has(task.id),
+        first = close.get(task.id)?.spot,
         code = codes.get(task.id)!,
         { status } = progressOf(book, task.id);
-      const kind =
+      const usual =
         chosen || picked === task.id
           ? 'task'
           : status === 'active' ||
@@ -339,17 +353,20 @@ export function useStage(
                 )
               ? 'rest'
               : null;
-      if (!kind || (chosen && picked !== task.id && !shownFor(task.id)))
+      const kind = usual ?? (first ? 'rest' : null);
+      if (
+        !kind ||
+        (chosen && !first && picked !== task.id && !shownFor(task.id))
+      )
         continue;
       // Who needs it, in the same order on every screen.
       const mine = chosen && !guests.has(task.id),
         people = chosen ? (mates.needs.get(task.id) ?? []) : [];
-      if (
-        picked !== task.id &&
-        !(kind === 'rest' ? rest : shown(kind)) &&
-        !(rest && found?.includes(task))
-      )
-        continue;
+      const there =
+        picked === task.id ||
+        (usual && (kind === 'rest' ? rest : shown(kind))) ||
+        (rest && !!found?.includes(task));
+      if (!there && !first) continue;
       // Looking up a finished task shows where it was.
       const all = status === 'done' && !chosen;
       // Goals at the same place share one mark.
@@ -359,21 +376,26 @@ export function useStage(
         places.set(key, [...(places.get(key) ?? []), spot]);
       });
       for (const [key, spots] of places) {
+        const isNear =
+          !!first && spots.some((s) => s.x === first.x && s.y === first.y);
+        // Of a task that is not on the map, only the place close by.
+        if (!there && !isNear) continue;
+        const look = isNear && kind === 'rest' ? 'active' : kind;
         const spot = spots[0]!,
           text = code + spot.letter,
           candidate = spots.every((s) => s.candidate),
           hours = timesOf(spots.flatMap((s) => s.goal ?? []));
-        if (kind !== 'rest' && spot.floor)
+        if (usual && kind !== 'rest' && spot.floor)
           perFloor.set(spot.floor, (perFloor.get(spot.floor) ?? 0) + 1);
         if (!here(spot)) continue;
         add(
           {
             id: 'task/' + task.id + '/' + key,
             group: task.id,
-            look: kind,
+            look,
             x: spot.x,
             y: spot.y,
-            text: kind === 'rest' ? '' : text,
+            text: look === 'rest' ? '' : text,
             title: text + ' ' + task.name,
             // The letter of the code names the trader.
             color: hues.plain,
@@ -698,15 +720,23 @@ export function useStage(
           x: begun.x,
           y: begun.y,
           title: '湧いた地点',
-          named: true,
+          // The codes of the tasks around it need the room.
+          named: !near.length,
           color: hues.plain,
+          along: near.map(({ spot }) => on(spot)),
         },
         {
           spot: { ...begun, title: '湧いた地点' },
-          lines: ['使える脱出地点とルートの判定に使います。'],
+          lines: ['使える脱出地点と、近くのおすすめタスクの判定に使います。'],
           mark: 'start',
         },
       );
+    for (const { task, spot } of begun ? close.values() : [])
+      lines.push({
+        points: [on({ ...begun!, mapId: map.id }), on(spot)],
+        color: colors.get(task.id) ?? hues.plain,
+        dashed: true,
+      });
     // Signals are short news, so no switch and no floor hides them.
     for (const { who, own, list } of [
       { who: '自分', own: true, list: live.signals },
@@ -842,12 +872,7 @@ export function useStage(
           way.forEach((p, i) => {
             const last = way[i - 1];
             if (!last) return;
-            const on = (q: Here): Placed => ({
-                x: q.x,
-                y: q.y,
-                panel: seated(q)[0]?.panel,
-              }),
-              a = on(last),
+            const a = on(last),
               b = on(p);
             lines.push({
               points: [a, b],
@@ -972,10 +997,29 @@ export function useStage(
     routeId,
     focus,
     begun,
+    near,
     shut,
     now,
     notify,
   ]);
+  /** Whatever somebody has put on this map, shown or not. It is new when it is
+   *  put somewhere else. */
+  const put = useMemo(() => {
+    const all = new Map<string, string>();
+    // The time of a friend moves a little with each message, so it says nothing.
+    const set = (id: string, p: Point & { mapId: string }, at?: number) =>
+      p.mapId === map?.id && all.set(id, [p.x, p.y, at].join());
+    if (begun) set('start', begun);
+    for (const s of [...live.signals, ...crew.flatMap((c) => c.person.signals)])
+      set('signal/' + s.id, s);
+    for (const p of book.pins) set('pin/' + p.id, p);
+    if (state.fix) set('fix/', state.fix, state.fix.at);
+    for (const { userId, book, fix } of state.friends) {
+      for (const p of book.pins) set('pin/' + userId + p.id, p);
+      if (fix) set('fix/' + userId, fix);
+    }
+    return all;
+  }, [map, begun, live.signals, crew, book, state.fix, state.friends]);
   return {
     north,
     quarters,
@@ -1004,6 +1048,7 @@ export function useStage(
     sheet,
     projection,
     marks,
+    put,
     lines,
     areas,
     infos,

@@ -69,6 +69,8 @@ export interface Notice {
   id: number;
   text: string;
   undo?: () => void;
+  /** Brings what it is about into view. */
+  look?: () => void;
 }
 /** What the next press on the map does. */
 export interface Tool {
@@ -408,10 +410,15 @@ function useModel(session: Session) {
   );
 
   const [notices, post] = useState<Notice[]>([]);
-  const notify = useCallback((text: string, undo?: Notice['undo']) => {
-    const id = Date.now() + Math.random();
-    post((all) => [...all.slice(-1), { id, text, undo }]);
-  }, []);
+  const notify = useCallback(
+    (text: string, undo?: Notice['undo'], look?: Notice['look']) => {
+      const id = Date.now() + Math.random();
+      post((all) => [...all.slice(-1), { id, text, undo, look }]);
+    },
+    [],
+  );
+  /** Since when tasks close to the start are recommended, or 0. */
+  const [near, advise] = useState(0);
   const dismiss = useCallback(
     (id: number) => post((all) => all.filter((n) => n.id !== id)),
     [],
@@ -812,7 +819,15 @@ function useModel(session: Session) {
   useEffect(() => {
     if (live.code && name && catalog.tasks.length) room.tell(shared);
   }, [room, live.code, name, catalog, shared]);
-  useNews(crew, room.joined, mapId, catalog, notify);
+  /** A friend calls from somewhere, maybe from another map. */
+  const answer = useCallback(
+    (to: Signal) => {
+      if (to.mapId !== mapId) openMap(to.mapId);
+      show(to);
+    },
+    [mapId, openMap, show],
+  );
+  useNews(crew, room.joined, mapId, catalog, notify, answer);
   /** Whether the others can see a pin or route. A room knows only its own. */
   const isShared = (x: { id: string; shared: boolean }) =>
     live.code ? sent.ids.has(x.id) : !!remote && x.shared;
@@ -870,6 +885,8 @@ function useModel(session: Session) {
     vault,
     map,
     notices,
+    near,
+    advise,
     notify,
     dismiss,
     change,

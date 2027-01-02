@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Catalog } from '../types';
 import type { Crewmate } from './crew';
-import { signalNames } from './person';
+import { signalNames, type Signal } from './person';
 
 /** Tells in a few words what the others in the room have changed. */
 export function useNews(
@@ -9,7 +9,8 @@ export function useNews(
   joined: number,
   mapId: string,
   catalog: Catalog,
-  notify: (text: string) => void,
+  notify: (text: string, undo?: undefined, look?: () => void) => void,
+  answer: (to: Signal) => void,
 ) {
   const last = useRef<Crewmate[]>([]),
     added = useRef(new Map<string, Set<string>>()),
@@ -68,6 +69,8 @@ export function useNews(
               (s.mapId === mapId ? '' : title(s.mapId) + ' ') +
               s.floor +
               '）',
+            undefined,
+            () => answer(s),
           );
       const held = person.held.filter((id) => !(id in old.tasks)).length;
       if (held && !old.held.length)
@@ -87,5 +90,5 @@ export function useNews(
           c.name + 'が脱出地点に「' + person.exit.title + '」を選びました。',
         );
     }
-  }, [crew, joined, mapId, catalog, notify]);
+  }, [crew, joined, mapId, catalog, notify, answer]);
 }

@@ -59,6 +59,7 @@ import { Compass } from '../map/Compass';
 import { Tiles } from '../map/Tiles';
 import { ExitLegend, HowTo } from './Exits';
 import { NeededBy } from './Guide';
+import { NearBy } from './NearBy';
 import { KeyLink, OwnKey } from './KeyTab';
 import { Quick } from './Quick';
 import { Sign } from './Sign';
@@ -273,10 +274,13 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
     const place = { ...p, mapId: map!.id, floor: p.floor ?? (floor || '1F') };
     if (tool.kind === 'pan') open('');
     if (tool.kind === 'start') {
+      const at = Date.now();
       setTool({ kind: 'pan' });
       setPrefs({
-        start: { mapId: map!.id, x: p.x, y: p.y, floor: place.floor },
+        start: { mapId: map!.id, x: p.x, y: p.y, floor: place.floor, at },
       });
+      // This is the moment to decide where to go first.
+      app.advise(at);
     }
     if (tool.kind === 'pin') {
       setTool({ kind: 'pan' });
@@ -339,6 +343,8 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
         picture={stage.picture}
         start={stage.start}
         marks={stage.marks}
+        put={stage.put}
+        clear={app.near}
         lines={stage.lines}
         areas={stage.areas}
         hot={app.hot || (info?.task?.id ?? '')}
@@ -473,7 +479,7 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
               close={() => open('')}
               editPin={editPin}
               addStop={
-                start
+                start && route
                   ? () => {
                       const n = addStop(info.spot, info.spot.title);
                       app.notify('ルートの' + n + '番目に追加しました。');
@@ -507,7 +513,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
           <div className="toolset" role="group" aria-label="地図の操作">
             {tools
               .filter(([kind]) =>
-                kind === 'signal' ? app.live.code : kind !== 'route' || start,
+                kind === 'signal'
+                  ? app.live.code
+                  : // Few plan a route, so its tool comes with the first one.
+                    kind !== 'route' ||
+                    (start && (route || tool.kind === 'route')),
               )
               .map(([kind, name, Icon]) => (
                 <button
@@ -679,6 +689,12 @@ function Card({
         {info.lines.filter(Boolean).map((l) => (
           <p key={l}>{l}</p>
         ))}
+        {mark === 'start' && (
+          <section>
+            <h4>近くのおすすめタスク</h4>
+            <NearBy />
+          </section>
+        )}
         {task && !!mates.needs.get(task.id)?.length && (
           <p>
             対象：

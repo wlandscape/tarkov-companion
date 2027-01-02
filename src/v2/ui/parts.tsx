@@ -445,6 +445,13 @@ export function Toasts() {
               dismiss(n.id);
             })
           }
+          look={
+            n.look &&
+            (() => {
+              n.look!();
+              dismiss(n.id);
+            })
+          }
         />
       ))}
     </div>
@@ -453,10 +460,12 @@ export function Toasts() {
 function Toast({
   text,
   undo,
+  look,
   close,
 }: {
   text: string;
   undo?: () => void;
+  look?: () => void;
   close: () => void;
 }) {
   const last = useRef(close),
@@ -485,6 +494,11 @@ function Toast({
       {undo && (
         <button type="button" aria-label={'元に戻す：' + text} onClick={undo}>
           元に戻す
+        </button>
+      )}
+      {look && (
+        <button type="button" aria-label={'地図で見る：' + text} onClick={look}>
+          地図で見る
         </button>
       )}
       <button

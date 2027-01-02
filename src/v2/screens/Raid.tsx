@@ -15,6 +15,7 @@ import { Needs } from '../raid/Needs';
 import { PackTab, usePack } from '../raid/PackTab';
 import { PinForm } from '../raid/PinForm';
 import { RouteTab } from '../raid/RouteTab';
+import { useOver } from '../raid/useOver';
 import { Stage } from '../raid/Stage';
 import { TaskTab } from '../raid/TaskTab';
 import { PersonFilter, Segmented } from '../ui/parts';
@@ -25,7 +26,7 @@ const names = {
   pack: '持ち物',
   keys: '鍵',
   guide: 'マップ情報',
-  route: 'ルート',
+  route: 'ピン',
 } as const;
 type Tab = keyof typeof names;
 
@@ -41,6 +42,7 @@ export function Raid({ hidden }: { hidden: boolean }) {
     [pin, editPin] = useState<Pin | null>(null);
   const { carry, missing } = usePack();
   useAwake(live);
+  useOver();
   // The raid opens with its own tab and ends on the list of tasks.
   if (was !== live) {
     follow(live);

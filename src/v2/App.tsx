@@ -31,6 +31,7 @@ import { Raid } from './screens/Raid';
 import { Settings } from './screens/Settings';
 import { Tasks } from './screens/Tasks';
 import { Segmented, Toasts } from './ui/parts';
+import { NearNotice } from './raid/NearBy';
 import { useRoute } from './ui/route';
 
 const screens = [
@@ -106,7 +107,7 @@ function Session({
 function Shell({ moved }: { moved: boolean }) {
   const app = useApp();
   const { screen, part, parts } = useRoute();
-  const { state, mode, setMode, prefs, remote, account } = app;
+  const { state, mode, setMode, prefs, remote, account, near, advise } = app;
   const shown = screens.filter(
     ([k]) => k !== 'friends' || account || app.room.possible,
   );
@@ -238,6 +239,13 @@ function Shell({ moved }: { moved: boolean }) {
         {current === 'settings' && <Settings part={part} />}
       </main>
       <Toasts />
+      {near > 0 && (
+        <NearNotice
+          key={near}
+          hidden={current !== 'raid'}
+          close={() => advise(0)}
+        />
+      )}
     </div>
   );
 }
