@@ -8,6 +8,7 @@ import { progressOf } from '../logic/progress';
 import { standIn, standOf, underWay, type Crewmate } from '../room/crew';
 import { newCode, readCode } from '../room/cipher';
 import { mostPins, mostRoutes } from '../room/person';
+import { modeName } from '../room/Notes';
 import { roomLimit } from '../room/store';
 import { Code, Dialog, Who } from '../ui/parts';
 import { CrewPlaces, CrewTasks } from './Crew';
@@ -15,7 +16,7 @@ import { go } from '../ui/route';
 import { clock, useNow } from '../ui/useNow';
 
 const shownItems =
-  '追加したタスクと達成状況、回る地点と鍵、脱出地点、場所の画像のリンク、開いているマップ、レイドの残り時間';
+  'レイドに追加したタスクと達成状況、回る地点と鍵、脱出地点、場所の画像のリンク、開いているマップ、レイドの残り時間';
 
 function NameField({ problem }: { problem?: string }) {
   const { name } = useApp();
@@ -87,7 +88,7 @@ const TasksToo = () => (
     <span>
       受注中と終了済みのタスクも共有する
       <small>
-        オンにすると、自分が受注中のタスクと終えたタスクを、仲間の画面で確認できます。あとから「仲間」画面で変更できます。
+        オフの場合、仲間に表示されるタスクは、レイドに追加したものだけです。あとから「仲間」画面で変更できます。
       </small>
     </span>
   </label>
@@ -173,7 +174,7 @@ function Waiting() {
 function Inside() {
   const { live, room, crew, name, setName, notify, mode, book, shades } =
     useApp();
-  const { setColor, setPrefs, sent, unsent } = useApp();
+  const { setColor, setPrefs, setMode, sent, unsent } = useApp();
   const { self } = live,
     { pins, routes } = book;
   const hiddenPins = pins.filter((p) => !sent.ids.has(p.id)),
@@ -313,17 +314,24 @@ function Inside() {
               {p.person.name}
               <small>{p.online ? '接続中' : '離席中'}</small>
             </h3>
-            <p className="note">
-              {p.person.mode === mode
-                ? '表示できる仲間の人数を超えています。'
-                : (p.person.mode === 'pve' ? 'PvE' : 'PvP') +
-                  'を表示しているため、計画は地図に表示していません。'}
-            </p>
+            {p.person.mode === mode ? (
+              <p className="note">表示できる仲間の人数を超えています。</p>
+            ) : (
+              <div className="row">
+                <p className="note grow">
+                  {modeName(p.person.mode)}
+                  を表示しています。同じモードにすると、互いのタスクと計画が表示されます。
+                </p>
+                <button type="button" onClick={() => setMode(p.person.mode)}>
+                  {modeName(p.person.mode)}に切り替える
+                </button>
+              </div>
+            )}
           </article>
         ))}
         {!live.people.length && (
           <p className="note">
-            ほかのメンバーはいません。招待リンクを送ってください。
+            ほかのメンバーはいません。招待リンクを送ってください。互いの計画は、全員がこのサイトを開いている間に届きます。
           </p>
         )}
       </section>
@@ -339,7 +347,7 @@ function Inside() {
           レイドに追加していない受注中のタスクも共有する
         </label>
         <p className="note">
-          オンにすると、「タスクの状況」と仲間のタスクの詳細に、自分が「受注中」と表示されます。
+          オンにすると、仲間の「レイド」画面の一覧と「タスクの状況」に、自分が進めているタスクとして表示されます。オフの場合、仲間に表示されるタスクは、レイドに追加したものだけです。
         </p>
         <label className="inline">
           <input
@@ -511,7 +519,10 @@ function Member({ mate }: { mate: Crewmate }) {
     : '';
   const exit = at && person.exit.mapId === at.id ? person.exit.title : '',
     own = at ? exitOn(book, at.id) : '';
-  const tasks = at ? (mate.mate.plans[at.id]?.tasks ?? []) : [];
+  const on = (id: string) => mate.mate.plans[id]?.tasks ?? [];
+  const tasks = at ? on(at.id) : [],
+    /** Otherwise nobody would look for them there. */
+    more = catalog.maps.filter((m) => m !== at && on(m.id).length);
   return (
     <article className="friend">
       <h3>
@@ -572,6 +583,23 @@ function Member({ mate }: { mate: Crewmate }) {
         </ul>
       ) : (
         <p className="note">このマップのタスクは追加していません。</p>
+      )}
+      {more.length > 0 && (
+        <div className="row">
+          <span className="field-name">ほかのマップのタスク</span>
+          {more.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                openMap(m.id);
+                go('raid');
+              }}
+            >
+              {m.name} {on(m.id).length}件
+            </button>
+          ))}
+        </div>
       )}
       {at && (at !== map || (exit && exit !== own)) && (
         <div className="row">

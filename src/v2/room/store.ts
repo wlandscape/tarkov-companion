@@ -56,6 +56,8 @@ export interface RoomState {
   held: boolean;
   /** This room may also see which tasks are finished. */
   finished: boolean;
+  /** The player has said whether accepted tasks are shown. */
+  asked: boolean;
   /** Own signals that are still standing. */
   signals: Signal[];
   problem: '' | 'full' | 'size';
@@ -71,6 +73,7 @@ const none: RoomState = {
   shown: [],
   held: false,
   finished: false,
+  asked: false,
   signals: [],
   problem: '',
 };
@@ -84,9 +87,10 @@ const savedSchema = z.object({
   shown: z.array(z.string()).catch([]),
   held: z.boolean().catch(false),
   finished: z.boolean().catch(false),
+  asked: z.boolean().catch(false),
 });
 const peopleSchema = z.object({ id: z.uuid(), people: z.array(z.unknown()) });
-type Choice = Pick<RoomState, 'shown' | 'held' | 'finished'>;
+type Choice = Pick<RoomState, 'shown' | 'held' | 'finished' | 'asked'>;
 
 /** What the tabs of one player tell each other, as it is not stored. */
 const wordSchema = z.object({
@@ -261,14 +265,15 @@ export class RoomStore {
       return false;
     }
     if (saved) {
-      const { shown, held, finished } = saved,
+      const { shown, held, finished, asked } = saved,
         now = this.state;
       if (
         held !== now.held ||
+        asked !== now.asked ||
         finished !== now.finished ||
         shown.join() !== now.shown.join()
       )
-        this.emit({ shown, held, finished });
+        this.emit({ shown, held, finished, asked });
     }
     return true;
   }
@@ -296,7 +301,7 @@ export class RoomStore {
   }
   /** Only after the player has chosen something here. */
   private save() {
-    const { code, self: id, shown, held, finished } = this.state;
+    const { code, self: id, shown, held, finished, asked } = this.state;
     this.kept = this.write(key, {
       code,
       id,
@@ -304,6 +309,7 @@ export class RoomStore {
       shown,
       held,
       finished,
+      asked,
     });
   }
   private savePeople() {
@@ -331,6 +337,7 @@ export class RoomStore {
       shown: [],
       held: tasks,
       finished: tasks,
+      asked: tasks,
     });
     this.save();
   };
@@ -347,9 +354,9 @@ export class RoomStore {
         return e && now - e.at < keep ? [[e.id, { ...e, heard: 0 }]] : [];
       }),
     );
-    const { code, id: self, shown, held, finished } = saved;
+    const { code, id: self, shown, held, finished, asked } = saved;
     this.state = none;
-    this.emit({ code, self, shown, held, finished });
+    this.emit({ code, self, shown, held, finished, asked });
     this.meet();
     void cipherOf(saved.code).then((cipher) => {
       if (visit !== this.visit) return;
@@ -444,7 +451,8 @@ export class RoomStore {
       return { shown: on ? [...rest, ...ids] : rest };
     }, self);
   /** Chooses whether accepted tasks outside the raid are sent as well. */
-  showHeld = (held: boolean) => this.choose(() => ({ held }), this.state.self);
+  showHeld = (held: boolean, self = this.state.self) =>
+    this.choose(() => ({ held, asked: true }), self);
   /** Chooses whether finished tasks are sent. */
   showFinished = (finished: boolean) =>
     this.choose(() => ({ finished }), this.state.self);

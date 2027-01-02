@@ -11,9 +11,11 @@ import {
 } from '../logic/plan';
 import { progressOf, setProgress } from '../logic/progress';
 import { statesOf, stateText, type State } from '../logic/unlock';
+import { AskHeld, Elsewhere, OtherMode, Reach } from '../room/Notes';
 import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
+import type { Book } from '../../types/raid';
 import type { Task } from '../types';
 import {
   Code,
@@ -35,6 +37,13 @@ import { GoalLine } from './GoalLine';
 import { Share } from './Share';
 import { ClearButton } from './Clear';
 import { ChosenSpots } from './Spots';
+
+/** A teammate works on this task. In a room, what is in the raid comes with the
+ *  plan of the group instead. */
+const workedOn = (book: Book, id: string) => {
+  const p = progressOf(book, id);
+  return p.status !== 'done' && (p.chosen || p.status === 'active');
+};
 
 /** Runs once for each press on a mark whose task is in the given list. */
 function useAsked(tasks: Task[], found: (index: number) => void) {
@@ -62,10 +71,7 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
     goals = goalsAt(task, map.id),
     others = task.goals.filter((g) => !goals.includes(g)),
     spots = spotsOn(task, map.id, book, status === 'done');
-  const with_ = app.state.friends.filter((m) => {
-    const p = progressOf(m.book, task.id);
-    return p.status !== 'done' && (p.chosen || p.status === 'active');
-  });
+  const with_ = app.state.friends.filter((m) => workedOn(m.book, task.id));
   return (
     <li
       ref={row}
@@ -116,7 +122,8 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
             </span>
             {with_.length > 0 && (
               <span className="with">
-                {with_.map((m) => m.name).join('、')}も対象
+                {with_.map((m) => m.name).join('、')}
+                {chosen || status === 'active' ? 'も対象' : 'が進行中'}
               </span>
             )}
           </span>
@@ -325,15 +332,17 @@ export function TaskTab() {
     const free = here.filter((t) => !progressOf(book, t.id).chosen);
     const has = (t: Task, s: string) => verdicts.get(t.id)?.state === s;
     const wanted = (t: Task) =>
-      state.friends.some((m) => {
-        const p = progressOf(m.book, t.id);
-        return p.chosen && p.status !== 'done';
-      });
+      state.friends.some(
+        (m) => workedOn(m.book, t.id) && belongsTo(t, mapId, m.book),
+      );
     return {
       chosen,
       active: free.filter((t) => has(t, 'active')).sort(byUse),
-      ready: free.filter((t) => has(t, 'ready') || has(t, 'open')).sort(byUse),
-      friends: free.filter((t) => wanted(t) && has(t, 'locked')),
+      // Otherwise they would be lost among all the others.
+      friends: free.filter((t) => wanted(t) && !has(t, 'active')).sort(byUse),
+      ready: free
+        .filter((t) => (has(t, 'ready') || has(t, 'open')) && !wanted(t))
+        .sort(byUse),
       locked: free.filter((t) => has(t, 'locked') && !wanted(t)).sort(byUse),
       done: catalog.tasks.filter(
         (t) =>
@@ -341,7 +350,11 @@ export function TaskTab() {
       ),
       anywhere: catalog.tasks.filter(
         (t) =>
-          has(t, 'active') && !belongsTo(t, mapId, book) && anywhere(t, book),
+          !belongsTo(t, mapId, book) &&
+          ((has(t, 'active') && anywhere(t, book)) ||
+            state.friends.some(
+              (m) => workedOn(m.book, t.id) && anywhere(t, m.book),
+            )),
       ),
     };
   }, [map, catalog, book, app.book, app.guests, verdicts, state.friends]);
@@ -444,6 +457,8 @@ export function TaskTab() {
           </div>
         </Dialog>
       )}
+      <AskHeld />
+      <OtherMode />
       <Group
         title="レイドに追加したタスク"
         tasks={lists.chosen.filter((t) => app.shownFor(t.id))}
@@ -454,7 +469,9 @@ export function TaskTab() {
         app.spots.size > 0 ||
         prefs.team.length > 0) && (
         <div className="row share">
-          {!app.live.code && (
+          {app.live.code ? (
+            <Reach />
+          ) : (
             <button type="button" onClick={() => share(true)}>
               <Share2 />
               仲間に共有する
@@ -463,6 +480,7 @@ export function TaskTab() {
           <ClearButton from="raid" />
         </div>
       )}
+      <Elsewhere />
       {sharing && <Share close={() => share(false)} />}
       {waiting.length > 0 && (
         <p className="note waiting">
@@ -499,7 +517,10 @@ export function TaskTab() {
       )}
       {!lists.chosen.length && !nothing && (
         <p className="note lead">
-          ボックスを選択すると、タスクをレイドに追加できます。「S12」などの番号は地図のアイコンと同じで、仲間の画面でも共通です。
+          {app.live.code
+            ? 'ボックスを選択すると、タスクをレイドに追加し、仲間の画面にも表示します。'
+            : 'ボックスを選択すると、タスクをレイドに追加できます。'}
+          「S12」などの番号は地図のアイコンと同じで、仲間の画面でも共通です。
           {lists.active.length > 1 && (
             <button
               type="button"
@@ -512,7 +533,7 @@ export function TaskTab() {
         </p>
       )}
       <Group title="受注中" tasks={lists.active} />
-      <Group title="仲間が追加したタスク" tasks={lists.friends} />
+      <Group title="仲間が進めているタスク" tasks={lists.friends} />
       <Group
         title={stateText[judged ? 'ready' : 'open']}
         tasks={lists.ready}
@@ -521,7 +542,7 @@ export function TaskTab() {
       <Group
         title="マップの指定がないタスク"
         tasks={lists.anywhere}
-        hint="受注中のタスクのうち、どのマップでも進められるものです。"
+        hint="自分か仲間が受注中のタスクのうち、どのマップでも進められるものです。"
         closed
       />
       <Group

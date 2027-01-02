@@ -2754,6 +2754,171 @@ it('keeps both kinds of tasks back from a room that was entered by a link', asyn
   }
 });
 
+/** What the notes about sharing say, without the gaps of the layout. */
+const notes = () =>
+  [...document.querySelectorAll('.ask, .share')].map(
+    (e) => e.textContent ?? '',
+  );
+const asks = '受注中のタスク1件は、仲間に表示されていません。';
+
+it('says that accepted tasks are kept back, and shows them after one press', async () => {
+  withTasks();
+  await open(relay.dial);
+  await screen.findByLabelText('second nameをレイドに追加する');
+  const bob = await friend(await room(false));
+  const theirs = () => bob.get().people[0]!.person;
+  try {
+    await waitFor(() => expect(bob.get().people).toHaveLength(1));
+    // Wherever tasks are accepted or looked up.
+    for (const at of ['#/raid', '#/friends/tasks', '#/tasks']) {
+      await visit(at);
+      const main = document.querySelector<HTMLElement>(
+        at === '#/raid' ? '.raid' : at === '#/tasks' ? '.browser' : '.room',
+      )!;
+      expect(within(main).getByText(asks)).toBeTruthy();
+    }
+    expect(theirs().held).toEqual([]);
+    press('仲間にも表示する');
+    await waitFor(() => expect(theirs().held).toEqual(['second']));
+    expect(screen.queryByText(asks)).toBeNull();
+    // Taken back, it is not asked again.
+    press(/^元に戻す：受注中のタスクを/);
+    await waitFor(() => expect(theirs().held).toEqual([]));
+    expect(screen.queryByText(asks)).toBeNull();
+    // Finished tasks are another matter.
+    expect(theirs().done).toBeNull();
+  } finally {
+    bob.leave();
+  }
+});
+it('does not ask again once accepted tasks are to stay private', async () => {
+  withTasks();
+  await open(relay.dial);
+  await screen.findByLabelText('second nameをレイドに追加する');
+  const code = await room(false);
+  // Alone, there is nobody who could miss them.
+  await visit('#/raid');
+  expect(screen.queryByText(asks)).toBeNull();
+  const bob = await friend(code);
+  try {
+    await screen.findByText(asks);
+    press('表示しない');
+    expect(screen.queryByText(asks)).toBeNull();
+    cleanup();
+    await open(relay.dial);
+    await screen.findByLabelText('second nameをレイドに追加する');
+    await screen.findByText('2人が接続中');
+    expect(screen.queryByText(asks)).toBeNull();
+    expect(bob.get().people[0]!.person.held).toEqual([]);
+    // The same can still be chosen with the others.
+    await visit('#/friends');
+    fireEvent.click(screen.getByLabelText(/受注中のタスクも共有する/));
+    await waitFor(() =>
+      expect(bob.get().people[0]!.person.held).toEqual(['second']),
+    );
+  } finally {
+    bob.leave();
+  }
+});
+it('lists what a friend works on, and tells of what they add', async () => {
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false));
+  try {
+    await visit('#/raid');
+    await screen.findByText('2人が接続中');
+    bob.say({ held: ['first'] });
+    const group = await screen.findByRole('button', {
+      name: /^仲間が進めているタスク/,
+    });
+    expect(group.closest('section')!.textContent).toMatch(
+      /first name.*Bobが進行中/,
+    );
+    // It is not listed twice.
+    expect(
+      screen.getAllByLabelText('first nameをレイドに追加する'),
+    ).toHaveLength(1);
+    await screen.findByText('Bobが受注中のタスク1件を共有しました。');
+    bob.say({ held: [], tasks: { first: [] } });
+    await screen.findByText(
+      'Bobが「first name」をレイドに追加しました。',
+      {},
+      {
+        timeout: 4000,
+      },
+    );
+    expect(notes().join()).toContain(
+      '追加したタスクと地点は、Bobの画面にも表示されます。',
+    );
+  } finally {
+    bob.leave();
+  }
+});
+it('finds a task of a friend that can be done on any map', async () => {
+  const data = raw();
+  const { hunt } = data.tasks.tasks as unknown as Record<
+    string,
+    { objectives: { targetNames: string[] }[] }
+  >;
+  hunt!.objectives[0]!.targetNames = ['savage'];
+  const usual = fetch;
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.endsWith('/tasks')
+      ? Response.json({ data: data.tasks })
+      : usual(input),
+  );
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false), { tasks: { hunt: [] } });
+  try {
+    await visit('#/raid');
+    // It is on no plan, as it belongs to no map.
+    const group = await screen.findByRole('button', {
+      name: /^マップの指定がないタスク/,
+    });
+    fireEvent.click(group);
+    expect(group.closest('section')!.textContent).toContain('Bobが進行中');
+  } finally {
+    bob.leave();
+  }
+});
+it('leads to the tasks of friends who are on another map or in another mode', async () => {
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false), { tasks: { first: [] } });
+  try {
+    await visit('#/raid');
+    await waitFor(() =>
+      expect(document.querySelectorAll('.task.chosen')).toHaveLength(1),
+    );
+    expect(notes().join()).not.toContain('ほかのマップ');
+    // This player opens another map.
+    fireEvent.click(document.querySelector('.picker-now')!);
+    const other = [
+      ...document.querySelectorAll<HTMLElement>('.picker-list button'),
+    ].find((b) => b.getAttribute('aria-current') !== 'true')!;
+    fireEvent.click(other);
+    expect(notes().join()).toContain(
+      '仲間がほかのマップに追加したタスクがあります。',
+    );
+    fireEvent.click(document.querySelector<HTMLElement>('.ask .row button')!);
+    await waitFor(() =>
+      expect(document.querySelectorAll('.task.chosen')).toHaveLength(1),
+    );
+    bob.say({ mode: 'pve', tasks: { first: [] } });
+    await waitFor(() =>
+      expect(notes().join()).toContain('BobはPvEを表示しています。'),
+    );
+    press('PvEに切り替える');
+    await waitFor(() =>
+      expect(document.querySelectorAll('.task.chosen')).toHaveLength(1),
+    );
+    expect(notes().join()).not.toContain('を表示しています。');
+  } finally {
+    bob.leave();
+  }
+});
+
 const pinAt = (i: number) => ({
   id: crypto.randomUUID(),
   x: 1,
