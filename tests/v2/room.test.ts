@@ -354,9 +354,13 @@ it('gives a room only what was chosen for it', async () => {
   // It lasts over a reload, and ends with the room.
   const again = new RoomStore(dial, () => a.disk);
   stops.push(again.start());
-  expect(again.get()).toMatchObject({ shown: ['route'], held: true });
+  expect(again.get()).toMatchObject({
+    shown: ['route'],
+    held: true,
+    asked: true,
+  });
   again.open(newCode());
-  expect(again.get()).toMatchObject({ shown: [], held: false });
+  expect(again.get()).toMatchObject({ shown: [], held: false, asked: false });
   // Another tab has changed it.
   const kept = JSON.parse(a.disk.kept.get(key)!) as object;
   a.disk.kept.set(key, JSON.stringify({ ...kept, shown: ['pin'] }));

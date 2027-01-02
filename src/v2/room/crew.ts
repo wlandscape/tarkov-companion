@@ -111,6 +111,7 @@ export function crewOf(
         if (here.length)
           plans[map.id] = { tasks: here.map((t) => t.id), at: p.at };
       }
+      const planned = new Set(Object.values(plans).flatMap((m) => m.tasks));
       return {
         ...p,
         name,
@@ -127,9 +128,12 @@ export function crewOf(
             ...blank(),
             pins: person.pins,
             routes: person.routes,
-            // Tasks in the raid come with the plan of the group.
+            // Tasks in the raid come with the plan of the group, unless they
+            // belong to no map.
             progress: Object.fromEntries(
-              Object.entries(book.progress).filter(([, v]) => !v.chosen),
+              Object.entries(book.progress).filter(
+                ([id, v]) => !v.chosen || !planned.has(id),
+              ),
             ),
           },
         },

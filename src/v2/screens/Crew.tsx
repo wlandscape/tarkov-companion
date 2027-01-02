@@ -8,6 +8,7 @@ import { choicesOf, thingsOn } from '../raid/things';
 import { standIn, standOf, standText, underWay } from '../room/crew';
 import type { MapInfo, Spot, Task } from '../types';
 import { Code, Segmented, TraderTag, Who } from '../ui/parts';
+import { AskHeld } from '../room/Notes';
 import { go } from '../ui/route';
 import { useSearch } from '../ui/useSearch';
 
@@ -93,6 +94,7 @@ export function CrewTasks() {
     );
   return (
     <>
+      <AskHeld />
       {!live.finished && (
         <p className="row">
           <span className="grow">

@@ -14,6 +14,7 @@ import {
   WikiLink,
 } from '../ui/parts';
 import { go } from '../ui/route';
+import { AskHeld } from '../room/Notes';
 import { useSearch } from '../ui/useSearch';
 import { Finished } from './Finished';
 import { Kappa } from './Kappa';
@@ -221,6 +222,7 @@ function List({ current }: { current?: Task }) {
           ))}
         </div>
       </div>
+      <AskHeld />
       <ul className="results">
         {list.slice(0, limit).map((t, i) => (
           <Fragment key={t.id}>

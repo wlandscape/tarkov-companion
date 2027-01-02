@@ -11,7 +11,10 @@ export function useNews(
   catalog: Catalog,
   notify: (text: string) => void,
 ) {
-  const last = useRef<Crewmate[]>([]);
+  const last = useRef<Crewmate[]>([]),
+    added = useRef(new Map<string, Set<string>>()),
+    soon = useRef(0);
+  useEffect(() => () => window.clearTimeout(soon.current), []);
   useEffect(() => {
     const before = last.current;
     last.current = crew;
@@ -28,6 +31,33 @@ export function useNews(
       // Whoever comes back may have changed a lot. That is not news.
       if (!was.online || !c.online) continue;
       const old = was.person;
+      const more = Object.keys(person.tasks).filter((id) => !(id in old.tasks));
+      if (more.length) {
+        added.current.set(
+          c.id,
+          new Set([...(added.current.get(c.id) ?? []), ...more]),
+        );
+        // Several are mostly added one after the other.
+        window.clearTimeout(soon.current);
+        soon.current = window.setTimeout(() => {
+          for (const c of last.current) {
+            const tasks = catalog.tasks.filter(
+              (t) =>
+                added.current.get(c.id)?.has(t.id) && t.id in c.person.tasks,
+            );
+            if (tasks.length)
+              notify(
+                c.name +
+                  'が' +
+                  (tasks.length > 1
+                    ? 'タスク' + tasks.length + '件'
+                    : '「' + tasks[0]!.name + '」') +
+                  'をレイドに追加しました。',
+              );
+          }
+          added.current.clear();
+        }, 1500);
+      }
       for (const s of person.signals)
         if (!old.signals.some((o) => o.id === s.id))
           notify(
@@ -39,6 +69,9 @@ export function useNews(
               s.floor +
               '）',
           );
+      const held = person.held.filter((id) => !(id in old.tasks)).length;
+      if (held && !old.held.length)
+        notify(c.name + 'が受注中のタスク' + held + '件を共有しました。');
       if (person.raid && !old.raid)
         notify(
           c.name + 'が' + title(person.raid.mapId) + 'のレイドを開始しました。',
