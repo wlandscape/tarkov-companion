@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Image as ImageIcon, X } from 'lucide-react';
+import { Check, Image as ImageIcon, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -287,7 +287,6 @@ export function WikiLink({ task }: { task: Task }) {
       aria-label={text + '：' + task.name}
     >
       {text}
-      <ExternalLink />
     </a>
   );
 }

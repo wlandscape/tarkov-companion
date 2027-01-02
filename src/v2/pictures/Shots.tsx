@@ -1,9 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  ImagePlus,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImagePlus } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../context';
 import { copy } from '../ui/copy';
@@ -179,7 +174,6 @@ export function Viewer({
         )}
         <a className="button" href={shot.link} target="_blank" rel="noreferrer">
           元のページを開く
-          <ExternalLink />
         </a>
       </div>
     </Dialog>

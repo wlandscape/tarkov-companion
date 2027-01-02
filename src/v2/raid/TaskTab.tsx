@@ -49,7 +49,7 @@ function useAsked(tasks: Task[], found: (index: number) => void) {
 export function TaskRow({ task, state }: { task: Task; state?: State }) {
   const app = useApp();
   // Teammates' tasks have their own state here, apart from the own records.
-  const { plan: book, map, put, warm, hot, picked, pick, look } = app;
+  const { plan: book, map, put, hot, picked, pick, look } = app;
   const [open, toggle] = useState(false),
     row = useRef<HTMLLIElement>(null);
   useAsked([task], () => toggle(true));
@@ -72,8 +72,7 @@ export function TaskRow({ task, state }: { task: Task; state?: State }) {
       className={
         'task' + (chosen ? ' chosen' : '') + (hot === task.id ? ' hot' : '')
       }
-      onPointerEnter={() => warm(task.id)}
-      onPointerLeave={() => warm('')}
+      data-warm={task.id}
     >
       <div className="task-head">
         <Pick

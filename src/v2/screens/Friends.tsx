@@ -16,7 +16,7 @@ export function Friends() {
   const connected = 'connection' in runtime && account;
   return (
     <section className="page">
-      <h1>仲間</h1>
+      <h1 className="hidden-text">仲間</h1>
       {remote ? (
         <InRoom />
       ) : (

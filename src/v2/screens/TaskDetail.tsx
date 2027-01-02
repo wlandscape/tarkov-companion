@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useApp } from '../context';
 import { progressOf } from '../logic/progress';
 import { Shots } from '../pictures/Shots';
@@ -81,13 +81,11 @@ export function TaskDetail({ task }: { task: Task }) {
           {task.wiki && (
             <a href={task.wiki} target="_blank" rel="noreferrer">
               wikiwiki.jpで開く
-              <ExternalLink />
             </a>
           )}
           {task.wikiEn && (
             <a href={task.wikiEn} target="_blank" rel="noreferrer">
               英語版Wikiで開く
-              <ExternalLink />
             </a>
           )}
         </p>

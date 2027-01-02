@@ -356,7 +356,7 @@ it('shows all floors of Factory side by side until one is chosen', async () => {
   const floor = screen.getByLabelText<HTMLSelectElement>('階');
   expect([floor.value, floor.selectedOptions[0]!.text]).toEqual([
     '',
-    '全階を並べて表示',
+    '並べて表示',
   ]);
   // Both are at the same place, each on the drawing of its floor.
   const [[first], [second]] = [placed('集合場所1F'), placed('集合場所2F')];
@@ -376,7 +376,7 @@ it('shows all floors of Factory side by side until one is chosen', async () => {
   fireEvent.click(screen.getByRole('switch', { name: '全階を並べて表示' }));
   expect([prefs().sheets, titles()]).toEqual([false, []]);
   expect(placed('集合場所1F')).toEqual(placed('集合場所2F'));
-  expect(floor.selectedOptions[0]!.text).toBe('全階を重ねて表示');
+  expect(floor.selectedOptions[0]!.text).toBe('重ねて表示');
 });
 it('offers the same floors whatever is switched on', async () => {
   pinsOn(factory, 0, 0, ['1F']);
@@ -386,8 +386,8 @@ it('offers the same floors whatever is switched on', async () => {
     offered = () => [...floor.options].map((o) => o.text);
   const all = offered();
   expect(all).toEqual([
-    '全階を並べて表示',
-    '全階を重ねて表示',
+    '並べて表示',
+    '重ねて表示',
     ...['B1', '1F', '2F', '3F'],
   ]);
   const choose = (value: string) =>
@@ -483,6 +483,20 @@ it('shows every floor of a building beside the map', async () => {
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(titles()).toEqual([]);
 });
+it('points at a task on the map only while the pointer is on its row', async () => {
+  await open();
+  const row = () =>
+    [...document.querySelectorAll<HTMLElement>('.task')].find((e) =>
+      e.textContent.includes('first name'),
+    )!;
+  await ready();
+  fireEvent.pointerOver(row());
+  expect(row().className).toContain('hot');
+  // The row moves to another list, without the pointer ever leaving it.
+  fireEvent.click(row().querySelector('.pick')!);
+  fireEvent.pointerOver(document.querySelector('.top')!);
+  expect(document.querySelectorAll('.hot')).toHaveLength(0);
+});
 it('closes what is below the ground and brings it back', async () => {
   localStorage[localKey('prefs', 'regular')] = JSON.stringify({
     ...defaultPrefs,
@@ -492,7 +506,7 @@ it('closes what is below the ground and brings it back', async () => {
   await waitFor(() => expect(titles()).toHaveLength(5));
   const floor = screen.getByLabelText<HTMLSelectElement>('階'),
     now = () => floor.selectedOptions[0]!.text;
-  expect(now()).toBe('地上と地下を並べて表示');
+  expect(now()).toBe('地上と地下');
   press('地下の図を閉じる');
   expect([now(), titles()]).toEqual(['地上のみ', []]);
   press(/^元に戻す/);
@@ -518,8 +532,8 @@ it('calls the map with the inside drawn into it what it is', async () => {
   await waitFor(() => expect(titles().length).toBeGreaterThan(0));
   const floor = screen.getByLabelText<HTMLSelectElement>('階');
   expect([...floor.options].slice(0, 2).map((o) => o.text)).toEqual([
-    '屋外と屋内を並べて表示',
-    '屋外と屋内を重ねて表示',
+    '並べて表示',
+    '重ねて表示',
   ]);
 });
 it('gives each way up the same number below the ground and above', async () => {
@@ -1348,7 +1362,7 @@ it('keeps lists, exit and clock within reach during a raid', async () => {
   const start = saved().start!;
   press('−1分');
   expect(saved().start).toBe(start - 60000);
-  press('＋1分');
+  press('+1分');
   expect(saved().start).toBe(start);
   fireEvent.change(screen.getByLabelText('脱出地点'), {
     target: { value: 'Crossroads' },

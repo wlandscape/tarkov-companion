@@ -89,11 +89,16 @@ export default defineConfig((env) => {
             'dist/v2/THIRD_PARTY_LICENSES.md',
             '\n## tarkov-dev, floor heights and map positions (MIT)\n\n' +
               readFileSync('src/v2/map/tarkov-dev-LICENSE.txt', 'utf8') +
-              '\n## IBM Plex Sans JP, web font (OFL-1.1)\n\n' +
-              readFileSync(
-                'node_modules/@fontsource/ibm-plex-sans-jp/LICENSE',
-                'utf8',
-              ),
+              ['Chakra Petch', 'IBM Plex Sans JP']
+                .map(
+                  (font) =>
+                    `\n## ${font}, web font (OFL-1.1)\n\n` +
+                    readFileSync(
+                      `node_modules/@fontsource/${font.toLowerCase().replaceAll(' ', '-')}/LICENSE`,
+                      'utf8',
+                    ),
+                )
+                .join(''),
           );
         },
       },

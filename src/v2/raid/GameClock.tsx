@@ -32,7 +32,7 @@ export function GameClock() {
       {times.map((t, i) => (
         <b key={i} className={live || i === side ? undefined : 'other'}>
           <Sky at={t} />
-          {timeText(t)}
+          <span>{timeText(t)}</span>
         </b>
       ))}
     </span>

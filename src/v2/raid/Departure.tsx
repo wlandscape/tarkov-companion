@@ -1,4 +1,4 @@
-import { ExternalLink, MapPin, Timer } from 'lucide-react';
+import { MapPin, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useApp } from '../context';
 import { placesOf } from '../logic/codes';
@@ -176,7 +176,7 @@ export function RaidHead() {
             title="ゲーム内の残り時間に合わせます"
             onClick={() => shift(1)}
           >
-            ＋1分
+            +1分
           </button>
         </span>
       </div>
@@ -198,7 +198,7 @@ export function RaidHead() {
 
 /** One goal in a raid, short enough to be read at a glance from the game. */
 function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
-  const { map, plan, show, warm, pick } = useApp();
+  const { map, plan, show, pick } = useApp();
   const [turn, next] = useState(0);
   const letters = placesOf(task, map!.id);
   const spots = goal.spots.filter((s) => s.mapId === map!.id);
@@ -208,7 +208,6 @@ function LiveGoal({ task, goal }: { task: Task; goal: Goal }) {
   // Only a few places get a button each; more of them take turns on one.
   const many = places.length > 4;
   const look = (spot: (typeof spots)[number]) => {
-    warm(task.id);
     pick(task.id);
     show(spot, 'task');
   };
@@ -317,7 +316,6 @@ export function Running() {
                   title="場所の画像を見る（英語版Wiki）"
                 >
                   画像
-                  <ExternalLink />
                 </a>
               )}
               <WikiLink task={t} />

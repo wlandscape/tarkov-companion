@@ -402,9 +402,11 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
             }
           >
             {!(sheet && Object.keys(sheet.sheet.sections ?? {}).length > 1) && (
-              <option value="">{stage.folds?.side ?? 'すべての階'}</option>
+              <option value="">{stage.folds?.short[0] ?? 'すべての階'}</option>
             )}
-            {stage.folds && <option value={stacked}>{stage.folds.flat}</option>}
+            {stage.folds && (
+              <option value={stacked}>{stage.folds.short[1]}</option>
+            )}
             {stage.floors.map((f) => {
               const n = stage.perFloor.get(f);
               return (

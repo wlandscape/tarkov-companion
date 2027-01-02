@@ -43,7 +43,6 @@ function Numbers({
   /** What pressing a number does, for people who hear the page. */
   does: string;
 }) {
-  const { warm } = useApp();
   return (
     <div className="numbers">
       {list.map((s) => {
@@ -56,8 +55,7 @@ function Numbers({
             className={s.kind}
             aria-checked={on(id)}
             aria-label={'隠しスタッシュ' + s.n + '（' + s.title + '）' + does}
-            onPointerEnter={() => warm(id)}
-            onPointerLeave={() => warm('')}
+            data-warm={id}
             onClick={() => press(id, !on(id))}
           >
             {s.n}
@@ -71,7 +69,7 @@ const stashesOf = (choices: Choice[]) => choices.flatMap((c) => c.stash ?? []);
 
 /** Places, keys and enemies of the raid, below its tasks. */
 export function ChosenSpots() {
-  const { putSpots, ownSpots, shownSpots, warm } = useApp();
+  const { putSpots, ownSpots, shownSpots } = useApp();
   const choices = useChoices().filter((c) => shownSpots.has(c.id)),
     things = choices.filter((c) => c.thing),
     stashes = stashesOf(choices);
@@ -81,19 +79,11 @@ export function ChosenSpots() {
       <h3>レイドに追加した地点</h3>
       <ul>
         {things.map((c) => (
-          <li
-            className="item"
-            key={c.id}
-            onPointerEnter={() => warm(c.id)}
-            onPointerLeave={() => warm('')}
-          >
+          <li className="item" key={c.id} data-warm={c.id}>
             <Pick
               name={c.title}
               on={ownSpots.has(c.id)}
-              change={(on) => {
-                if (!on) warm('');
-                putSpots([c.id], on);
-              }}
+              change={(on) => putSpots([c.id], on)}
             />
             <Sign thing={c.thing!} />
             <Name choice={c} />
@@ -106,10 +96,7 @@ export function ChosenSpots() {
           <Numbers
             list={stashes}
             on={(id) => ownSpots.has(id)}
-            press={(id, on) => {
-              if (!on) warm('');
-              putSpots([id], on);
-            }}
+            press={(id, on) => putSpots([id], on)}
             does="をレイドに追加する"
           />
         </>

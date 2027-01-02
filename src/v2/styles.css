@@ -1,49 +1,83 @@
+/*
+ * The look follows the screens of the game: nearly black grounds, ivory text,
+ * square frames, thin large numbers, and ivory for whatever is selected.
+ *
+ * Type    s 14/20  names of controls, details, everything in tables
+ *         m 16/24  what the player reads first: tasks, goals, places
+ *         l 20/28  the subject of a screen or of a panel
+ *         xl 40/40 the clock of a running raid
+ *         On the map only: tag 12/16 and count 10/12 for what sits at a mark,
+ *         and names in s with a line of 16, as each name hides some map.
+ *         A size always comes with its line. Paragraphs have 24 to a line.
+ * Weight  400. 500 for headings and for what is selected. 300 for the clock.
+ * Space   1 and 2 for hairlines, otherwise multiples of 4. Buttons have 16 at
+ *         the sides, 12 in a row of them. Fields have 12, panels 16. The space
+ *         inside a frame is never larger than the space around it.
+ * Frames  Only around what can be pressed or filled in, and around what lies
+ *         on the map. Frames, bars and tags are square, controls have 2, marks
+ *         on the map 3. Round are people, places of one's own, and switches.
+ * Yellow  The main action and the open tab.
+ *
+ * tests/v2/style.test.ts checks these rules.
+ */
 :root {
   color-scheme: dark;
   /* Firefox would draw white bars in some systems. */
   scrollbar-color: var(--edge) transparent;
-  --ground: #101516;
-  --panel: #171d1f;
-  --raised: #20282a;
-  --field: #121819;
-  --line: #30393b;
-  --edge: #4c5a5d;
-  --text: #eef1f0;
-  --soft: #a3b1b5;
-  --faint: #8b9a9e;
+  --ground: #0d0e0d;
+  --panel: #161715;
+  --raised: #20211d;
+  --field: #0b0c0b;
+  --line: #2d2e29;
+  --edge: #64655a;
+  --text: #dddbcd;
+  --soft: #a9a898;
+  --faint: #8b8a79;
   --accent: #efc374;
-  --on-accent: #161a1b;
-  --active: #eef1f0;
+  --on-accent: #161715;
+  --active: #dddbcd;
   --ready: #9cc8e0;
   --done: #82d2b4;
   --bad: #f29a88;
-  /* A pressed button, and the ground of all buttons. */
-  --picked: #47565a;
-  --button: #293437;
+  /* The ground of all buttons, below the pointer, and once selected. */
+  --button: #282924;
+  --hover: #34352f;
+  --picked: #cbc8b4;
+  --on-picked: #161715;
   --pressed: #d8ad60;
   --alarm: #33201c;
   /* On the map: behind names, around marks, and behind a dialog. */
-  --shade: rgb(16 21 22 / 0.88);
+  --shade: rgb(13 14 13 / 0.84);
   --scrim: #0009;
   --stash: #d8bd8c;
-  --radius: 6px;
-  --target: 34px;
-  /*
-   * One typeface in two weights, 400 and 600, and four sizes: 12 for details
-   * and names on the map, 14 for text, 16 and 20 for headings. Only the clock
-   * of a running raid is larger. Spaces are 4, 8, 12, 16 or 24.
-   *
-   * A line around something means that it can be filled in. Buttons have a
-   * ground instead. Yellow stands for the main action and for the open tab.
-   */
+  --radius: 2px;
+  --mark-radius: 3px;
+  --target: 36px;
+  --type-s: 14px;
+  --line-s: 20px;
+  --type-m: 16px;
+  --line-m: 24px;
+  --type-l: 20px;
+  --line-l: 28px;
+  --type-xl: 40px;
+  --line-xl: 40px;
+  --type-tag: 12px;
+  --line-tag: 16px;
+  --type-count: 10px;
+  --line-count: 12px;
+  --line-read: 24px;
+  --line-name: 16px;
   font-family:
-    'IBM Plex Sans JP', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', Meiryo,
-    sans-serif;
-  --small: 12px;
-  --large: 16px;
-  --title: 20px;
-  font-size: 14px;
-  line-height: 1.55;
+    'Chakra Petch', 'IBM Plex Sans JP', 'Yu Gothic UI', 'Hiragino Sans',
+    'Noto Sans JP', Meiryo, sans-serif;
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+  /* Brackets and kana without the empty half, and a little air between
+     Japanese and Latin letters. Paragraphs keep their even grid. */
+  font-feature-settings: 'palt';
+  /* Lines end between phrases, where the browser knows them. */
+  word-break: auto-phrase;
+  text-autospace: normal;
   color: var(--text);
   background: var(--ground);
   -webkit-text-size-adjust: 100%;
@@ -85,35 +119,47 @@ ol {
   padding: 0;
   list-style: none;
 }
-h1 {
-  font-size: var(--title);
-  line-height: 1.35;
-}
+h1,
 h2 {
-  font-size: var(--large);
-  line-height: 1.4;
+  font-size: var(--type-l);
+  line-height: var(--line-l);
 }
 h3,
-h4 {
-  font-size: 1rem;
-}
+h4,
 small {
-  font-size: var(--small);
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+}
+h1,
+h2,
+h3,
+h4,
+b,
+strong {
+  font-weight: 500;
+}
+p,
+.note {
+  max-width: 40em;
+  line-height: var(--line-read);
+  font-feature-settings: normal;
+  text-wrap: pretty;
 }
 a {
   color: var(--accent);
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
 }
 svg:not(.leaflet-zoom-animated) {
   width: 16px;
   height: 16px;
   flex: none;
-  stroke-width: 1.75;
+  stroke-width: 1.5;
 }
 .glyph {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -134,11 +180,11 @@ button,
   justify-content: center;
   gap: 8px;
   min-height: var(--target);
-  padding: 4px 12px;
+  padding: 4px 16px;
   border-radius: var(--radius);
   color: var(--text);
   font: inherit;
-  line-height: 1.3;
+  line-height: var(--line-s);
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -159,7 +205,7 @@ button,
       [aria-checked='true']
     ),
   .button:hover {
-    background: var(--picked);
+    background: var(--hover);
   }
 }
 button:active:not(:disabled) {
@@ -185,13 +231,17 @@ main:focus-visible {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 .primary:active:not(:disabled) {
   background: var(--pressed);
 }
 .danger {
   color: var(--bad);
+}
+.plain,
+.link {
+  border-inline-width: 0;
 }
 .quiet,
 .plain,
@@ -210,7 +260,7 @@ main:focus-visible {
   color: var(--accent);
   text-align: start;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 @media (pointer: coarse) {
   .link {
@@ -224,14 +274,15 @@ main:focus-visible {
 }
 [aria-pressed='true'] {
   background: var(--picked);
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--on-picked);
 }
 input,
 select,
 textarea {
   min-height: var(--target);
   width: 100%;
-  padding: 4px 8px;
+  padding: 4px 12px;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--field);
@@ -243,7 +294,8 @@ textarea {
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: var(--type-m);
+    line-height: var(--line-m);
   }
 }
 textarea {
@@ -299,10 +351,7 @@ input[type='range'] {
   accent-color: var(--accent);
 }
 input[type='file'] {
-  padding: 4px;
-}
-input[type='number'] {
-  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
 }
 label {
   display: grid;
@@ -338,6 +387,9 @@ legend,
   margin-bottom: 4px;
   color: var(--soft);
 }
+.row > .field-name {
+  margin: 0;
+}
 .stack,
 .page,
 .page section,
@@ -370,7 +422,7 @@ legend,
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 8px;
+  gap: 12px 8px;
 }
 .fields > * {
   flex: 1 1 120px;
@@ -381,7 +433,6 @@ legend,
 }
 .note {
   color: var(--soft);
-  font-size: var(--small);
 }
 [role='alert'] {
   color: var(--bad);
@@ -397,7 +448,6 @@ legend,
 .segmented {
   display: inline-flex;
   max-width: 100%;
-  border-radius: var(--radius);
   border: 0;
   background: var(--button);
 }
@@ -408,13 +458,13 @@ legend,
   background: none;
   color: var(--soft);
   white-space: nowrap;
-  border-radius: var(--radius);
+  border-radius: 0;
   min-height: var(--target);
 }
 .segmented button[aria-pressed='true'] {
   background: var(--picked);
-  color: var(--text);
-  font-weight: 600;
+  color: var(--on-picked);
+  font-weight: 500;
 }
 /* A finger needs more room than the visible box. */
 .tick {
@@ -461,9 +511,9 @@ legend,
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: 1.5px;
+  font-weight: 500;
+  line-height: var(--line-tag);
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 .wordmark svg {
@@ -475,10 +525,7 @@ legend,
   display: block;
   color: var(--soft);
   font-style: normal;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: 1.65px;
-  font-size: var(--small);
+  line-height: var(--line-tag);
 }
 .top nav {
   display: flex;
@@ -501,7 +548,7 @@ legend,
 .top nav a[aria-current] {
   border-bottom-color: var(--accent);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .status {
   display: flex;
@@ -514,18 +561,17 @@ legend,
   align-items: center;
   gap: 8px;
   min-height: var(--target);
-  border-radius: var(--radius);
-  font-size: var(--large);
-  font-weight: 600;
+  font-size: var(--type-m);
+  font-weight: 500;
   text-decoration: none;
   border: 0;
   background: none;
   padding: 0 4px;
   color: var(--soft);
+  line-height: var(--line-m);
 }
 .timer .remaining {
-  min-width: 2.7em;
-  text-align: end;
+  min-width: calc(4ch + 0.3em);
 }
 .status .square {
   margin-inline: -8px;
@@ -533,7 +579,6 @@ legend,
 }
 .save {
   color: var(--soft);
-  font-size: var(--small);
   white-space: nowrap;
 }
 a.save {
@@ -574,7 +619,7 @@ a.save:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .access em {
   font-style: normal;
@@ -593,9 +638,8 @@ a.save:hover {
 }
 progress {
   width: min(320px, 100%);
-  height: 6px;
+  height: 4px;
   border: 0;
-  border-radius: 3px;
   background: var(--raised);
   overflow: hidden;
 }
@@ -625,16 +669,16 @@ progress::-moz-progress-bar {
   grid-column: 1 / -1;
   align-items: flex-start;
   gap: 16px;
-  padding: 4px 16px 4px 8px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
 .kit-head {
   flex: none;
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .kit-head span {
   color: var(--soft);
@@ -650,12 +694,12 @@ progress::-moz-progress-bar {
 .kit-list ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 16px;
+  gap: 0 24px;
 }
 .kit-list li {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-height: 28px;
 }
 .kit-list label {
@@ -668,11 +712,10 @@ progress::-moz-progress-bar {
   color: var(--faint);
 }
 .kit-list .code {
-  margin: 0 0 0 4px;
+  margin: 0;
 }
 .kit-title {
   color: var(--soft);
-  font-size: var(--small);
 }
 @media (min-width: 1600px) {
   .raid.live:not(.folded) {
@@ -714,15 +757,15 @@ progress::-moz-progress-bar {
   justify-items: start;
   gap: 0 12px;
   width: 100%;
-  padding: 8px 16px;
+  padding: 12px 16px;
   border: 0;
   border-radius: 0;
   background: none;
   text-align: start;
 }
 .picker-now strong {
-  font-size: var(--title);
-  line-height: 1.3;
+  font-size: var(--type-l);
+  line-height: var(--line-l);
 }
 .picker-now small {
   grid-row: 2;
@@ -753,7 +796,7 @@ progress::-moz-progress-bar {
   z-index: 1200;
   inset-inline: 0;
   top: 100%;
-  height: calc(100dvh - 113px);
+  height: calc(100dvh - 124px);
   overflow-y: auto;
   border-bottom: 1px solid var(--edge);
   background: var(--panel);
@@ -761,8 +804,9 @@ progress::-moz-progress-bar {
 .picker-list h2 {
   padding: 16px 16px 4px;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
+  font-size: var(--type-s);
+  line-height: var(--line-s);
 }
 .picker-list li button {
   display: grid;
@@ -788,13 +832,17 @@ progress::-moz-progress-bar {
   grid-row: 1;
   color: var(--soft);
 }
+.picker-list strong {
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+  font-weight: 400;
+}
 .map-counts {
   display: flex;
   flex-wrap: wrap;
   grid-column: 1 / 3;
   gap: 0 16px;
   color: var(--soft);
-  font-size: var(--small);
 }
 .state-active {
   color: var(--active);
@@ -810,12 +858,12 @@ progress::-moz-progress-bar {
 }
 .tabs {
   display: flex;
-  padding: 0 8px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
 }
 .tabs button {
   flex: 1 1 auto;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 4px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -827,15 +875,14 @@ progress::-moz-progress-bar {
 .tabs button[aria-selected='true'] {
   border-bottom-color: var(--accent);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .tabs span {
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
 .group {
-  padding: 16px 16px 0;
+  padding: 24px 16px 0;
 }
 .group > h3 {
   margin-bottom: 4px;
@@ -847,12 +894,11 @@ progress::-moz-progress-bar {
   padding: 0;
   border: 0;
   background: none;
-  font-weight: 600;
+  font-weight: 500;
 }
 .group > h3 > button span {
   color: var(--soft);
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .group > h3 .turn {
   margin-inline-start: auto;
@@ -864,7 +910,7 @@ progress::-moz-progress-bar {
 .group > .row,
 .group > button,
 .group > label,
-.group > .row + .note {
+.group > :is(.row, button) + .note {
   margin-top: 8px;
 }
 .lead {
@@ -883,27 +929,27 @@ progress::-moz-progress-bar {
 .finder {
   display: grid;
   gap: 8px;
-  margin: 12px 16px 0;
+  margin: 16px 16px 0;
 }
 .finder .fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
+  gap: 8px;
 }
 .finder .pairs {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 .lead,
 .setup {
-  margin-top: 12px;
+  margin-top: 16px;
   background: none;
 }
 .setup {
   display: grid;
-  gap: 8px;
-  padding: 16px 16px;
+  gap: 12px;
+  padding: 0 16px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--raised);
 }
 .more {
   width: 100%;
@@ -911,6 +957,8 @@ progress::-moz-progress-bar {
 }
 .task {
   border-top: 1px solid var(--line);
+  margin-inline: -16px;
+  padding-inline: 16px;
 }
 .task.hot {
   background: var(--raised);
@@ -922,17 +970,18 @@ progress::-moz-progress-bar {
 }
 .pick {
   position: relative;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   margin-top: 8px;
   padding: 0;
   flex: none;
   border-color: var(--faint);
   background: var(--field);
   color: var(--on-accent);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--type-s);
+  font-weight: 500;
+  line-height: var(--line-s);
 }
 .pick[aria-checked='true'] {
   border-color: var(--accent);
@@ -940,7 +989,7 @@ progress::-moz-progress-bar {
 }
 .pick::after {
   position: absolute;
-  inset: -9px -6px -9px -10px;
+  inset: -8px -4px -8px -8px;
   content: '';
 }
 .task-name {
@@ -952,39 +1001,74 @@ progress::-moz-progress-bar {
   border: 0;
   background: none;
   text-align: start;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+.task .task-name:hover {
+  background: none;
 }
 .task-name .turn {
   margin-top: 4px;
   color: var(--faint);
 }
+/* Details keep their size below and beside a name. */
+.wiki,
+.trader,
+.guest,
+.who,
+.kinds,
+.task-mark,
+.hours,
+.with,
+.kind,
+.role,
+.goal-place,
+.goal-need,
+.goal-notes,
+.where,
+.why,
+.terms,
+.start span,
+.goal-text .link,
+.result-info,
+.reason,
+.state,
+.hour-state {
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+}
 .task-name > .grow {
   display: grid;
-  gap: 2px;
+}
+/* The second line of a long name begins below the name, not below the code. */
+.task-name > .grow > span:first-child,
+.task-name .with {
+  padding-inline-start: 48px;
+}
+.task-name > .grow > span:first-child > .code {
+  margin-inline-start: -48px;
 }
 .chosen .task-name > .grow {
-  font-weight: 600;
+  font-weight: 500;
 }
 .wiki {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   min-height: 32px;
   flex: none;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
-  text-decoration: none;
-}
-.wiki svg {
-  width: 13px;
-  height: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
 }
 .wiki:hover {
   color: var(--accent);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 .task-head > .wiki {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .pictures {
   display: flex;
@@ -1020,7 +1104,6 @@ progress::-moz-progress-bar {
   align-content: start;
   gap: 4px;
   min-width: 0;
-  font-size: var(--small);
   overflow-wrap: anywhere;
 }
 .shot {
@@ -1055,7 +1138,7 @@ svg.sketch.sketch {
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background: #12181a;
+  background: var(--ground);
 }
 /* As dim as the map itself. */
 .sketch image {
@@ -1063,7 +1146,7 @@ svg.sketch.sketch {
 }
 .sketch text {
   fill: #fff;
-  stroke: #12181a;
+  stroke: var(--ground);
   paint-order: stroke;
   text-anchor: middle;
 }
@@ -1075,11 +1158,11 @@ svg.sketch.sketch {
   stroke: #fff;
 }
 .sketch .here circle:first-child {
-  stroke: #12181a;
+  stroke: var(--ground);
 }
 .sketch .here circle:last-child {
   fill: #fff;
-  stroke: #12181a;
+  stroke: var(--ground);
 }
 .sketch .measure path {
   fill: none;
@@ -1091,7 +1174,6 @@ svg.sketch.sketch {
 .shot-lost {
   padding: 8px;
   color: var(--bad);
-  font-size: var(--small);
   font-weight: 400;
 }
 .shot-source {
@@ -1124,39 +1206,33 @@ svg.sketch.sketch {
   white-space: nowrap;
   color: var(--soft);
   font-weight: 400;
-  font-size: var(--small);
 }
 .code {
   display: inline-grid;
-  place-items: center;
-  min-width: 34px;
-  height: 21px;
-  padding: 0 4px;
+  place-items: center start;
+  min-width: 40px;
+  height: var(--line-m);
+  padding: 0;
   flex: none;
   margin-inline-end: 8px;
-  border-radius: 4px;
-  color: var(--text);
-  font-size: var(--small);
-  font-weight: 600;
+  color: var(--soft);
+  font-weight: 500;
   line-height: 1;
-  vertical-align: 1px;
-  background: var(--button);
+  vertical-align: top;
+  font-size: var(--type-s);
 }
 /* A task in the raid looks like its tag on the map. */
 .code.on {
   border: 2px solid var(--text);
   background: var(--text);
   color: var(--on-accent);
+  place-items: center;
+  padding: 0 4px;
 }
 .guest {
   margin-inline-start: 8px;
-  padding: 0 4px;
-  border-radius: 4px;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
-  border: 0;
-  background: var(--button);
 }
 .people {
   white-space: nowrap;
@@ -1172,7 +1248,6 @@ svg.sketch.sketch {
   min-width: 0;
   max-width: 100%;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
 }
 .who > b {
@@ -1185,13 +1260,13 @@ svg.sketch.sketch {
 .who > b,
 .mark-people > b {
   min-width: 16px;
-  padding: 2px 3px;
-  border-radius: 4px;
+  padding: 0 4px;
+  border-radius: 0;
   background: var(--button);
   color: var(--on-accent);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
+  font-size: var(--type-tag);
+  font-weight: 500;
+  line-height: var(--line-tag);
   text-align: center;
 }
 .person-filter {
@@ -1254,7 +1329,6 @@ dialog .plan-text {
 .stash-look > svg {
   width: 100%;
   height: auto;
-  border-radius: var(--radius);
 }
 .stash-look figcaption > span {
   display: block;
@@ -1265,13 +1339,11 @@ dialog .plan-text {
   flex-wrap: wrap;
   gap: 0 12px;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
 }
 .kinds b {
   margin-inline-start: 4px;
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .needs {
   color: var(--text);
@@ -1279,32 +1351,29 @@ dialog .plan-text {
 .task-mark {
   margin-inline-start: 8px;
   color: var(--faint);
-  font-size: var(--small);
   font-weight: 400;
 }
 /* A raid at the wrong time of day cannot advance the task at all. */
 .hours {
   color: var(--text);
-  font-size: var(--small);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 :is(.goal-text, .live-text) .hours {
   margin-inline-start: 8px;
 }
 .with {
-  font-size: var(--small);
   font-weight: 400;
   color: var(--text);
 }
 .task-body {
-  padding: 0 0 16px 37px;
+  padding: 0 0 16px 36px;
 }
 .task-body .row {
   margin-top: 8px;
 }
 .live-task {
-  padding: 8px 16px 8px;
+  padding: 16px;
 }
 .live-task + .live-task {
   border-top: 1px solid var(--line);
@@ -1312,46 +1381,43 @@ dialog .plan-text {
 .live-task h3 {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--large);
-  line-height: 1.35;
+  gap: 12px;
+  font-size: var(--type-l);
+  line-height: var(--line-l);
 }
 .live-task .code {
-  min-width: 42px;
-  height: 27px;
+  min-width: 40px;
+  height: var(--line-m);
   margin: 0;
-  font-size: var(--large);
 }
 .live-goal {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 2px 8px;
+  gap: 0 12px;
   align-items: start;
   padding: 8px 0;
-  font-size: var(--large);
-  line-height: 1.45;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .live-places {
   display: grid;
   grid-template-columns: repeat(2, auto);
   gap: 4px;
   justify-content: start;
-  min-width: 42px;
+  min-width: 40px;
 }
 .live-places button {
-  min-width: 42px;
-  min-height: 27px;
+  min-width: 28px;
+  min-height: 24px;
   padding: 0 8px;
   gap: 4px;
-  font-size: var(--large);
-  font-weight: 600;
+  font-weight: 500;
 }
 .live-places button:only-child {
   grid-column: 1 / -1;
 }
 .live-places small {
-  font-size: var(--small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .live-goal > div > span {
   margin-inline-end: 12px;
@@ -1359,9 +1425,6 @@ dialog .plan-text {
 .live-goal .live-text {
   display: block;
   margin: 0;
-}
-.live-goal :is(.goal-need, .goal-notes) {
-  font-size: 1rem;
 }
 .live-goal.met {
   padding: 2px 0;
@@ -1396,7 +1459,7 @@ dialog .plan-text {
 }
 .goal {
   display: grid;
-  grid-template-columns: 34px 1fr auto;
+  grid-template-columns: 40px 1fr auto;
   gap: 4px 8px;
   padding: 8px 0;
 }
@@ -1405,12 +1468,13 @@ dialog .plan-text {
 }
 .kind {
   color: var(--soft);
-  font-size: var(--small);
+  padding-top: 2px;
 }
 .goal-text {
   display: grid;
-  gap: 4px;
   justify-items: start;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .goal em,
 .live-goal em,
@@ -1420,14 +1484,9 @@ dialog .plan-text {
 }
 .role {
   margin-inline-end: 8px;
-  font-size: var(--small);
 }
 .goal-notes {
-  font-size: var(--small);
   color: var(--text);
-}
-.goal-need {
-  font-size: var(--small);
 }
 .goal-need b {
   display: inline-block; /* The word stays in one piece. */
@@ -1464,8 +1523,8 @@ dialog .plan-text {
 .counter output {
   min-width: 46px;
   text-align: center;
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
+  font-size: var(--type-s);
+  line-height: var(--line-s);
 }
 .counter.wide {
   gap: 8px;
@@ -1479,16 +1538,28 @@ dialog .plan-text {
   gap: 12px;
   padding: 8px 0;
   border-top: 1px solid var(--line);
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+.item :is(.row, details) {
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+}
+/* In the middle of the first line. */
+:is(.item, .goal, .live-goal) > .tick {
+  margin-top: 2px;
 }
 .item > .square,
 .item > .quiet {
-  margin-block: -6px;
+  margin-block: -8px;
 }
 .item .plain {
   display: grid;
   min-height: 0;
   padding: 0;
-  gap: 1px;
+  gap: 0;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .item small {
   color: var(--soft);
@@ -1505,7 +1576,6 @@ dialog .plan-text {
   gap: 2px;
   margin-top: 4px;
   color: var(--soft);
-  font-size: var(--small);
 }
 .why > span {
   display: flex;
@@ -1548,7 +1618,6 @@ summary {
 .number {
   min-width: 18px;
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 .pin-dot {
@@ -1558,8 +1627,8 @@ summary {
 }
 .departure {
   display: grid;
-  gap: 8px;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 16px;
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
@@ -1567,38 +1636,44 @@ summary {
   flex-wrap: nowrap;
 }
 .departure .fields > :last-child:not(:first-child) {
-  flex: 0 0 82px;
+  flex: 0 0 84px;
+}
+/* Beside the main action, the other one is only text. */
+.departure > button:not(.start) {
+  background: none;
+  color: var(--soft);
+}
+.departure > button:not(.start):hover {
+  color: var(--text);
 }
 .start {
-  min-height: 46px;
-  font-size: var(--large);
+  min-height: 44px;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .start span {
-  font-size: var(--small);
   font-weight: 400;
 }
 .running {
   display: grid;
-  gap: 8px;
-  padding: 16px 16px;
+  gap: 12px;
+  padding: 16px;
   border-bottom: 1px solid var(--line);
 }
 .clock {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
 }
 .clock > .grow {
   display: grid;
   color: var(--soft);
 }
-.remaining {
-  font-variant-numeric: tabular-nums;
-}
 .clock .remaining {
-  font-size: 3.1rem;
-  font-weight: 600;
-  line-height: 1;
+  font-size: var(--type-xl);
+  font-weight: 300;
+  line-height: var(--line-xl);
+  min-width: calc(4ch + 0.3em);
 }
 .remaining.low {
   color: var(--bad);
@@ -1606,7 +1681,9 @@ summary {
 .running-task {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .facts {
   display: grid;
@@ -1656,8 +1733,8 @@ summary {
   filter: saturate(0.6) brightness(0.72) var(--picture);
 }
 .place {
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: var(--type-tag);
+  line-height: var(--line-tag);
   text-shadow:
     0 0 3px var(--ground),
     0 0 3px var(--ground),
@@ -1675,10 +1752,10 @@ summary {
 /* Floors that are drawn beside the map, and the buttons that open them. */
 .canvas .room {
   fill: #fff;
-  stroke: #101516;
+  stroke: var(--ground);
   paint-order: stroke;
   stroke-linejoin: round;
-  font-weight: 700;
+  font-weight: 500;
   text-anchor: middle;
   dominant-baseline: central;
 }
@@ -1704,10 +1781,10 @@ summary {
 .building > span {
   position: absolute;
   padding: 4px 8px;
-  border-radius: var(--radius);
+  border-radius: 0;
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--type-tag);
+  line-height: var(--line-tag);
   white-space: nowrap;
 }
 .sheet-title > span {
@@ -1721,7 +1798,7 @@ summary {
 }
 .sheet-title.leaflet-interactive:hover > span,
 .building:hover > span {
-  background: var(--picked);
+  background: var(--hover);
 }
 .sheet-title:focus-visible,
 .building:focus-visible {
@@ -1737,16 +1814,18 @@ summary {
   bottom: auto;
   left: 8px;
   padding-inline: 4px;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--type-s);
+  font-weight: 500;
+  line-height: var(--line-s);
 }
 .sheet-title.name small {
   color: var(--soft);
 }
 .sheet-title.above > span {
   padding-inline: 0;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--type-s);
+  font-weight: 500;
+  line-height: var(--line-s);
 }
 .sheet-title.close > span {
   top: 8px;
@@ -1767,13 +1846,14 @@ summary {
 .sheet-title.floor > span {
   bottom: 0;
   padding-inline: 0;
-  font-weight: 700;
+  font-weight: 500;
 }
 .sheet-title small {
   margin-left: 8px;
   color: #ff9f45;
-  font-size: 12px;
+  font-size: var(--type-tag);
   font-weight: 400;
+  line-height: var(--line-tag);
 }
 .building.top > span {
   bottom: 4px;
@@ -1810,11 +1890,11 @@ summary {
   height: 24px;
   translate: -50% -50%;
   border: 1.5px solid var(--mark);
-  border-radius: var(--radius);
+  border-radius: var(--mark-radius);
   background: var(--shade);
   color: var(--mark);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--type-s);
+  font-weight: 500;
   line-height: 1;
   scale: var(--size, 1);
   transition: scale 120ms;
@@ -1850,14 +1930,13 @@ summary {
   width: max-content;
   height: auto;
   border: 2px solid var(--mark);
-  border-radius: 6px;
+  border-radius: var(--mark-radius);
   background: var(--ground);
   box-shadow: 0 0 0 1.5px var(--ground);
 }
 .tiles.mark-exit {
   --side: 21px;
   border-width: 3px;
-  border-radius: 7px;
   background: var(--mark);
 }
 .tiles.mark-key,
@@ -1865,17 +1944,15 @@ summary {
 .tiles.mark-landmark {
   --side: 17px;
   border-width: 1.5px;
-  border-radius: 5px;
 }
 .tiles.mark-gate {
   --side: 17px;
   border-width: 1.5px;
-  border-radius: 5px;
 }
 .tiles.mark-gate .tile {
   min-width: var(--side);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--type-tag);
+  font-weight: 500;
   line-height: 1;
 }
 .tiles.mark-piece {
@@ -1915,14 +1992,6 @@ summary {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tiles .tile:first-child {
-  border-start-start-radius: 3.5px;
-  border-end-start-radius: 3.5px;
-}
-.tiles .tile:last-of-type {
-  border-start-end-radius: 3.5px;
-  border-end-end-radius: 3.5px;
-}
 .tile + .tile {
   border-inline-start: 1px solid var(--ground);
 }
@@ -1933,11 +2002,7 @@ summary {
 }
 .unsure-tag {
   display: inline-block;
-  border-radius: 4px;
-  font-size: var(--small);
-  border: 0;
-  padding: 0;
-  font-weight: 600;
+  font-weight: 500;
   margin-inline-end: 8px;
 }
 .symbols {
@@ -1955,7 +2020,6 @@ summary {
 .symbols li {
   display: flex;
   align-items: center;
-  font-size: var(--small);
   gap: 12px;
   white-space: normal;
 }
@@ -1969,7 +2033,6 @@ summary {
 }
 .terms {
   display: block;
-  font-size: var(--small);
 }
 .mark-stop {
   width: auto;
@@ -1979,7 +2042,8 @@ summary {
   border-radius: 10px;
   white-space: nowrap;
   background: var(--ground);
-  font-size: 12px;
+  font-size: var(--type-tag);
+  line-height: 1;
 }
 .mark-pin,
 .mark-friend,
@@ -2022,20 +2086,22 @@ summary {
 }
 :is(.mark-task, .mark-active) {
   display: flex;
-  gap: 3px;
+  gap: 4px;
   justify-content: center;
   width: max-content;
   min-width: 24px;
   padding: 0 4px;
 }
 :is(.mark-task, .mark-active) > i {
-  font-size: 12px;
+  font-size: var(--type-tag);
   font-style: normal;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1;
 }
 .mark-active {
   height: 20px;
-  font-size: 12px;
+  font-size: var(--type-tag);
+  line-height: 1;
 }
 .mark.crowded {
   width: 11px;
@@ -2091,7 +2157,7 @@ summary {
 .mark-stash.crate {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius);
 }
 .mark-rest {
   width: 11px;
@@ -2105,10 +2171,9 @@ summary {
   top: -9px;
   left: calc(100% - 6px);
   padding: 1px 2px;
-  border-radius: 3px;
   background: var(--text);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: var(--type-tag);
   line-height: 1;
   white-space: nowrap;
 }
@@ -2135,14 +2200,17 @@ summary {
 }
 .mark.selected,
 .hot .mark {
-  scale: calc(var(--size, 1) * 1.22);
   opacity: 1;
 }
-.mark:is(.selected, .chosen) {
-  /* With a dark gap, the ring is also visible around a white mark. */
+/*
+ * Pointed at, opened or chosen: a ring, never a larger mark. The same codes in
+ * two sizes look like a mistake. The dark gap keeps it visible around white.
+ */
+.mark:is(.selected, .chosen),
+.hot .mark {
   box-shadow:
     0 0 0 2px var(--ground),
-    0 0 0 4.5px var(--text);
+    0 0 0 4px var(--text);
 }
 .mark-name {
   position: absolute;
@@ -2155,26 +2223,29 @@ summary {
   color: var(--text);
   font-weight: 400;
   white-space: nowrap;
-  font-size: 14px;
-  padding: 2px 4px;
+  font-size: var(--type-s);
+  padding: 1px 4px;
+  line-height: var(--line-name);
 }
 .mark-name[data-side='left'] {
   text-align: end;
 }
 .mark-name i {
-  margin-inline-start: 5px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--text);
-  color: var(--on-accent);
-  font-size: 12px;
+  margin-inline-start: 4px;
+  padding: 0 4px;
+  color: var(--soft);
+  font-size: var(--type-tag);
   font-style: normal;
-  font-weight: 600;
+  font-weight: 400;
+  box-shadow: inset 0 0 0 1px currentColor;
+  display: inline-block;
+  vertical-align: 1px;
+  line-height: var(--line-tag);
 }
 .mark-name small {
   display: block;
-  font-size: 12px;
-  line-height: 1.25;
+  font-size: var(--type-s);
+  line-height: var(--line-name);
 }
 /* Numbers of the stashes. No box, so they differ from the stops of a route. */
 .mark-name.tag {
@@ -2182,9 +2253,9 @@ summary {
   padding: 0 1px;
   background: none;
   color: var(--mark);
-  font-size: 9.5px;
-  line-height: 1.1;
-  font-weight: 600;
+  font-size: var(--type-count);
+  line-height: var(--line-count);
+  font-weight: 500;
   text-shadow:
     0 0 2px var(--ground),
     0 0 2px var(--ground),
@@ -2230,12 +2301,13 @@ summary {
 }
 .leaflet-tooltip {
   padding: 4px 8px;
-  border-radius: var(--radius);
+  border-radius: 0;
   background: var(--panel);
   box-shadow: none;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--type-s);
   border: 1px solid var(--line);
+  line-height: var(--line-s);
 }
 .leaflet-tooltip::before {
   display: none;
@@ -2272,13 +2344,14 @@ summary {
   position: absolute;
   translate: -50% -50%;
   color: var(--soft);
-  font-size: var(--small);
   line-height: 1;
+  font-size: var(--type-tag);
 }
 .compass > span:first-child {
   color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--type-s);
+  font-weight: 500;
+  line-height: 1;
 }
 /* A needle from the middle towards north. */
 .compass > i {
@@ -2305,7 +2378,6 @@ summary {
 .toolset,
 .zoom {
   display: flex;
-  border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -2316,6 +2388,10 @@ summary {
   width: auto;
   border: 0;
   background: none;
+  border-radius: 0;
+}
+.toolset button {
+  padding-inline: 12px;
 }
 /* The list of floors gives way first, so that the switches stay in one line. */
 .tools > .toolset {
@@ -2327,35 +2403,41 @@ summary {
 .toolset select {
   flex: 0 1 auto;
   min-width: 0;
+  /* The arrow brings its own space. */
+  padding-right: 4px;
   text-overflow: ellipsis;
 }
 /* The switches used most, beside the list that holds all of them. */
 .quick {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 1px;
   height: fit-content;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
   background: var(--panel);
 }
 .quick button {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: calc(var(--target) + 2px);
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 0;
   background: none;
   color: var(--soft);
   white-space: nowrap;
+  border-radius: 0;
 }
 .quick button[aria-pressed='true'] {
   background: var(--picked);
-  color: var(--text);
+  color: var(--on-picked);
 }
 .quick .layer-sign {
   width: auto;
+}
+/* Sand is too close to ivory. */
+.quick button[aria-pressed='true'] .mark-stash {
+  filter: brightness(0.45);
 }
 .quick button:not([aria-pressed='true']) .layer-sign {
   opacity: 0.45;
@@ -2364,47 +2446,38 @@ summary {
   white-space: nowrap;
 }
 .quick small {
-  min-width: 18px;
-  padding: 0 4px;
-  border: 1px solid var(--edge);
-  border-radius: 9px;
-  color: var(--text);
-  font-size: var(--small);
-  line-height: 16px;
-  text-align: center;
+  color: inherit;
 }
 /* One line beside the other tools on a small laptop. */
 @media (max-width: 1400px) {
-  .quick {
-    gap: 0;
-  }
   .quick button {
     gap: 4px;
-    padding: 4px 5px;
-    font-size: var(--small);
+    padding: 4px 8px;
   }
-  .quick small {
-    padding: 0 1px;
+  .tools > .toolset button {
+    gap: 4px;
+    padding-inline: 8px;
   }
 }
 .fold {
+  width: calc(var(--target) + 4px);
+  padding: 0;
   height: fit-content;
   border: 1px solid var(--line);
   background: var(--panel);
+  border-radius: 0;
 }
 /* Only the main action of a view is filled with the accent colour. */
 .toolset [aria-pressed='true'],
 .toolset [aria-expanded='true'] {
   background: var(--picked);
-  font-weight: 600;
-}
-.position-share button {
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--on-picked);
 }
 .position-share button.sharing {
   color: var(--accent);
-  font-weight: 600;
-  background: var(--picked);
+  font-weight: 500;
+  background: var(--button);
 }
 .toolset option {
   background: var(--panel);
@@ -2424,19 +2497,20 @@ summary {
 .fit {
   position: absolute;
   z-index: 1000;
-  bottom: 34px;
+  bottom: 36px;
   left: 12px;
   min-height: calc(var(--target) + 4px);
   width: auto;
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 0;
 }
 /* The pressed place, the instruction and the tools stack without overlap. */
 .dock {
   position: absolute;
   z-index: 1100;
   right: 12px;
-  bottom: 34px;
+  bottom: 36px;
   left: 12px;
   display: flex;
   flex-direction: column;
@@ -2459,12 +2533,10 @@ summary {
   align-items: flex-end;
   gap: 16px;
   color: var(--soft);
-  font-size: 12px;
   pointer-events: none;
 }
 .credit {
-  padding: 1px 8px;
-  border-radius: var(--radius);
+  padding: 0 8px;
   background: var(--shade);
   display: flex;
   flex-wrap: wrap;
@@ -2480,20 +2552,21 @@ summary {
   border: 1px solid var(--soft);
   border-top: 0;
   text-align: center;
-  line-height: 1.2;
+  line-height: var(--line-tag);
+  font-size: var(--type-tag);
 }
 .cursor {
-  font-variant-numeric: tabular-nums;
   white-space: pre;
 }
 .popover {
   position: absolute;
   z-index: 1100;
+  gap: 12px;
+  padding: 16px;
 }
 .card,
 .popover,
 .hint {
-  border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -2503,11 +2576,15 @@ summary {
   gap: 8px;
   width: min(400px, 100%);
   min-height: 0;
-  padding: 12px 16px;
+  padding: 16px;
   overflow-y: auto;
 }
 .dock > .card {
   flex: 0 1 auto;
+}
+/* Short facts, one in a line. */
+.card > p {
+  line-height: var(--line-s);
 }
 /* Away from the mark that it is about, beside the buttons for the zoom. */
 .dock > .card.left {
@@ -2523,11 +2600,9 @@ summary {
   margin-top: 4px;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
 }
 .pile h4 {
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
 }
 .pile button {
@@ -2555,23 +2630,27 @@ summary {
 }
 .pile button[aria-pressed='true'] {
   background: var(--picked);
-  color: var(--text);
+  color: var(--on-picked);
 }
 /* On a low screen the middle scrolls, never the buttons above and below. */
 :is(.card, .popover) > .card-head {
   position: sticky;
   z-index: 1;
-  top: -12px;
-  margin: -12px -16px -8px;
-  padding: 12px 16px 8px;
+  top: -16px;
+  margin: -16px -16px -8px;
+  padding: 16px 16px 8px;
   background: var(--panel);
 }
 .card > .row:last-child {
   position: sticky;
-  bottom: -12px;
-  margin: -8px -16px -12px;
-  padding: 8px 16px 12px;
+  bottom: -16px;
+  margin: -8px -16px -16px;
+  padding: 8px 16px 16px;
   background: var(--panel);
+}
+.card-head h3 {
+  font-size: var(--type-m);
+  line-height: var(--line-m);
 }
 .card-head,
 .dialog-head {
@@ -2581,7 +2660,9 @@ summary {
   gap: 8px;
 }
 .card-head .square {
-  margin: -7px -9px -7px 0;
+  margin: -4px -8px -4px 0;
+  width: 32px;
+  min-height: 32px;
 }
 .popover {
   top: 84px;
@@ -2598,7 +2679,7 @@ summary {
 }
 .layers {
   width: min(264px, calc(100% - 24px));
-  gap: 8px;
+  gap: 20px;
 }
 .layers details[open] {
   display: grid;
@@ -2630,8 +2711,7 @@ summary {
 .layers section > h4 {
   color: var(--soft);
   font-weight: 400;
-  margin: 0 0 2px;
-  font-size: var(--small);
+  margin: 0 0 4px;
 }
 .layer.apart {
   margin-top: 0;
@@ -2642,8 +2722,8 @@ summary {
   width: 16px;
   height: 16px;
   border: 1.5px solid var(--text);
-  border-radius: 4px;
-  font-size: 12px;
+  border-radius: var(--radius);
+  font-size: var(--type-tag);
   line-height: 1;
 }
 .layer-sign .sign-task {
@@ -2692,7 +2772,6 @@ summary {
   max-width: calc(100% - 120px);
   padding: 8px 12px;
   translate: -50% 0;
-  border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -2702,7 +2781,6 @@ summary {
   gap: 8px;
   white-space: nowrap;
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
 }
 .layer > input[role='switch'] {
   width: 30px;
@@ -2728,13 +2806,13 @@ summary {
   border-color: var(--picked);
 }
 .layer > input[role='switch']:checked::before {
-  background: var(--text);
+  background: var(--on-picked);
 }
 .hint {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   width: min(420px, 100%);
-  padding: 8px 12px;
+  padding: 12px 16px;
 }
 
 /* Tasks */
@@ -2752,7 +2830,7 @@ summary {
 .subnav a {
   display: grid;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
   border-block: 2px solid transparent;
   color: var(--soft);
   text-decoration: none;
@@ -2760,7 +2838,7 @@ summary {
 .subnav a[aria-current] {
   border-bottom-color: var(--accent);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .split {
   display: grid;
@@ -2783,7 +2861,7 @@ summary {
   top: 0;
   display: grid;
   gap: 8px;
-  padding: 12px 16px 0;
+  padding: 16px 16px 0;
   border-bottom: 1px solid var(--line);
   background: var(--ground);
 }
@@ -2794,11 +2872,11 @@ summary {
 .search svg {
   position: absolute;
   top: calc(50% - 8px);
-  left: 10px;
+  left: 12px;
   color: var(--faint);
 }
 .search input {
-  padding-inline-start: 34px;
+  padding-inline-start: 36px;
 }
 .filters .fields > .inline {
   flex: 0 0 auto;
@@ -2809,7 +2887,7 @@ summary {
 }
 .views button {
   flex: 1 0 auto;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 8px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -2820,10 +2898,9 @@ summary {
 .views button[aria-pressed='true'] {
   border-bottom-color: var(--accent);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .views span {
-  font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
 .result {
@@ -2842,17 +2919,33 @@ summary {
   gap: 8px;
   padding: 16px 16px 8px;
   border-bottom: 1px solid var(--line);
-  font-weight: 600;
+  font-weight: 500;
 }
 .divider span {
   color: var(--soft);
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .result > .plain {
   align-items: flex-start;
   gap: 12px;
   padding: 8px 0;
+  font-size: var(--type-m);
+  line-height: var(--line-m);
+}
+/* One in each of some hundred rows, so it has a frame without a ground. */
+.result > button:not(.plain) {
+  padding-inline: 12px;
+  border-color: var(--hover);
+  background: none;
+  color: var(--soft);
+}
+.result > button:not(.plain):hover {
+  border-color: var(--edge);
+  color: var(--text);
+}
+/* Details begin below the name, not below the code. */
+.result-info {
+  padding-inline-start: 48px;
 }
 .result-name,
 .reason {
@@ -2863,23 +2956,20 @@ summary {
   flex-wrap: wrap;
   gap: 0 12px;
   color: var(--soft);
-  font-size: var(--small);
   font-weight: 400;
 }
 .reason {
   color: var(--soft);
-  font-size: var(--small);
 }
 .state {
-  font-size: var(--small);
   white-space: nowrap;
 }
 .task-page {
   display: grid;
-  gap: 24px;
+  gap: 32px;
   justify-items: start;
   max-width: 720px;
-  padding: 16px 24px 60px;
+  padding: 24px 24px 64px;
 }
 .task-page > :not(.segmented, .back) {
   width: 100%;
@@ -2892,6 +2982,11 @@ summary {
 }
 .task-page h2 {
   margin-bottom: 8px;
+}
+/* Small headings below the subject of the page. */
+:is(.task-page, .kappa) h2 {
+  font-size: var(--type-s);
+  line-height: var(--line-s);
 }
 .back {
   display: none;
@@ -2932,10 +3027,17 @@ summary {
 .links .with-wiki > a {
   border-top: 0;
 }
+.links a:has(> .code) {
+  gap: 8px;
+}
+:is(.links a, .why > span) > .code {
+  margin-inline-end: 0;
+}
 .links .with-wiki > .wiki {
   gap: 4px;
   width: auto;
   color: var(--soft);
+  text-decoration-line: underline;
 }
 .links .trader {
   flex: 0 0 92px;
@@ -2975,8 +3077,22 @@ summary {
 }
 .finish > section {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   justify-items: start;
+}
+.finish > p {
+  max-width: none;
+}
+/* As the headings of the steps before and after it. */
+.finish summary {
+  padding-block: 0;
+  font-size: var(--type-l);
+  line-height: var(--line-l);
+  font-weight: 500;
+}
+.finish details > :not(summary) {
+  max-width: 560px;
+  margin-top: 12px;
 }
 .finish > section > .search,
 .finish-body {
@@ -3016,7 +3132,6 @@ summary {
 }
 .finish-traders small {
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
 }
 .finish-traders small b {
   margin-inline-end: 8px;
@@ -3114,6 +3229,9 @@ summary {
   display: block;
   color: var(--soft);
 }
+.crew tbody th {
+  line-height: var(--line-m);
+}
 .crew th a {
   color: var(--text);
   text-decoration: none;
@@ -3147,12 +3265,13 @@ summary {
 .kappa {
   width: min(100%, 800px);
   margin-inline: auto;
-  padding: 24px 16px 72px;
+  padding: 32px 16px 72px;
 }
 .page {
-  gap: 32px;
+  gap: 40px;
+  width: min(100%, 592px);
 }
-.page > * {
+.page > :not(.hidden-text) {
   width: 100%;
 }
 .one-of {
@@ -3194,13 +3313,11 @@ summary {
 }
 .swatch {
   display: inline-block;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex: none;
-  border-radius: 2px;
 }
 .loyalty .trader {
-  font-size: 1rem;
   color: var(--text);
 }
 .loyalty > div {
@@ -3216,7 +3333,7 @@ summary {
 }
 .kappa {
   display: grid;
-  gap: 24px;
+  gap: 40px;
   overflow: visible;
 }
 .tasks-screen > .kappa {
@@ -3228,7 +3345,7 @@ summary {
 .kappa h2 {
   margin-bottom: 8px;
 }
-.kappa h2 small {
+h2 small {
   margin-inline-start: 8px;
   color: var(--soft);
   font-weight: 400;
@@ -3237,7 +3354,6 @@ table {
   width: 100%;
   margin-bottom: 12px;
   border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
 }
 th,
 td {
@@ -3281,11 +3397,10 @@ tr.met td:nth-child(2) {
 dialog {
   width: min(500px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
-  padding: 16px 16px 16px;
+  padding: 16px;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
 }
 dialog.wide {
   width: min(1100px, calc(100vw - 24px));
@@ -3322,6 +3437,12 @@ dialog::backdrop {
 dialog .facts {
   margin-block: 12px;
 }
+dialog p + p {
+  margin-top: 8px;
+}
+dialog p + label {
+  margin-top: 12px;
+}
 dialog .facts > div {
   grid-template-columns: 11em 1fr;
 }
@@ -3351,7 +3472,6 @@ dialog .segmented + .note {
   align-items: center;
   gap: 8px;
   padding: 8px 8px 8px 16px;
-  border-radius: var(--radius);
   background: var(--raised);
   pointer-events: auto;
   animation: rise 160ms ease-out;
@@ -3449,7 +3569,8 @@ dialog .segmented + .note {
     gap: 2px;
     min-height: 54px;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--type-tag);
+    line-height: var(--line-tag);
   }
   .top nav a[aria-current] {
     border-block-color: var(--accent) transparent;
@@ -3469,13 +3590,14 @@ dialog .segmented + .note {
   .timer {
     min-height: 34px;
     padding-inline: 8px;
-    font-size: 1rem;
+    font-size: var(--type-s);
+    line-height: var(--line-s);
   }
   .segmented button {
     min-height: 34px;
   }
   .shell > main {
-    margin-bottom: calc(55px + env(safe-area-inset-bottom));
+    margin-bottom: calc(56px + env(safe-area-inset-bottom));
   }
   .raid {
     grid-template-rows: auto 1fr;
@@ -3588,12 +3710,6 @@ dialog .segmented + .note {
     max-width: none;
     border-inline: 0;
     border-bottom: 0;
-    border-radius: 4px 4px 0 0;
-  }
-}
-@media (max-width: 400px) {
-  .departure .start span {
-    font-size: var(--small);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3606,11 +3722,11 @@ dialog .segmented + .note {
 }
 @media (prefers-contrast: more) {
   :root {
-    --line: #6d7b7f;
-    --edge: #9aa8ac;
+    --line: #7a7b70;
+    --edge: #a5a698;
     --text: #fff;
-    --soft: #d5dddf;
-    --faint: #c3cdd0;
+    --soft: #dcdaca;
+    --faint: #c9c7b6;
   }
 }
 @media (forced-colors: active) {
@@ -3646,13 +3762,13 @@ dialog .segmented + .note {
 .topics {
   display: grid;
   gap: 8px;
-  padding: 12px 16px 0;
+  padding: 16px 16px 0;
 }
 .topics .note {
   margin: 0;
 }
 .item > .tiles {
-  margin-block-start: 1px;
+  margin-block-start: -1px;
 }
 
 /* The way out, one step after another. */
@@ -3701,8 +3817,7 @@ dialog .segmented + .note {
 .goal-place,
 .where {
   display: block;
-  color: var(--text);
-  font-size: var(--small);
+  color: var(--soft);
 }
 
 /* With the list of layers open, the card and the tools use the rest. */
@@ -3755,8 +3870,8 @@ dialog .segmented + .note {
   height: 36px;
   min-height: 36px;
   padding: 0;
-  font-size: var(--small);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--type-s);
+  line-height: var(--line-s);
 }
 .numbers .barrel {
   border-radius: 50%;
@@ -3764,7 +3879,7 @@ dialog .segmented + .note {
 .numbers [aria-checked='true'] {
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* What a key is good for, and what to do with it. */
@@ -3786,13 +3901,12 @@ dialog .segmented + .note {
   margin-top: 8px;
 }
 .own[aria-pressed='true'] svg {
-  color: var(--accent);
+  color: inherit;
 }
 .group > h3 > .count {
   margin-inline-start: 4px;
   color: var(--soft);
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 
 @media (hover: hover) {
@@ -3817,7 +3931,6 @@ dialog .segmented + .note {
   align-items: center;
   gap: 8px;
   color: var(--soft);
-  font-size: var(--small);
   white-space: nowrap;
 }
 .game-time b {
@@ -3825,9 +3938,13 @@ dialog .segmented + .note {
   align-items: center;
   gap: 4px;
   color: var(--text);
-  font-size: var(--large);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-size: var(--type-m);
+  font-weight: 500;
+  line-height: var(--line-m);
+}
+/* The digits differ in width, so the time has a room of its own. */
+.game-time b > span {
+  min-width: calc(4ch + 0.3em);
 }
 .game-time b.other {
   color: var(--soft);
@@ -3850,17 +3967,14 @@ dialog .segmented + .note {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-variant-numeric: tabular-nums;
 }
 .hours-warning {
   display: grid;
   gap: 4px;
-  font-size: var(--small);
 }
 .hour-state {
   display: block;
   color: var(--done);
-  font-size: var(--small);
   white-space: nowrap;
 }
 .hour-state.shut {
@@ -3886,5 +4000,4 @@ dialog .segmented + .note {
 }
 .reports span {
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
 }
