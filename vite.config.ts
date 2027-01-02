@@ -8,8 +8,10 @@ export default defineConfig(({ mode, command }) => ({
   base: './',
   test: { include: ['tests/**/*.test.{ts,tsx}'] },
   build: {
-    license: { fileName: 'THIRD_PARTY_LICENSES.md' },
+    assetsDir: 'v1/assets',
+    license: { fileName: 'v1/THIRD_PARTY_LICENSES.md' },
     rolldownOptions: {
+      input: 'v1/index.html',
       output: {
         codeSplitting: {
           groups: [{ name: 'leaflet', test: /node_modules[\\/]leaflet[\\/]/ }],
@@ -60,7 +62,7 @@ export default defineConfig(({ mode, command }) => ({
   ],
   envPrefix: [],
   server: { watch: { ignored: ['**/.local-tools/**'] } },
-  optimizeDeps: { entries: ['index.html', 'v2/index.html'] },
+  optimizeDeps: { entries: ['index.html', 'v1/index.html', 'v2/index.html'] },
   define: {
     __COMPANION_MODE__: JSON.stringify(
       readMode(loadEnv(mode, process.cwd(), 'VITE_SUPABASE_')),

@@ -31,7 +31,7 @@ const maps = [
 const socket = url.replace(/^https:/, 'wss:');
 
 /**
- * The current version is at the top, and the new one in v2. The new one has no
+ * V1 stays in v1. The default V2 app has no
  * login and must not know the shared server at all. Only with rooms it knows
  * the address, and its page may open the connection for messages, no other.
  * It may also show pictures that players keep on a few hosts, and read the
@@ -117,10 +117,21 @@ function check(
     throw new Error(folder + ' の配信物に公開設定がありません。');
 }
 
-check('dist', ['v2'], [], 'all');
+check('dist/v1', [], [], 'all');
+if (
+  readdirSync('dist/v2').sort().join('/') !== 'index.html/sw.js' ||
+  !['index.html', 'sw.js'].every((name) =>
+    lstatSync(join('dist/v2', name)).isFile(),
+  ) ||
+  !readFileSync('dist/v2/index.html', 'utf8').includes(
+    'Content-Security-Policy',
+  ) ||
+  !lstatSync('dist/sw.js').isFile()
+)
+  throw new Error('旧 URL の転送ページと Service Worker を確認してください。');
 check(
-  'dist/v2',
-  ['sw.js'],
+  'dist',
+  ['sw.js', 'v1', 'v2'],
   maps,
   process.env.V2_ROOMS === 'on' ? 'messages' : 'none',
 );
