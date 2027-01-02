@@ -327,8 +327,8 @@ function Copied() {
   return (
     <div className="problem calm">
       <span className="grow">
-        現行バージョンの記録から、タスク{state.copied}
-        件の状態を取り込みました。現行バージョンの記録は変更していません。
+        旧版V1の記録から、タスク{state.copied}
+        件の状態を取り込みました。旧版V1の記録は変更していません。
       </span>
       <button type="button" onClick={() => show(false)}>
         閉じる

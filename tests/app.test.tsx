@@ -408,9 +408,9 @@ it('handles login failure, creates, joins, leaves and signs out via the room UI 
   change(screen.getByLabelText('メールアドレス'), 'room@example.invalid');
   change(screen.getByLabelText('パスワード'), 'mock');
   // Whoever has no account can go to the new version.
-  const way = screen.getByRole('link', { name: /^新しい版/ });
+  const way = screen.getByRole('link', { name: /^現行版を開く/ });
   expect([way.getAttribute('href'), way.getAttribute('target')]).toEqual([
-    '/v2/',
+    '../',
     '_blank',
   ]);
   fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));

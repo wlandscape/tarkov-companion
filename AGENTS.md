@@ -16,6 +16,16 @@
 3. 設計変更や環境作業では `docs/DECISIONS.md`、`docs/SETUP.md` も確認する。
 4. `git status --short --branch` で既存の作業を確認し、利用者や他の開発者の変更を保全する。
 
+## 現行版と旧版
+
+- 標準の開発対象は V2（サイト直下、[画面](src/v2)・[仕様](docs/v2/README.md)）。旧版 V1 は `/v1/`、従来の `/v2/` は転送専用。旧リンクの招待情報とブラウザの保存キーを保つ。V1 のログイン・DB 権限を V2 に引き継がせない。
+- 設定末尾のアプリ版は `package.json` の version を使う。リリース時は package-lock.json も合わせる。ゲームデータの版やバックアップ形式とは別に管理する。
+
+## Issue の完了処理
+
+- 人も AI も [共通手順の Issue 完了処理](docs/WORKFLOW.md#issue-completion) に従う。PR には関連番号を `Refs #番号` で列挙し、マージ時の自動クローズを使わない。
+- 公開確認の担当者は、main への統合・CI・配信成功と完了条件を個別に確認し、解決した Issue を **Closed（Completed）** にする。自動マージを選んだ場合も同じ。未解決・未確認は Open のまま、残件と担当を引き継ぐ。
+
 ## コーディング規約と配置
 
 - TypeScript の strict 設定を維持する。データの境界では入力を検証する。React の画面型を Leaflet や Supabase の型に依存させず、変換は境界で行う。

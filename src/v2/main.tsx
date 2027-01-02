@@ -12,7 +12,7 @@ import { devLine, serverLine } from './room/line';
 import { keepCopy } from './offline/register';
 import './styles.css';
 
-// Trial: there is no login, and every record stays on this device. Rooms only
+// There is no login, and every record stays on this device. Rooms only
 // pass encrypted messages on. Without a server for them, there are none.
 const dial =
   typeof __V2_ROOMS__ === 'undefined'

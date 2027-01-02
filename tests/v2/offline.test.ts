@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 
-const root = 'https://site.invalid/v2/',
-  store = 'tarkov-companion.app2.files';
+const root = 'https://site.invalid/tarkov-companion/',
+  store = 'tarkov-companion.app2.root.files';
 type Answer = Response | Error | ((url: string) => Response);
 
 /** Runs the worker with a server and a store that only exist here. */
@@ -112,6 +112,8 @@ it('keeps no mixture of two versions, and leaves other requests to the page', as
     'https://site.invalid/',
     'https://json.tarkov.dev/pve/tasks',
     root + 'sw.js',
+    root + 'v1/',
+    root + 'v1/assets/index.js',
   ])
     expect(await two.ask(url, 'navigate')).toBeUndefined();
 });

@@ -20,8 +20,7 @@ function roomServer(mode: string) {
   return target.settings;
 }
 
-// Builds the new version into dist/v2 without touching the files of the
-// current one. Run it after the current version has been built.
+// The first build writes V1 into dist/v1. Keep it isolated from the V2 assets.
 export default defineConfig((env) => {
   const server = roomServer(env.mode);
   return mergeConfig(current(env), {
@@ -58,15 +57,20 @@ export default defineConfig((env) => {
         name: 'v2-offline',
         writeBundle(_: unknown, bundle: object) {
           const names = Object.keys(bundle).flatMap((n) =>
-            n.startsWith('v2/assets/') ? n.slice(3) : [],
+            n.startsWith('assets/') ? n : [],
           );
           // Fonts come in hundreds of parts, and pictures are large. Both are
           // kept once they have been shown.
           const first = (n: string) => /\.(js|css|svg)$/.test(n);
-          const html = readFileSync('dist/v2/index.html', 'utf8');
-          const page = /assets\/index-[\w-]+\.js/.exec(html)![0];
+          const html = readFileSync('dist/index.html', 'utf8');
+          // Retire the old, narrower worker after the last old tab closes.
           writeFileSync(
             'dist/v2/sw.js',
+            readFileSync('src/v2/offline/retire.js'),
+          );
+          const page = /assets\/index-[\w-]+\.js/.exec(html)![0];
+          writeFileSync(
+            'dist/sw.js',
             '// ' +
               createHash('sha256').update(html).digest('hex').slice(0, 16) +
               '\n' +
@@ -74,7 +78,7 @@ export default defineConfig((env) => {
                 '__V2_FILES__',
                 JSON.stringify({
                   page,
-                  files: names.filter(first),
+                  files: [...names.filter(first), 'v2/index.html'],
                   others: names.filter((n) => !first(n)),
                 }),
               ),
@@ -86,7 +90,7 @@ export default defineConfig((env) => {
         name: 'v2-copied-licenses',
         writeBundle() {
           appendFileSync(
-            'dist/v2/THIRD_PARTY_LICENSES.md',
+            'dist/THIRD_PARTY_LICENSES.md',
             '\n## tarkov-dev, floor heights and map positions (MIT)\n\n' +
               readFileSync('src/v2/map/tarkov-dev-LICENSE.txt', 'utf8') +
               ['Chakra Petch', 'IBM Plex Sans JP']
@@ -105,13 +109,15 @@ export default defineConfig((env) => {
     ],
     build: {
       emptyOutDir: false,
-      assetsDir: 'v2/assets',
+      assetsDir: 'assets',
       // The page policy allows neither fonts inside the style sheet nor
       // encrypted pictures inside the script.
       assetsInlineLimit: (file: string) =>
         /\.(woff2|bin)$/.test(file) ? false : undefined,
-      license: { fileName: 'v2/THIRD_PARTY_LICENSES.md' },
-      rolldownOptions: { input: 'v2/index.html' },
+      license: { fileName: 'THIRD_PARTY_LICENSES.md' },
+      rolldownOptions: {
+        input: { index: 'index.html', redirect: 'v2/index.html' },
+      },
     },
   });
 });

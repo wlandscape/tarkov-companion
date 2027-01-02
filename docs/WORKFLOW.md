@@ -59,7 +59,27 @@ gh pr view 123 -R wlandscape/tarkov-companion --json state,mergeCommit,url
 gh run list -R wlandscape/tarkov-companion --workflow ci-pages.yml --branch main --event push --json headSha,status,conclusion,url
 ```
 
-`verify` と `deploy` の両方の成功、[公開サイト](https://wlandscape.github.io/tarkov-companion/) と変更箇所を確認します。失敗時は [復旧手順](DEPLOYMENT.md) に従います。DB 移行は自動実行されません。
+`verify`・`screens`・`deploy` がすべて成功したことを確認し、[公開サイト](https://wlandscape.github.io/tarkov-companion/) で変更箇所を確認します。失敗時は [復旧手順](DEPLOYMENT.md) に従います。DB 移行は自動実行されません。
+
+<a id="issue-completion"></a>
+
+## 6. Issue の完了処理
+
+1. PR 作成者は、対象の Issue 番号、今回満たす完了条件、残件、公開確認の担当をテンプレートに記入する。対象なしは「なし」。PR 本文とコミットでは `Refs #123` のように参照し、`Closes`・`Fixes`・`Resolves` やマージ時に自動で閉じる紐付けは使わない。
+2. レビュー担当は Issue ごとに再現手順、期待結果、回帰テストを照合する。マージだけでは閉じない。自動マージでも公開確認の担当を決める。
+3. 公開確認の担当者（指定がなければマージを担当した人または AI）は、手順 5 の公開確認後に各 Issue の完了条件を判定する。公開画面で試せない条件は対応するテスト結果と制約を明記する。共有の実機確認と模擬テストを区別する。
+4. 条件を満たした Issue ごとに GitHub の「Close as completed」を実行し、状態を再取得する。すでに閉じていれば重複処理しない。引き継ぎに Issue 番号、対応 PR、検証結果、最終状態を残す。
+5. 部分対応、確認不足、配信失敗、権限不足の場合は Open のまま、残件と次の担当を引き継ぐ。PR で言及しただけの別件を閉じない。
+
+例の 123 は実際の番号に置き換える。
+
+```sh
+gh issue view 123 -R wlandscape/tarkov-companion --json state,body,comments
+gh issue close 123 -R wlandscape/tarkov-companion --reason completed
+gh issue view 123 -R wlandscape/tarkov-companion --json state,stateReason
+```
+
+## 7. 引き継ぎ
 
 引き継ぎには次の項目を残します。未実施はその理由と次の担当者が確認する内容を書きます。
 
@@ -68,5 +88,6 @@ gh run list -R wlandscape/tarkov-companion --workflow ci-pages.yml --branch main
 検証結果・スキップ・未確認事項
 指摘と残件・マージ方法と理由
 予約状況・統合 SHA・Actions URL・公開結果
+対象 Issue ごとの完了条件、Closed（Completed）または Open の理由
 次の作業と必要な許可
 ```

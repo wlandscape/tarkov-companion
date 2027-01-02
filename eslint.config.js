@@ -14,7 +14,7 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
-    files: ['src/v2/offline/worker.js'],
+    files: ['src/v2/offline/*.js'],
     languageOptions: {
       globals: { ...globals.serviceworker, __V2_FILES__: 'readonly' },
     },

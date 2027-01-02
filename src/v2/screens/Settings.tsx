@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { version } from '../../../package.json';
 import { Members } from '../../features/auth/Access';
 import { sheets } from '../../features/map/atlas';
 import { paintMap } from '../../features/map/world';
@@ -96,19 +97,13 @@ export function Settings({ part }: { part: string }) {
       <MapImages />
       <Records />
       <section>
-        <h2>現行バージョン</h2>
+        <h2>旧版の記録</h2>
         <p>
-          このページは試作中の新バージョンです。現行バージョンの画面と記録には影響しません。
-          {account
-            ? 'ルームの記録は、両方のバージョンで共通です。'
-            : '試験中はログイン機能がなく、記録はこのブラウザだけに保存されます。' +
-              (app.room.possible
-                ? '仲間とは、「仲間」のルームか、レイドの「タスク」タブの「仲間に共有する」で計画を共有できます。'
-                : '仲間には、レイドの「タスク」タブの「仲間に共有する」で計画のリンクを送れます。自動で同期したい場合は、現行バージョンを使ってください。')}
+          V2の記録はこのブラウザに保存されます。旧版V1のアカウントやルームの記録を移すには、V1の「データ管理」でJSONを書き出し、この画面で復元してください。
         </p>
         <div className="row">
-          <a className="button" href="../">
-            現行バージョンを開く
+          <a className="button" href="./v1/">
+            旧版V1を開く
           </a>
           {!app.remote && <CopyCurrent />}
         </div>
@@ -198,6 +193,12 @@ export function Settings({ part }: { part: string }) {
           )}
         </p>
       </section>
+      <footer className="app-version">
+        <span>Tarkov Companion</span>
+        <span>
+          バージョン <strong>v{version}</strong>
+        </span>
+      </footer>
     </section>
   );
 }
@@ -217,12 +218,12 @@ function CopyCurrent() {
   return (
     <>
       <button type="button" onClick={() => ask(true)}>
-        現行バージョンの記録を取り込み直す
+        旧版V1の記録を取り込み直す
       </button>
       {asking && (
         <Dialog title="記録を取り込み直しますか？" close={() => ask(false)}>
           <p>
-            新バージョンにある次の記録を、現行バージョンの内容に置き換えます。
+            V2にある次の記録を、旧版V1の内容に置き換えます。
             <br />
             {count(book)}
           </p>
@@ -234,7 +235,7 @@ function CopyCurrent() {
               type="button"
               className="primary"
               onClick={() => {
-                act('現行バージョンの記録を取り込みました。', () => {
+                act('旧版V1の記録を取り込みました。', () => {
                   store.copyCurrent();
                 });
                 ask(false);
@@ -437,7 +438,7 @@ function MapImages() {
       {names.length > 0 && (
         <>
           <p className="note">
-            読み込み済み：{names.join('、')}。現行バージョンと共用です。
+            読み込み済み：{names.join('、')}。旧版V1と共用です。
           </p>
           <button type="button" disabled={busy} onClick={() => clear(true)}>
             読み込んだ画像を削除する
@@ -448,7 +449,7 @@ function MapImages() {
         <Dialog title="地図画像を削除しますか？" close={() => clear(false)}>
           <p>
             {names.length}{' '}
-            枚の画像をこのブラウザから削除します。現行バージョンでも使えなくなります。元のファイルは残ります。
+            枚の画像をこのブラウザから削除します。旧版V1でも使えなくなります。元のファイルは残ります。
           </p>
           <div className="dialog-foot">
             <button type="button" onClick={() => clear(false)}>
