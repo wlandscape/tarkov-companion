@@ -93,6 +93,74 @@ test('a long card leaves the switches of a raid free', async ({ player }) => {
   await expect(card).toHaveCount(0);
 });
 
+test('a mark opens where it is seen, and its card hides neither it nor others', async ({
+  player,
+}) => {
+  const page = await player(1280);
+  await page.goto(built + 'v2/');
+  const marks = page.locator('.leaflet-marker-pane .mark-box:has(.mark)');
+  await expect(marks).not.toHaveCount(0);
+  const card = page.locator('.dock .card');
+  /** Where a mark can be pressed, unless others lie above it. */
+  const look = (mark: (typeof all)[number]) =>
+    mark.evaluate((el) => {
+      const r = el.querySelector('.mark')!.getBoundingClientRect();
+      for (const at of [0.5, 0.2, 0.8])
+        for (const to of [0.5, 0.2, 0.8]) {
+          const x = r.x + r.width * at,
+            y = r.y + r.height * to;
+          if (el.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+      return { x: 0, y: 0 };
+    });
+  const all = await marks.all();
+  const name = async (mark: (typeof all)[number]) =>
+    (await mark.getAttribute('aria-label'))!;
+  let pressed = 0;
+  for (const mark of all) {
+    const { x, y } = await look(mark);
+    if (x && pressed < 8) {
+      pressed++;
+      await page.mouse.click(x, y);
+      const title = await card.locator('h3').first().innerText();
+      expect(await name(mark)).toContain(title);
+      // The map makes way in a moment, and goes back afterwards.
+      await expect
+        .poll(async () => {
+          const m = (await mark.locator('.mark').boundingBox())!,
+            c = (await card.boundingBox())!;
+          return m.x + m.width / 2 < c.x || m.x + m.width / 2 > c.x + c.width;
+        })
+        .toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(card).toHaveCount(0);
+      await expect
+        .poll(async () => Math.abs((await look(mark)).x - x))
+        .toBeLessThan(2);
+    }
+  }
+  expect(pressed).toBeGreaterThan(5);
+
+  // Seen from afar, marks lie on each other. The card lists all of them.
+  for (let i = 0; i < 3; i++)
+    await page.getByRole('button', { name: '縮小' }).click();
+  const rows = page.locator('.pile button');
+  for (const mark of all) {
+    await mark.press('Enter');
+    await expect(card).toBeVisible();
+    if (await rows.count()) break;
+    await page.keyboard.press('Escape');
+  }
+  const other = rows.and(page.locator('[aria-pressed=false]')).first(),
+    title = await other.innerText();
+  await other.click();
+  const row = rows.and(page.locator('[aria-pressed=true]'));
+  await expect(row).toHaveText(title);
+  await expect(card.locator('h3').first()).toHaveText(title);
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await fits(page);
+});
+
 test('a place knows its floor where all floors are shown', async ({
   player,
 }) => {
@@ -149,6 +217,26 @@ test('a place knows its floor where all floors are shown', async ({
   await expect(page.locator('.card')).toContainText('ここに出ます');
   await expect(page.locator('.mark-piece')).toHaveCount(9);
   await fits(page);
+});
+
+test('a pin goes where the map is pressed, also on the name of a mark', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + 'v2/');
+  const name = page.locator('.leaflet-marker-pane .mark-name:visible').first();
+  await expect(name).toBeInViewport();
+  const { x, y, width, height } = (await name.boundingBox())!,
+    at = [x + width - 6, y + height / 2] as const;
+  await page
+    .locator('.dock')
+    .getByRole('button', { name: 'ピン', exact: true })
+    .click();
+  await page.mouse.click(...at);
+  await page.locator('dialog button.primary').click();
+  const put = (await pin(page).locator('.mark').first().boundingBox())!;
+  expect(Math.abs(put.x + put.width / 2 - at[0])).toBeLessThan(3);
+  expect(Math.abs(put.y + put.height / 2 - at[1])).toBeLessThan(3);
 });
 
 test('two players share a room', async ({ player }) => {

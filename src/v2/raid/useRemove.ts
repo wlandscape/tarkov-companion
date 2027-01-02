@@ -4,32 +4,19 @@ import { putRoute } from '../logic/route';
 
 /** Takes things off the map that the player has put there. */
 export function useRemove() {
-  const { change, prefs, setPrefs, locate, notify, state, book, room } =
+  const { change, act, prefs, setPrefs, locate, notify, state, room } =
     useApp();
   return {
     pin: (pin: Pin) =>
-      change(
-        (b) => ({ ...b, pins: b.pins.filter((p) => p.id !== pin.id) }),
-        '「' + pin.name + '」を削除しました。',
-        (b) => ({
-          ...b,
-          pins: [...b.pins.filter((p) => p.id !== pin.id), pin],
-        }),
+      act('「' + pin.name + '」を削除しました。', () =>
+        change((b) => ({ ...b, pins: b.pins.filter((p) => p.id !== pin.id) })),
       ),
     pins: (pins: Pin[]) =>
-      change(
-        (b) => ({
+      act('ピンを' + pins.length + '個削除しました。', () =>
+        change((b) => ({
           ...b,
           pins: b.pins.filter((p) => !pins.some((x) => x.id === p.id)),
-        }),
-        'ピンを' + pins.length + '個削除しました。',
-        (b) => ({
-          ...b,
-          pins: [
-            ...b.pins,
-            ...pins.filter((p) => !b.pins.some((x) => x.id === p.id)),
-          ],
-        }),
+        })),
       ),
     start: () => {
       const { start } = prefs;
@@ -47,23 +34,18 @@ export function useRemove() {
     },
     signal: (id: string) => room.unsignal(id),
     stop: (route: Route, at: number) =>
-      change(
-        putRoute({ ...route, points: route.points.filter((_, i) => i !== at) }),
-        '「' + route.points[at]!.name + '」をルートから外しました。',
-        putRoute(route),
+      act('「' + route.points[at]!.name + '」をルートから外しました。', () =>
+        change(
+          putRoute({
+            ...route,
+            points: route.points.filter((_, i) => i !== at),
+          }),
+        ),
       ),
     /** A place that was added to a task by hand. */
-    manual: (at: number) => {
-      const place = book.manual.find((m) => m.at === at);
-      if (place)
-        change(
-          (b) => ({ ...b, manual: b.manual.filter((m) => m.at !== at) }),
-          '地点を削除しました。',
-          (b) =>
-            b.manual.some((m) => m.at === at)
-              ? b
-              : { ...b, manual: [...b.manual, place] },
-        );
-    },
+    manual: (at: number) =>
+      act('地点を削除しました。', () =>
+        change((b) => ({ ...b, manual: b.manual.filter((m) => m.at !== at) })),
+      ),
   };
 }

@@ -737,6 +737,9 @@ progress::-moz-progress-bar {
   gap: 4px;
   color: var(--soft);
 }
+.picker-now:is(:hover, [aria-expanded='true']) :is(small, .picker-change) {
+  color: var(--text);
+}
 [aria-expanded='true'] .turn,
 .picker-now[aria-expanded='true'] svg {
   transform: rotate(180deg);
@@ -755,7 +758,7 @@ progress::-moz-progress-bar {
   border-bottom: 1px solid var(--edge);
   background: var(--panel);
 }
-.picker-list h3 {
+.picker-list h2 {
   padding: 16px 16px 4px;
   color: var(--soft);
   font-size: var(--small);
@@ -1642,6 +1645,9 @@ summary {
 .canvas[data-aiming] .leaflet-interactive {
   cursor: crosshair;
 }
+.canvas[data-placing='point'] .mark-name {
+  pointer-events: none;
+}
 .canvas .leaflet-image-layer {
   filter: var(--picture);
 }
@@ -1812,11 +1818,6 @@ summary {
   line-height: 1;
   scale: var(--size, 1);
   transition: scale 120ms;
-}
-.mark::after {
-  position: absolute;
-  inset: -8px;
-  content: '';
 }
 .mark svg {
   width: 15px;
@@ -2508,6 +2509,54 @@ summary {
 .dock > .card {
   flex: 0 1 auto;
 }
+/* Away from the mark that it is about, beside the buttons for the zoom. */
+.dock > .card.left {
+  align-self: flex-start;
+  margin-left: 52px;
+}
+.dock > .card.right {
+  align-self: flex-end;
+}
+/* Three and a half rows, so that it shows when there are more. */
+.pile ul {
+  max-height: 102px;
+  margin-top: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.pile h4 {
+  color: var(--soft);
+  font-size: var(--small);
+  font-weight: 400;
+}
+.pile button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soft);
+  font-weight: 400;
+  text-align: start;
+}
+.pile button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pile button:hover {
+  color: var(--text);
+}
+.pile button[aria-pressed='true'] {
+  background: var(--picked);
+  color: var(--text);
+}
 /* On a low screen the middle scrolls, never the buttons above and below. */
 :is(.card, .popover) > .card-head {
   position: sticky;
@@ -2548,7 +2597,7 @@ summary {
   min-height: calc(var(--target) - 6px);
 }
 .layers {
-  width: min(248px, calc(100% - 24px));
+  width: min(264px, calc(100% - 24px));
   gap: 8px;
 }
 .layers details[open] {
@@ -3320,10 +3369,31 @@ dialog .segmented + .note {
     left: 466px;
   }
   .shell:has(.raid.live:not([hidden])) .toasts {
+    --wider: 60px;
     left: 526px;
+    width: min(400px, calc(100vw - 944px));
   }
   .shell:has(.raid.folded:not([hidden])) .toasts {
     left: 196px;
+  }
+  /* Beside a card on that side, above the tools. */
+  .shell:has(.raid:not([hidden]) .card.left):not(
+      :has(.raid:not([hidden]) .layers)
+    )
+    .toasts {
+    top: auto;
+    right: 12px;
+    bottom: 84px;
+    left: auto;
+    width: min(392px, calc(100vw - 890px - var(--wider, 0px)));
+  }
+  /* With the list of layers open there is no such room, so the card leaves
+     some above it for as long as there is a message. */
+  .shell:has(.toast) .stage:has(> .layers) > .dock:has(> .card) {
+    max-height: calc(100% - 170px);
+  }
+  .shell:has(.toast + .toast) .stage:has(> .layers) > .dock:has(> .card) {
+    max-height: calc(100% - 240px);
   }
 }
 @keyframes rise {
@@ -3638,7 +3708,7 @@ dialog .segmented + .note {
 /* With the list of layers open, the card and the tools use the rest. */
 @media (min-width: 761px) {
   .stage:has(> .layers) > .dock {
-    right: 272px;
+    right: 288px;
   }
 }
 .group > ul {

@@ -10,12 +10,7 @@ import {
   packTitle,
   unpacked,
 } from '../logic/plan';
-import {
-  allGoalsDone,
-  goalDone,
-  revertProgress,
-  setProgress,
-} from '../logic/progress';
+import { allGoalsDone, goalDone, setProgress } from '../logic/progress';
 import {
   countsOf,
   putBack,
@@ -361,13 +356,13 @@ const raidOnly = {
 };
 
 export function RaidEnd() {
-  const { book, map, openMap, catalog, change, prefs, setPrefs } = useApp();
+  const { book, map, openMap, catalog, change, act, prefs, setPrefs } =
+    useApp();
   const { state, locate } = useApp();
   const [ending, end] = useState(false);
   /** As if the raid had never begun. The plan stays. */
   function cancel() {
-    const { start, seen, before, guests, side, only } = prefs,
-      { start: began } = book;
+    const { before, side } = prefs;
     const counted = before
       ? sinceStart(
           book,
@@ -375,24 +370,22 @@ export function RaidEnd() {
           catalog.tasks.filter((t) => book.progress[t.id]?.chosen),
         )
       : [];
-    const ids = [...new Set(counted.map((c) => c.task.id))];
-    const ok = change(
-      (b) => putBack(counted)({ ...b, start: null }),
+    const ok = act(
       'レイドを中止し、準備画面に戻りました。' +
         (counted.length
           ? '開始後に付けた達成のチェックも元に戻しました。'
           : ''),
-      (b) => ({ ...revertProgress(book, ids)(b), start: began }),
-      { start, seen, before, guests, side, only },
+      () => {
+        if (change((b) => putBack(counted)({ ...b, start: null })))
+          setPrefs({
+            ...raidOnly,
+            side,
+            only: before?.only ?? {},
+            ...(before && { guests: before.guests }),
+          });
+      },
     );
-    if (!ok) return;
-    setPrefs({
-      ...raidOnly,
-      side,
-      only: before?.only ?? {},
-      ...(before && { guests: before.guests }),
-    });
-    if (state.sharing) void locate(null, false);
+    if (ok && state.sharing) void locate(null, false);
   }
   return (
     <div className="departure">
@@ -454,7 +447,7 @@ const outcomes = [
  *  not get out loses what depended on it. */
 function Finish({ close }: { close: () => void }) {
   const app = useApp();
-  const { book, catalog, planned, change, state, prefs, verdicts } = app;
+  const { book, catalog, planned, change, act, state, prefs, verdicts } = app;
   const { judged, guests, plan, guide, ownKeys } = app;
   const [outcome, came] = useState<'back' | 'lost'>('back');
   const lost = outcome === 'lost';
@@ -507,8 +500,6 @@ function Finish({ close }: { close: () => void }) {
     : [];
   const temporary = book.pins.filter((p) => p.temporary).length;
   function record() {
-    const before = book,
-      touched = [...new Set([...done, ...back.map((s) => s.task.id)])];
     const patch = (b: typeof book) =>
       setProgress(
         Object.fromEntries(
@@ -528,8 +519,7 @@ function Finish({ close }: { close: () => void }) {
       .slice(0, 3)
       .map(([id]) => app.index.get(id)?.name)
       .join('、');
-    const ok = change(
-      patch,
+    const ok = act(
       (lost
         ? '帰還できなかったレイドとして記録しました。'
         : 'レイドを記録しました。') +
@@ -538,35 +528,17 @@ function Finish({ close }: { close: () => void }) {
             names +
             (opened.length > 3 ? 'ほか' + (opened.length - 3) + '件' : '')
           : ''),
-      (b) => ({
-        ...revertProgress(before, touched)(b),
-        start: before.start,
-        checklist: before.checklist,
-        pins: [
-          ...b.pins,
-          ...before.pins.filter(
-            (p) => p.temporary && !b.pins.some((x) => x.id === p.id),
-          ),
-        ],
-      }),
-      {
-        start: prefs.start,
-        seen: prefs.seen,
-        before: prefs.before,
-        side: prefs.side,
-        only: prefs.only,
-        ...(losing.length && { keys: prefs.keys }),
-        ...(helped.length && { team: prefs.team, guests: prefs.guests }),
+      () => {
+        if (!change(patch)) return;
+        if (helped.length) guide(helped, false);
+        if (losing.length) app.putKeys(losing, false);
+        // What was switched for the raid alone goes back as well.
+        app.setPrefs({ ...raidOnly, only: prefs.before?.only ?? {} });
       },
     );
-    if (ok && helped.length) guide(helped, false);
+    if (!ok) return;
     if (state.sharing) void app.locate(null, false);
-    if (ok) {
-      // What was switched for the raid alone goes back as well.
-      app.setPrefs({ ...raidOnly, only: prefs.before?.only ?? {} });
-      if (losing.length) app.putKeys(losing, false);
-      close();
-    }
+    close();
   }
   return (
     <Dialog title="レイドの記録" close={close}>

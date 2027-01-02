@@ -33,6 +33,7 @@ export function Tasks({ part }: { part: string }) {
   const task = index.get(part);
   return (
     <section className={'tasks-screen' + (task ? ' with-detail' : '')}>
+      {!task && part !== 'kappa' && <h1 className="hidden-text">タスク</h1>}
       <nav className="subnav" aria-label="タスクの表示">
         <a
           href="#/tasks"

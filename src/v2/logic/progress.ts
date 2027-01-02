@@ -25,19 +25,6 @@ export const setProgress =
     },
   });
 
-/** Puts the given tasks back to how they were in `before`. */
-export const revertProgress =
-  (before: Book, ids: string[]): Patch =>
-  (book) => {
-    const progress = { ...book.progress };
-    for (const id of ids) {
-      const old = before.progress[id];
-      if (old) progress[id] = old;
-      else delete progress[id];
-    }
-    return { ...book, progress };
-  };
-
 /**
  * Replaces every record, but only while they are still what the user agreed
  * to replace. It is never repeated over something saved afterwards.

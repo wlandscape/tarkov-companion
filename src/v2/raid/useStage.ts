@@ -110,7 +110,7 @@ export function useStage(
   const { map, plan: book, prefs, state, catalog, picked, pictures } = app;
   const { planned, codes, colors, shownFor, mates, guests, initials, name } =
     app;
-  const { routeId, change, setPrefs, focus, crew, live } = app;
+  const { routeId, change, notify, setPrefs, focus, crew, live } = app;
   const { verdicts, found } = app;
   const aligning = app.tool.kind === 'align';
   const now = useNow(5000);
@@ -768,23 +768,19 @@ export function useStage(
                 color: markerColors[p.color].hex,
                 move: own
                   ? (to) => {
-                      change(
-                        (b) => ({
+                      const put = (to: Partial<Pin>) =>
+                        change((b) => ({
                           ...b,
                           pins: b.pins.map((x) =>
                             x.id === p.id ? { ...x, ...to } : x,
                           ),
-                        }),
-                        '「' + p.name + '」を移動しました。',
-                        (b) => ({
-                          ...b,
-                          pins: b.pins.map((x) =>
-                            x.id === p.id
-                              ? { ...x, x: p.x, y: p.y, floor: p.floor }
-                              : x,
-                          ),
-                        }),
-                      );
+                        }));
+                      // Back to this place, wherever it was moved since.
+                      if (put(to))
+                        notify(
+                          '「' + p.name + '」を移動しました。',
+                          () => void put({ x: p.x, y: p.y, floor: p.floor }),
+                        );
                     }
                   : undefined,
               },
@@ -978,6 +974,7 @@ export function useStage(
     begun,
     shut,
     now,
+    notify,
   ]);
   return {
     north,
@@ -1009,6 +1006,7 @@ export function useStage(
     marks,
     lines,
     areas,
+    infos,
     info: infos.get(card) ?? infos.get(bare(card)),
     adjustment,
     now,

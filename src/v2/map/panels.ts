@@ -474,13 +474,16 @@ export function boardOf(projection: Projection, layout: Layout | null) {
     },
     /** The place, and its floor where the panel tells it. */
     inverse(p: Point): (Point & { floor?: string }) | null {
-      for (const { floor, from, to } of panels.values()) {
+      for (const panel of panels.values()) {
+        const { floor, from, to } = panel;
         if (!within(to, p)) continue;
         const scale = widthOf(from) / widthOf(to);
-        const at = projection.inverse({
+        const on = {
           x: from.left + (p.x - to.left) * scale,
           y: from.top + (p.y - to.top) * scale,
-        });
+        };
+        // What is put into a gap would be on the map, but not here.
+        const at = isOn(panel, on) ? projection.inverse(on) : null;
         return at && { ...at, floor };
       }
       if (layout?.home && !within(layout.home, p)) return null;

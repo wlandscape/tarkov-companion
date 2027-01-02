@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useApp } from '../context';
 import { askTracker, isOther, isToken, news } from '../data/tracker';
-import { revertProgress, setProgress } from '../logic/progress';
+import { setProgress } from '../logic/progress';
 import { Dialog } from '../ui/parts';
 
 const modes = { regular: 'PvP', pve: 'PvE' };
 
 /** Settings: takes over what a player has recorded at TarkovTracker. */
 export function Tracker() {
-  const { catalog, book, mode, change, notify, prefs, setPrefs } = useApp();
+  const { catalog, book, mode, change, act, prefs, setPrefs } = useApp();
   const [typed, type] = useState(''),
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
@@ -119,18 +119,12 @@ export function Tracker() {
                 type="button"
                 className="primary"
                 onClick={() => {
-                  const before = prefs.player;
-                  const ids = Object.keys(next.values);
-                  if (change(setProgress(next.values))) {
-                    if (higher)
+                  act('TarkovTrackerの進捗を取り込みました。', () => {
+                    if (change(setProgress(next.values)) && higher)
                       setPrefs((now) => ({
                         player: { ...now.player, level: higher },
                       }));
-                    notify('TarkovTrackerの進捗を取り込みました。', () => {
-                      change(revertProgress(book, ids));
-                      if (higher) setPrefs({ player: before });
-                    });
-                  }
+                  });
                   close();
                 }}
               >

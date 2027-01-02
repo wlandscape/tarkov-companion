@@ -408,7 +408,7 @@ function Row({
     openMap,
     warm,
     putSpots,
-    notify,
+    act,
     crewSpots,
     ownSpots,
   } = useApp();
@@ -480,10 +480,9 @@ function Row({
                 thing.title + (packed ? 'を持ち物から外す' : 'を持ち物に入れる')
               }
               onClick={() => {
-                putSpots([thing.id], !packed, at.id);
-                if (!packed && at === map) follow(thing);
+                const put = () => putSpots([thing.id], !packed, at.id);
                 if (at !== map)
-                  notify(
+                  return act(
                     '「' +
                       thing.title +
                       '」を、' +
@@ -491,8 +490,10 @@ function Row({
                       (packed
                         ? 'の持ち物から外しました。'
                         : 'の持ち物に入れました。'),
-                    () => putSpots([thing.id], packed, at.id),
+                    put,
                   );
+                put();
+                if (!packed) follow(thing);
               }}
             >
               {packed ? '持ち物から外す' : '持ち物に入れる'}
@@ -519,20 +520,18 @@ function DoorSketch({
   const [open, toggle] = useState(false);
   const doors = spots.filter((s) => s.mapId === at.id);
   if (!doors.length) return null;
+  const text =
+    (photos ? '扉の写真と図を' : '扉の図を') + (open ? '閉じる' : '表示する');
   return (
     <>
       <button
         type="button"
         className="link"
         aria-expanded={open}
-        aria-label={title + (photos ? 'の扉の写真と図' : 'の扉の図')}
+        aria-label={text + '：' + title}
         onClick={() => toggle(!open)}
       >
-        {open
-          ? '扉の写真と図を閉じる'
-          : photos
-            ? '扉の写真と図を表示する'
-            : '扉の図を表示する'}
+        {text}
       </button>
       {open && photos && <PhotoSet of={photos} name={title} />}
       {open && (
@@ -579,7 +578,7 @@ export function KeyLink({ id, name }: { id: string; name: string }) {
         target="_blank"
         rel="noreferrer"
         title={'英語版Wikiで「' + name + '」を開く'}
-        aria-label={name + 'を英語版Wikiで開く'}
+        aria-label={'英語版Wiki：' + name}
       >
         英語版Wiki
         <ExternalLink />

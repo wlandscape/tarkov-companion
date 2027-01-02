@@ -169,7 +169,7 @@ export function LiveSpots() {
 
 /** What to do with the choice in one of the lists, once there is one. */
 export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
-  const { putSpots, ownSpots, notify } = useApp();
+  const { putSpots, ownSpots, act } = useApp();
   const shown = useShown();
   const mine = useChoices().filter(
     (c) => ownSpots.has(c.id) && looks.includes(c.thing?.look ?? 'stash'),
@@ -190,16 +190,15 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
       </span>
       <button
         type="button"
-        onClick={() => {
-          putSpots(ids, false);
-          notify(
+        onClick={() =>
+          act(
             ids.length +
               (keys
                 ? '本の鍵を持ち物から外しました。'
                 : '件をレイドから外しました。'),
-            () => putSpots(ids, true),
-          );
-        }}
+            () => putSpots(ids, false),
+          )
+        }
       >
         すべて外す
       </button>
@@ -222,18 +221,17 @@ export function ChoiceTools({ looks }: { looks: (Thing['look'] | 'stash')[] }) {
 
 /** Puts a whole list into the raid. What is in already stays. */
 export function AddAll({ ids, name }: { ids: string[]; name: string }) {
-  const { ownSpots, putSpots, notify } = useApp();
+  const { ownSpots, putSpots, act } = useApp();
   const rest = ids.filter((id) => !ownSpots.has(id));
   if (ids.length < 2 || !rest.length) return null;
   return (
     <button
       type="button"
-      onClick={() => {
-        putSpots(rest, true);
-        notify(name + rest.length + 'か所をレイドに追加しました。', () =>
-          putSpots(rest, false),
-        );
-      }}
+      onClick={() =>
+        act(name + rest.length + 'か所をレイドに追加しました。', () =>
+          putSpots(rest, true),
+        )
+      }
     >
       すべて追加する
     </button>

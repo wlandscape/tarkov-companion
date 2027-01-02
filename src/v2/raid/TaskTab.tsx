@@ -9,7 +9,7 @@ import {
   spotsOn,
   touches,
 } from '../logic/plan';
-import { progressOf, revertProgress, setProgress } from '../logic/progress';
+import { progressOf, setProgress } from '../logic/progress';
 import { statesOf, stateText, type State } from '../logic/unlock';
 import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
@@ -307,7 +307,7 @@ function Found({ found }: { found: Task[] }) {
 export function TaskTab() {
   const app = useApp();
   const { map, catalog, plan: book, verdicts, state, prefs, judged } = app;
-  const { setPrefs, choose, change, guide, filter, narrow, found } = app;
+  const { setPrefs, choose, change, act, guide, filter, narrow, found } = app;
   const [profile, edit] = useState(false),
     [sharing, share] = useState(false);
   const lists = useMemo(() => {
@@ -474,16 +474,13 @@ export function TaskTab() {
           <button
             type="button"
             onClick={() =>
-              change(
-                setProgress(
-                  Object.fromEntries(
-                    waiting.map((t) => [t.id, { status: 'active' as const }]),
+              act(waiting.length + '件を受注中にしました。', () =>
+                change(
+                  setProgress(
+                    Object.fromEntries(
+                      waiting.map((t) => [t.id, { status: 'active' as const }]),
+                    ),
                   ),
-                ),
-                waiting.length + '件を受注中にしました。',
-                revertProgress(
-                  app.book,
-                  waiting.map((t) => t.id),
                 ),
               )
             }

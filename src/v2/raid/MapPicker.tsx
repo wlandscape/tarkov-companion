@@ -78,7 +78,7 @@ export function MapPicker() {
           <ul>{useful.map(row)}</ul>
           {rest.length > 0 && (
             <>
-              <h3>対象のタスクがないマップ</h3>
+              <h2>対象のタスクがないマップ</h2>
               <ul>{rest.map(row)}</ul>
             </>
           )}

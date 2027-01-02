@@ -22,7 +22,7 @@ export const putPin =
 
 export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
-  const { map, book, plan, state, change, catalog, planned, codes } = app;
+  const { map, book, plan, state, change, act, catalog, planned, codes } = app;
   const { setTool, turn, show } = app;
   const { routeId, openRoute, together, seen, isShared, live, room } = app;
   const [editing, edit] = useState(false),
@@ -80,20 +80,16 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
       shared: false,
     };
     if (
-      change(
-        putRoute(next),
-        points.length + '地点のルートを作成しました。',
-        (b) => ({ ...b, routes: b.routes.filter((r) => r.id !== next.id) }),
+      act(points.length + '地点のルートを作成しました。', () =>
+        change(putRoute(next)),
       )
     )
       openRoute(next.id);
     app.reveal('route');
   }
   const drop = (r: Route) =>
-    change(
-      (b) => ({ ...b, routes: b.routes.filter((x) => x.id !== r.id) }),
-      '「' + r.name + '」を削除しました。',
-      putRoute(r),
+    act('「' + r.name + '」を削除しました。', () =>
+      change((b) => ({ ...b, routes: b.routes.filter((x) => x.id !== r.id) })),
     );
   const move = (i: number, by: number) => {
     const points = [...route!.points];
@@ -367,9 +363,8 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                 onClick={() => {
                   const id = uid();
                   if (
-                    change(
-                      putRoute({ ...r, id, shared: false }),
-                      '「' + r.name + '」を自分用にコピーしました。',
+                    act('「' + r.name + '」を自分用にコピーしました。', () =>
+                      change(putRoute({ ...r, id, shared: false })),
                     )
                   )
                     openRoute(id);

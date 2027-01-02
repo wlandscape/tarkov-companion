@@ -209,7 +209,7 @@ export function Settings({ part }: { part: string }) {
 }
 
 function CopyCurrent() {
-  const { store, book, notify } = useApp();
+  const { store, book, act } = useApp();
   const [asking, ask] = useState(false);
   const [available] = useState(() => {
     try {
@@ -240,12 +240,9 @@ function CopyCurrent() {
               type="button"
               className="primary"
               onClick={() => {
-                if (store.copyCurrent()) {
-                  const back = replaceAll(store.get().book, book);
-                  notify('現行バージョンの記録を取り込みました。', () =>
-                    store.change(back),
-                  );
-                }
+                act('現行バージョンの記録を取り込みました。', () => {
+                  store.copyCurrent();
+                });
                 ask(false);
               }}
             >
@@ -259,8 +256,7 @@ function CopyCurrent() {
 }
 
 function Records() {
-  const { book, state, mode, change, remote, prefs, setPrefs, notify } =
-    useApp();
+  const { book, state, mode, change, act, remote, setPrefs } = useApp();
   const [next, offer] = useState<{
       kind: Kind;
       raw: string;
@@ -348,18 +344,13 @@ function Records() {
                 // One part goes on top of the newest records, so whatever
                 // was saved while this question was open stays. Records that
                 // cannot be read are only ever replaced.
-                if (kind === 'all' || !state.ready)
+                act('記録を復元しました。', () =>
                   change(
-                    replaceAll(seen, next.book),
-                    '記録を復元しました。',
-                    replaceAll(next.book, seen),
-                  );
-                else
-                  change(
-                    (b) => restore(raw, b, mode),
-                    '記録を復元しました。',
-                    (b) => ({ ...b, [kind]: book[kind] }),
-                  );
+                    kind === 'all' || !state.ready
+                      ? replaceAll(seen, next.book)
+                      : (b) => restore(raw, b, mode),
+                  ),
+                );
                 offer(null);
               }}
             >
@@ -396,19 +387,9 @@ function Records() {
               type="button"
               className="danger"
               onClick={() => {
-                const before = Object.fromEntries(
-                  Object.keys(noPlans).map((k) => [
-                    k,
-                    prefs[k as keyof typeof noPlans],
-                  ]),
-                );
-                if (change(replaceAll(clearing, blank()))) {
-                  setPrefs(noPlans);
-                  notify('記録をすべて削除しました。', () => {
-                    change(replaceAll(blank(), clearing));
-                    setPrefs(before);
-                  });
-                }
+                act('記録をすべて削除しました。', () => {
+                  if (change(replaceAll(clearing, blank()))) setPrefs(noPlans);
+                });
                 clear(null);
               }}
             >
