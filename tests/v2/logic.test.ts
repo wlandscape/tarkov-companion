@@ -32,6 +32,7 @@ import {
   frameIn,
   withFloor,
 } from '../../src/v2/map/drawings';
+import { nearTasks, wayOf } from '../../src/v2/logic/near';
 import { wayFor } from '../../src/v2/map/beside';
 import {
   layLabels,
@@ -546,6 +547,50 @@ it('puts a card where it does not hide its mark', () => {
   expect(wayFor(440, { ...small, start: 420, end: 470 }, 'left')).toEqual({
     ...{ side: 'left', by: 0 },
   });
+});
+it('recommends what is close to the start, the own tasks first', () => {
+  const places = data.tasks.flatMap((t) =>
+    spotsOn(t, customs, blank()).map((s) => ({ id: t.id, s })),
+  );
+  const from = places.find((p) => p.id === 'first')!.s;
+  const near = (planned: string[], book = blank(), tasks = data.tasks) =>
+    nearTasks(
+      tasks,
+      customs,
+      book,
+      from,
+      new Set(planned),
+      assess(data, book, newPlayer).verdicts,
+    );
+  const all = near([]);
+  expect(all[0]).toMatchObject({ task: { id: 'first' }, metres: 0 });
+  expect(all.length).toBeLessThanOrEqual(4);
+  expect(all.every((n) => n.metres <= 300)).toBe(true);
+  // Each task once, with the closest of its places.
+  expect(new Set(all.map((n) => n.task.id)).size).toBe(all.length);
+  // What is finished or cannot be taken yet is no advice.
+  expect(near([], withDone('first')).map((n) => n.task.id)).not.toContain(
+    'first',
+  );
+  const first = task('first');
+  const copies = ['a', 'b', 'c'].map((id) => ({ ...first, id, name: id }));
+  // In the raid, then accepted, then the rest, whatever is closer.
+  const book = {
+    ...blank(),
+    progress: { b: { ...emptyProgress, status: 'active' as const } },
+  };
+  expect(near(['c'], book, copies).map((n) => [n.task.id, n.state])).toEqual([
+    ['c', 'planned'],
+    ['b', 'active'],
+    ['a', 'open'],
+  ]);
+  // The same task of the other faction.
+  expect(near([], blank(), [first, { ...first, id: 'other' }]).length).toBe(1);
+});
+it('names the direction as the compass does', () => {
+  expect([0, 44, 90, 180, 270, -45, 359, 720].map(wayOf)).toEqual([
+    ...['北', '北東', '東', '南', '西', '北西', '北', '北'],
+  ]);
 });
 it('numbers pins and routes without using a name twice', () => {
   const named = (...names: string[]) => names.map((name) => ({ name }));

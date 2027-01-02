@@ -93,6 +93,8 @@ export interface Mark extends Placed {
   /** Letters and colors of the people who want to go there. */
   people?: { text: string; color: string }[];
   pick?: () => void;
+  /** Places that a message about it names, which must not hide them. */
+  along?: Placed[];
   /** The floor is there when the place tells it. */
   move?: (p: Point & { floor?: string }) => void;
 }
@@ -174,6 +176,10 @@ interface Props {
   seat: (p: Point & { floor?: string }) => Placed;
   start: { cx: number; cy: number; half: number } | null;
   marks: Mark[];
+  /** What people have put here by hand. Each of them is announced once. */
+  put: ReadonlyMap<string, string>;
+  /** When the message about the start came up, and 0 without one. */
+  clear: number;
   lines: Line[];
   areas: Area[];
   hot: string;
@@ -339,6 +345,23 @@ function lead(place: [number, number], to: Point, color = '') {
   });
 }
 
+/** Rings that close in on a place and then spread from it. They catch the eye
+ *  from anywhere on the map, and are gone after a moment. */
+function announce(to: L.Map, place: [number, number], mark: Mark) {
+  const el = document.createElement('span');
+  el.className = 'wave ' + mark.look;
+  if (mark.color) el.style.setProperty('--mark', mark.color);
+  for (let i = 0; i < (mark.look === 'signal' ? 4 : 3); i++)
+    el.append(document.createElement('i'));
+  const wave = L.marker(place, {
+    icon: L.divIcon({ html: el, className: '', iconSize: [0, 0] }),
+    pane: 'waves',
+    interactive: false,
+    keyboard: false,
+  }).addTo(to);
+  window.setTimeout(() => wave.remove(), 2600);
+}
+
 function face(mark: Mark) {
   const el = document.createElement('span');
   el.className =
@@ -431,8 +454,8 @@ function tidyTitles(container: HTMLElement) {
 }
 const label = (mark: Mark) =>
   mark.title + (mark.level ? '（' + mark.level + '）' : '');
-const signature = ({ pick, move, ...rest }: Mark) =>
-  JSON.stringify([rest, !!pick, !!move]);
+const signature = ({ pick, move, along, ...rest }: Mark) =>
+  JSON.stringify([rest, !!pick, !!move, along?.length]);
 
 export function MapCanvas({
   map,
@@ -450,6 +473,8 @@ export function MapCanvas({
   seat,
   start,
   marks,
+  put,
+  clear,
   lines,
   areas,
   hot,
@@ -742,6 +767,7 @@ export function MapCanvas({
     leaflet.current = m;
     const own = (glide.current = glider(m));
     m.createPane('leads').style.zIndex = '590'; // Marks are at 600.
+    m.createPane('waves').style.zIndex = '610';
     m.createPane('tags').style.zIndex = '580';
     m.createPane('ground').style.zIndex = '350'; // Drawings are at 400.
     before.current = null;
@@ -1048,14 +1074,22 @@ export function MapCanvas({
         old.delete(id);
       }
     for (const mark of marks) {
-      const sign = signature(mark),
-        known = old.get(mark.id);
+      const sign = signature(mark);
+      let known = old.get(mark.id);
       if (!projection.covers(mark)) {
         known?.marker.remove();
         old.delete(mark.id);
         continue;
       }
       if (known?.sign === sign) continue;
+      const held =
+        !!known && known.marker.getElement() === document.activeElement;
+      // Leaflet still wants to open a tooltip on focus after it was taken off,
+      // and fails. So a mark that gets its name on the map is drawn anew.
+      if (mark.named && known?.marker.getTooltip()) {
+        known.marker.remove();
+        known = undefined;
+      }
       const icon = L.divIcon({
         html: face(mark),
         className: 'mark-box',
@@ -1076,7 +1110,6 @@ export function MapCanvas({
             if (p) now?.move?.(p);
           })
           .addTo(m);
-      const held = marker.getElement() === document.activeElement;
       marker.setIcon(icon).setLatLng(at(board.forward(mark)));
       marker.setZIndexOffset(
         mark.selected
@@ -1085,11 +1118,11 @@ export function MapCanvas({
               (mark.chosen ? 200 : 0) -
               (mark.dim || mark.behind ? 700 : 0),
       );
-      marker.unbindTooltip();
       if (!mark.named) {
         const tip = document.createElement('span');
         tip.textContent = label(mark);
-        marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
+        if (marker.getTooltip()) marker.setTooltipContent(tip);
+        else marker.bindTooltip(tip, { direction: 'top', offset: [0, -14] });
       }
       const el = marker.getElement();
       if (el) {
@@ -1122,6 +1155,73 @@ export function MapCanvas({
       };
     });
   }, [marks, projection, board, map]);
+
+  // What is put on the map by hand, here or by a friend, is easy to miss.
+  const heard = useRef<ReadonlyMap<string, string>>(null);
+  const tellOf = useEffectEvent((ids: string[]) => {
+    for (const mark of marks) {
+      const el = drawn.current.get(mark.id)?.marker.getElement();
+      if (!el || !ids.includes(mark.id.split('@')[0]!)) continue;
+      announce(leaflet.current!, at(board.forward(mark)), mark);
+      el.classList.add('landed');
+      window.setTimeout(() => el.classList.remove('landed'), 2600);
+    }
+  });
+  const tellAt = useEffectEvent(({ x, y }: Point) =>
+    tellOf(
+      marks
+        .filter((mark) => mark.x === x && mark.y === y)
+        .map((mark) => mark.id.split('@')[0]!)
+        .filter((id) => put.has(id)),
+    ),
+  );
+  useEffect(() => {
+    const before = heard.current;
+    heard.current = put;
+    const added = [...put].flatMap(([id, where]) =>
+      // On a map that was just opened, only signals are news.
+      (before ? before.get(id) !== where : id.startsWith('signal/')) ? id : [],
+    );
+    // Many at once come back together, for example with a friend.
+    if (added.length < 4) tellOf(added);
+  }, [put]);
+
+  // Without the plan beside the map, the message lies on the map. Whatever it
+  // is about moves out from below.
+  const uncover = useEffectEvent(() => {
+    const m = leaflet.current!,
+      mark = marks.find((mark) => mark.along),
+      over = document.querySelector('.advice')?.getBoundingClientRect(),
+      frame = box.current!.getBoundingClientRect();
+    if (!mark || !over || over.right <= frame.left) return;
+    const margin = 28,
+      right = over.right - frame.left + margin,
+      bottom = over.bottom - frame.top + margin;
+    const hidden = [mark, ...mark.along!]
+      .map((p) => m.latLngToContainerPoint(at(board.forward(p))))
+      .filter(
+        ({ x, y }) =>
+          x < right &&
+          x > over.left - frame.left - margin &&
+          y < bottom &&
+          y > over.top - frame.top - margin,
+      );
+    if (!hidden.length) return;
+    const aside = right - Math.min(...hidden.map((p) => p.x)),
+      down = bottom - Math.min(...hidden.map((p) => p.y));
+    const { center, zoom } = view();
+    fitted.current = false;
+    fly(
+      m.unproject(
+        m.project(center, zoom).subtract(aside < down ? [aside, 0] : [0, down]),
+        zoom,
+      ),
+      zoom,
+    );
+  });
+  useEffect(() => {
+    if (clear) uncover();
+  }, [clear]);
 
   // Names go to the free side of their mark, or wait until the pointer is on it.
   useEffect(() => {
@@ -1192,7 +1292,10 @@ export function MapCanvas({
       const fixed = all
         .filter(
           ({ mark }) =>
-            mark.look === 'exit' || mark.look === 'transit' || mark.chosen,
+            mark.look === 'exit' ||
+            mark.look === 'transit' ||
+            mark.chosen ||
+            !!mark.along,
         )
         .map(({ x, y, half }) => ({ x, y, width: 2 * half, height: 2 * half }))
         .concat(buttons);
@@ -1418,6 +1521,8 @@ export function MapCanvas({
     if (!focus) return;
     go(focus.points);
     visited.current = focus.at;
+    // Who looks for it in a list sees at once where it is.
+    if (focus.points.length === 1) tellAt(focus.points[0]!);
   }, [focus, projection, map]);
 
   return (

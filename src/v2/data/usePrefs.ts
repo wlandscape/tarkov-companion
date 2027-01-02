@@ -178,6 +178,8 @@ const schema = z.object({
       x: z.number(),
       y: z.number(),
       floor: z.string(),
+      /** When it was marked. Added after the first release. */
+      at: z.number().optional(),
     })
     .nullable()
     .default(null),

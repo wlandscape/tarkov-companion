@@ -111,13 +111,78 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
         <StartPoint />
         {!start && (
           <p className="note">
-            登録すると、その地点から回るルートを使えます。登録しない間は、ルートは表示されません。
+            登録すると、使える脱出地点と近くのおすすめタスクが分かります。
           </p>
         )}
       </section>
+      <section className="group">
+        <h3>ピン</h3>
+        <button
+          type="button"
+          onClick={() => {
+            setTool({ kind: 'pin' });
+            turn('map');
+          }}
+        >
+          <Flag />
+          地図にピンを置く
+        </button>
+        {pins.length > 1 && (
+          <button type="button" onClick={() => remove.pins(pins)}>
+            このマップのピンをすべて削除する
+          </button>
+        )}
+        <ul>
+          {pins.map((p) => (
+            <li className="item" key={p.id}>
+              <span
+                className="pin-dot"
+                style={{ color: markerColors[p.color].hex }}
+              >
+                <Icon name={p.icon} />
+              </span>
+              <button
+                type="button"
+                className="plain grow"
+                onClick={() => show(p, 'pin')}
+              >
+                {p.name}
+                {p.floor !== '1F' && <small>{p.floor}</small>}
+                {p.note && <small>{p.note}</small>}
+                {(isShared(p) || p.temporary) && (
+                  <small>
+                    {[
+                      isShared(p) && '仲間と共有中',
+                      p.temporary && 'レイド終了時に削除',
+                    ]
+                      .filter(Boolean)
+                      .join('、')}
+                  </small>
+                )}
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => editPin(p)}
+              >
+                編集
+              </button>
+              <button
+                type="button"
+                className="quiet square"
+                aria-label={'ピン「' + p.name + '」を削除する'}
+                title="ピンを削除する"
+                onClick={() => remove.pin(p)}
+              >
+                <Trash2 />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
       {start && (
-        <section className="group">
-          <h3>ルート</h3>
+        <details className="group" open={!!route}>
+          <summary>ルート</summary>
           <div className="row">
             <button
               type="button"
@@ -351,7 +416,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
               </p>
             </div>
           )}
-        </section>
+        </details>
       )}
       {state.friends.map((m) =>
         m.book.routes
@@ -392,71 +457,6 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
             </section>
           )),
       )}
-      <section className="group">
-        <h3>ピン</h3>
-        <button
-          type="button"
-          onClick={() => {
-            setTool({ kind: 'pin' });
-            turn('map');
-          }}
-        >
-          <Flag />
-          地図にピンを置く
-        </button>
-        {pins.length > 1 && (
-          <button type="button" onClick={() => remove.pins(pins)}>
-            このマップのピンをすべて削除する
-          </button>
-        )}
-        <ul>
-          {pins.map((p) => (
-            <li className="item" key={p.id}>
-              <span
-                className="pin-dot"
-                style={{ color: markerColors[p.color].hex }}
-              >
-                <Icon name={p.icon} />
-              </span>
-              <button
-                type="button"
-                className="plain grow"
-                onClick={() => show(p, 'pin')}
-              >
-                {p.name}
-                {p.floor !== '1F' && <small>{p.floor}</small>}
-                {p.note && <small>{p.note}</small>}
-                {(isShared(p) || p.temporary) && (
-                  <small>
-                    {[
-                      isShared(p) && '仲間と共有中',
-                      p.temporary && 'レイド終了時に削除',
-                    ]
-                      .filter(Boolean)
-                      .join('、')}
-                  </small>
-                )}
-              </button>
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => editPin(p)}
-              >
-                編集
-              </button>
-              <button
-                type="button"
-                className="quiet square"
-                aria-label={'ピン「' + p.name + '」を削除する'}
-                title="ピンを削除する"
-                onClick={() => remove.pin(p)}
-              >
-                <Trash2 />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
     </>
   );
 }

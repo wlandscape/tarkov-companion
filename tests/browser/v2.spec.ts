@@ -56,6 +56,40 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await fits(page);
 });
 
+test('the tasks close to the start do not cover the map', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + 'v2/');
+  const map = page.locator('.leaflet-container'),
+    advice = page.getByRole('group', { name: '近くのおすすめタスク' });
+  await place(page, '湧いた地点');
+  // The place is announced where it is, and the list is beside the map.
+  await expect(page.locator('.wave')).toHaveCount(1);
+  const list = (await advice.boundingBox())!;
+  expect(list.x + list.width).toBeLessThanOrEqual((await map.boundingBox())!.x);
+  await advice.getByRole('button', { name: '通知を閉じる' }).click();
+  await expect(advice).toHaveCount(0);
+  await expect(page.locator('.wave')).toHaveCount(0);
+
+  // Without the plan it is on the map, and what it is about moves aside.
+  await page.getByRole('button', { name: '計画を隠す' }).click();
+  const box = (await map.boundingBox())!;
+  await page
+    .locator('.dock')
+    .getByRole('button', { name: '湧いた地点', exact: true })
+    .click();
+  await page.mouse.click(box.x + 300, box.y + 150);
+  const mark = page.locator('.mark-box[aria-label="湧いた地点"] .mark');
+  await expect
+    .poll(async () => {
+      const m = (await mark.boundingBox())!,
+        over = (await advice.boundingBox())!;
+      return m.x > over.x + over.width || m.y > over.y + over.height;
+    })
+    .toBe(true);
+});
+
 test('an open question does not block the page after going back', async ({
   player,
 }) => {
@@ -234,6 +268,8 @@ test('a pin goes where the map is pressed, also on the name of a mark', async ({
     .click();
   await page.mouse.click(...at);
   await page.locator('dialog button.primary').click();
+  // It drops onto the place, and stays there.
+  await expect(page.locator('.landed')).toHaveCount(0);
   const put = (await pin(page).locator('.mark').first().boundingBox())!;
   expect(Math.abs(put.x + put.width / 2 - at[0])).toBeLessThan(3);
   expect(Math.abs(put.y + put.height / 2 - at[1])).toBeLessThan(3);

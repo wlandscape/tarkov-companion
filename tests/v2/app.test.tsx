@@ -1776,6 +1776,78 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     screen.queryAllByRole('button', { pressed: true, name: /持っている$/ }),
   ).toEqual([]);
 });
+it('announces what is put on the map, and lists the tasks close to the start', async () => {
+  await open();
+  await ready();
+  const waves = () => document.querySelectorAll('.wave').length;
+  const list = () =>
+    screen.queryByRole('group', { name: '近くのおすすめタスク' });
+  // What was there before is no news.
+  expect(waves()).toBe(0);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  press('湧いた地点');
+  fireEvent.click(document.querySelector('.leaflet-container')!, {
+    clientX: 450,
+    clientY: 300,
+  });
+  // No raid was started for it.
+  expect(saved()?.start ?? null).toBeNull();
+  expect(waves()).toBe(1);
+  expect(list()).not.toBeNull();
+  await wait(3000);
+  expect(waves()).toBe(0);
+  // It waits for whoever is reading.
+  fireEvent.pointerEnter(list()!);
+  await wait(20000);
+  expect(list()).not.toBeNull();
+  fireEvent.pointerLeave(list()!);
+  await wait(11000);
+  expect(list()).not.toBeNull();
+  await wait(2000);
+  expect(list()).toBeNull();
+  // Its mark has got a name in the meantime, and still takes the focus.
+  const failed = vi.fn();
+  window.addEventListener('error', failed);
+  const mark = document.querySelector<HTMLElement>(
+    '.mark-box[aria-label="湧いた地点"]',
+  )!;
+  mark.focus();
+  expect(document.activeElement).toBe(mark);
+  window.removeEventListener('error', failed);
+  expect(failed).not.toHaveBeenCalled();
+});
+it('ends a raid without the timer once nobody can be in it any more', async () => {
+  await open();
+  await ready();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const place = (tool: string) => {
+    press(tool);
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: 450,
+      clientY: 300,
+    });
+  };
+  const marks = (name: string) =>
+    document.querySelectorAll('.mark-box[aria-label^="' + name + '"]').length;
+  place('ピン');
+  fireEvent.click(screen.getByLabelText('レイド終了時に削除する'));
+  press('保存');
+  place('湧いた地点');
+  expect([marks('湧いた地点'), marks('ピン 1')]).toEqual([1, 1]);
+  // Nobody plans a route here, so there is no tool for it.
+  expect(screen.queryByRole('button', { name: '経由地' })).toBeNull();
+  // This map has 35 minutes.
+  await wait(34 * 60000);
+  expect(marks('湧いた地点')).toBe(1);
+  await wait(61000);
+  expect([marks('湧いた地点'), marks('ピン 1')]).toEqual([0, 0]);
+  // What is brought back stays.
+  press(/^元に戻す：レイドの時間が過ぎたため/);
+  await wait(60000);
+  expect([marks('湧いた地点'), marks('ピン 1')]).toEqual([1, 1]);
+});
 it('turns the map with the compass and closes what is open with Escape', async () => {
   await open();
   await ready();
@@ -3018,7 +3090,7 @@ it('sends a pin to another room only if that was chosen for this room', async ()
     });
   const edit = async () => {
     await visit('#/raid');
-    fireEvent.click(screen.getByRole('tab', { name: 'ルート' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'ピン' }));
     press('編集');
   };
   const note = (text: string) => {
@@ -3130,7 +3202,7 @@ it.each([
     else expect(over()).toBeUndefined();
 
     await visit('#/raid');
-    fireEvent.click(screen.getByRole('tab', { name: 'ルート' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'ピン' }));
     const box = () =>
       screen.getByLabelText<HTMLInputElement>(/このルートを仲間と共有する/);
     const pick = (i: number) =>
