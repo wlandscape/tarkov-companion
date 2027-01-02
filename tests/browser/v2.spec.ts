@@ -297,7 +297,7 @@ test('the place of a task is shown, whatever the map showed before', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
   await page.getByRole('button', { name: /^reserve/i }).click();
   const sight = page.locator('.mark-box:has(.mark-landmark)').first(),
@@ -323,7 +323,7 @@ test('the map gets to the last place that was asked for', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   await expect(page.locator('.mark-box').first()).toBeAttached();
   await page.getByRole('tab', { name: 'マップ情報' }).click();
   const mark = page.locator('.mark-box[aria-label^="Old Road"] .mark');
@@ -355,7 +355,7 @@ test('an exit that has to be opened first shows where and how', async ({
   player,
 }) => {
   const page = await player(1366);
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
   await page.getByRole('button', { name: /^reserve/i }).click();
   await page.getByLabel(/^脱出地点/).selectOption('D-2');
