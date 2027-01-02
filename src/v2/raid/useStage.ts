@@ -208,10 +208,9 @@ export function useStage(
     narrowed = kindList.filter(view.narrow).join(),
     muted = kindList.filter(view.muted).join();
 
-  // They stand out as long as they are recommended.
-  const around = useNear(),
-    advised = app.near > 0 || bare(card) === 'start',
-    near = useMemo(() => (advised ? around : []), [advised, around]);
+  // It stands out as long as it is recommended.
+  const closest = useNear(),
+    near = app.near > 0 || bare(card) === 'start' ? closest : undefined;
 
   const { marks, lines, areas, infos, perFloor } = useMemo(() => {
     const marks: Mark[] = [],
@@ -338,10 +337,9 @@ export function useStage(
     // What was just looked up in a list is shown in any case.
     const asked = (...at: Spot[]) =>
       !!focus?.points.some((p) => at.some((s) => p.x === s.x && p.y === s.y));
-    const close = new Map(near.map((n) => [n.task.id, n]));
     for (const task of catalog.tasks) {
       const chosen = planned.has(task.id),
-        first = close.get(task.id)?.spot,
+        first = near?.task === task ? near.spot : undefined,
         code = codes.get(task.id)!,
         { status } = progressOf(book, task.id);
       const usual =
@@ -741,21 +739,21 @@ export function useStage(
           x: begun.x,
           y: begun.y,
           title: '湧いた地点',
-          // The codes of the tasks around it need the room.
-          named: !near.length,
+          // The code of the task close to it needs the room.
+          named: !near,
           color: hues.plain,
-          along: near.map(({ spot }) => on(spot)),
+          along: near && [on(near.spot)],
         },
         {
           spot: { ...begun, title: '湧いた地点' },
-          lines: ['使える脱出地点と、近くのおすすめタスクの判定に使います。'],
+          lines: ['使える脱出地点と、いちばん近いタスクの判定に使います。'],
           mark: 'start',
         },
       );
-    for (const { task, spot } of begun ? close.values() : [])
+    if (begun && near)
       lines.push({
-        points: [on({ ...begun!, mapId: map.id }), on(spot)],
-        color: colors.get(task.id) ?? hues.plain,
+        points: [on({ ...begun, mapId: map.id }), on(near.spot)],
+        color: colors.get(near.task.id) ?? hues.plain,
         dashed: true,
       });
     // Signals are short news, so no switch and no floor hides them.

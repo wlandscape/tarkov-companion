@@ -345,27 +345,40 @@ function lead(place: [number, number], to: Point, color = '') {
   });
 }
 
+/** In milliseconds. */
+const lasting = 2600;
 /** Rings that close in on a place and then spread from it. They catch the eye
  *  from anywhere on the map, and are gone after a moment. */
 function announce(
   to: L.Map,
-  place: [number, number],
+  place: L.LatLngExpression,
   mark: Mark,
   after: number,
+  /** From the edge of the view to a place beyond it, in degrees. */
+  way?: number,
 ) {
   const el = document.createElement('span');
-  el.className = 'wave ' + mark.look;
+  el.className = 'wave';
+  el.dataset.look = mark.look;
   if (mark.color) el.style.setProperty('--mark', mark.color);
   el.style.setProperty('--after', after + 'ms');
-  for (let i = 0; i < (mark.look === 'signal' ? 4 : 3); i++)
-    el.append(document.createElement('i'));
+  if (way === undefined)
+    for (let i = 0; i < (mark.look === 'signal' ? 5 : 4); i++)
+      el.append(document.createElement('i'));
+  else {
+    el.classList.add('beyond');
+    el.style.setProperty('--way', way + 'deg');
+    const name = document.createElement('b');
+    name.textContent = mark.title;
+    el.append(document.createElement('i'), name);
+  }
   const wave = L.marker(place, {
     icon: L.divIcon({ html: el, className: '', iconSize: [0, 0] }),
     pane: 'waves',
     interactive: false,
     keyboard: false,
   }).addTo(to);
-  window.setTimeout(() => wave.remove(), after + 2600);
+  window.setTimeout(() => wave.remove(), after + lasting);
 }
 
 function face(mark: Mark) {
@@ -763,6 +776,53 @@ export function MapCanvas({
     measure({ width: meters * pixels, meters });
   });
 
+  const land = (mark: Mark, after = 0) => {
+    const el = drawn.current.get(mark.id)?.marker.getElement();
+    if (!el) return;
+    announce(leaflet.current!, at(board.forward(mark)), mark, after);
+    el.style.setProperty('--after', after + 'ms');
+    el.classList.add('landed');
+    window.setTimeout(() => el.classList.remove('landed'), after + lasting);
+  };
+  /** Lets it land, or points to it if it is beyond the edge of the view. */
+  const tellOf = useEffectEvent((id: string, after: number) => {
+    const m = leaflet.current!,
+      { x: width, y: height } = m.getSize(),
+      // On floors side by side it can be there twice.
+      all = marks.filter((mark) => mark.id.split('@')[0] === id),
+      spot = (mark: Mark) => m.latLngToContainerPoint(at(board.forward(mark))),
+      seen = all.filter((mark) => {
+        const { x, y } = spot(mark);
+        return !width || (x > 0 && x < width - side && y > 0 && y < height);
+      });
+    for (const mark of seen) land(mark, after);
+    if (seen.length || !all[0]) return;
+    const { x, y } = spot(all[0]),
+      // Clear of the tools around the map, and with room for the name.
+      { paddingTopLeft: a, paddingBottomRight: b } = margins(),
+      within = (n: number, low: number, high: number) =>
+        Math.max(low, Math.min(n, high)),
+      px = within(x, a[0] + 72, width - b[0] - 72),
+      py = within(y, a[1] + 24, height - b[1] - 48);
+    announce(
+      m,
+      m.containerPointToLatLng([px, py]),
+      all[0],
+      after,
+      (Math.atan2(y - py, x - px) * 180) / Math.PI,
+    );
+  });
+  /** What was put here while nobody could see the map. It is told as soon as
+   *  somebody does, for example on the way back from the game. */
+  const unseen = useRef(new Set<string>());
+  const tellNews = useEffectEvent((ids: string[] = []) => {
+    const late = unseen.current;
+    for (const id of ids) late.add(id);
+    if (!late.size || document.hidden || box.current!.closest('[hidden]'))
+      return;
+    for (const id of late) tellOf(id, ids.length ? 0 : 300);
+    late.clear();
+  });
   useEffect(() => {
     const m = L.map(box.current!, {
       crs: L.CRS.Simple,
@@ -818,6 +878,7 @@ export function MapCanvas({
       if (late) go(late);
       // The list of what is needed can grow while a card is open.
       if (late || fitted.current || aside.current) makeWay();
+      tellNews();
     });
     resize.observe(box.current!);
     const markers = drawn.current;
@@ -1176,18 +1237,11 @@ export function MapCanvas({
 
   // What is put on the map by hand, here or by a friend, is easy to miss.
   const heard = useRef<ReadonlyMap<string, string>>(null);
-  const land = (mark: Mark, after = 0) => {
-    const el = drawn.current.get(mark.id)?.marker.getElement();
-    if (!el) return;
-    announce(leaflet.current!, at(board.forward(mark)), mark, after);
-    el.style.setProperty('--after', after + 'ms');
-    el.classList.add('landed');
-    window.setTimeout(() => el.classList.remove('landed'), after + 2600);
-  };
-  const tellOf = useEffectEvent((ids: string[]) => {
-    for (const mark of marks)
-      if (ids.includes(mark.id.split('@')[0]!)) land(mark);
-  });
+  useEffect(() => {
+    const back = () => tellNews();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   // One step to an exit after another, and then the exit that they open.
   const tellSteps = useEffectEvent(() => {
     const turns = [...new Set(marks.map((mark) => mark.turn ?? 0))]
@@ -1199,14 +1253,11 @@ export function MapCanvas({
   useEffect(() => {
     if (steps) tellSteps();
   }, [steps]);
-  const tellAt = useEffectEvent(({ x, y }: Point) =>
-    tellOf(
-      marks
-        .filter((mark) => mark.x === x && mark.y === y)
-        .map((mark) => mark.id.split('@')[0]!)
-        .filter((id) => put.has(id)),
-    ),
-  );
+  const tellAt = useEffectEvent(({ x, y }: Point) => {
+    for (const mark of marks)
+      if (mark.x === x && mark.y === y && put.has(mark.id.split('@')[0]!))
+        land(mark);
+  });
   useEffect(() => {
     const before = heard.current;
     heard.current = put;
@@ -1215,7 +1266,7 @@ export function MapCanvas({
       (before ? before.get(id) !== where : id.startsWith('signal/')) ? id : [],
     );
     // Many at once come back together, for example with a friend.
-    if (added.length < 4) tellOf(added);
+    if (added.length < 4) tellNews(added);
   }, [put]);
 
   // Without the plan beside the map, the message lies on the map. Whatever it

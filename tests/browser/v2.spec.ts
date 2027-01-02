@@ -6,11 +6,11 @@ const pin = (page: Page) =>
   page.locator('.leaflet-marker-pane [aria-label*="ピン 1"]');
 
 /** Presses a tool below the map, and then the middle of the map. */
-async function place(page: Page, tool: string) {
+async function place(page: Page, tool: string, aside = 0) {
   const dock = page.locator('.dock');
   await dock.getByRole('button', { name: tool, exact: true }).click();
   const map = (await page.locator('.leaflet-container').boundingBox())!;
-  await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
+  await page.mouse.click(map.x + map.width / 2 + aside, map.y + map.height / 2);
 }
 
 for (const width of widths)
@@ -57,16 +57,23 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await fits(page);
 });
 
-test('the tasks close to the start do not cover the map', async ({
+test('the closest task to the start does not cover the map', async ({
   player,
 }) => {
   const page = await player();
   await page.goto(built);
   const map = page.locator('.leaflet-container'),
-    advice = page.getByRole('group', { name: '近くのおすすめタスク' });
+    advice = page.getByRole('group', { name: 'いちばん近いタスク' });
+  await page.getByLabel('first nameをレイドに追加する').click();
   await place(page, '湧いた地点');
+  await expect(advice).toContainText('first name');
   // The place is announced where it is, and the list is beside the map.
   await expect(page.locator('.wave')).toHaveCount(1);
+  expect(
+    await page
+      .locator('.wave')
+      .evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight]),
+  ).toEqual([0, 0]);
   const list = (await advice.boundingBox())!;
   expect(list.x + list.width).toBeLessThanOrEqual((await map.boundingBox())!.x);
   await advice.getByRole('button', { name: '通知を閉じる' }).click();
@@ -393,12 +400,38 @@ test('two players share a room', async ({ player }) => {
   await dialog.locator('input[name=name]').fill('guest');
   await dialog.getByRole('button', { name: '参加する', exact: true }).click();
 
-  await host.goto(local + '#/raid');
-  await expect(host.locator('.leaflet-container')).toBeVisible();
+  for (const page of [host, guest]) {
+    await page.goto(local + '#/raid');
+    await expect(page.locator('.leaflet-container')).toBeVisible();
+  }
+  await guest.goto(local + '#/tasks');
   await place(host, '現在地');
   const shown = guest.locator('.leaflet-marker-pane [aria-label="host"]');
   // Nothing else has to be pressed.
   await expect(shown).toHaveCount(1);
+  // The guest was not looking at the map, and is told as soon as they are.
+  const news = guest.locator('.wave[data-look=friend]');
+  await expect(news).toHaveCount(0);
+  await guest.goto(local + '#/raid');
+  await expect(news).toHaveCount(1);
+  // The rings are round and around the mark only if this takes no room.
+  expect(
+    await news.evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight]),
+  ).toEqual([0, 0]);
+  await expect(news).toHaveCount(0);
+  // Zoomed in somewhere else, an arrow points there.
+  await guest
+    .locator('.leaflet-container')
+    .hover({ position: { x: 20, y: 200 } });
+  for (let i = 0; i < 4; i++) {
+    await guest.mouse.wheel(0, -500);
+    await guest.waitForTimeout(150);
+  }
+  await expect(shown).not.toBeInViewport();
+  await place(host, '現在地', 40);
+  await expect(guest.locator('.wave.beyond[data-look=friend]')).toContainText(
+    'host',
+  );
   await host.getByRole('button', { name: '現在地の共有を停止' }).click();
   await expect(shown).toHaveCount(0);
   await host.getByRole('button', { name: '現在地を仲間と共有' }).click();

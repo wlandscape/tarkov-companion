@@ -1776,36 +1776,52 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     screen.queryAllByRole('button', { pressed: true, name: /持っている$/ }),
   ).toEqual([]);
 });
-it('announces what is put on the map, and lists the tasks close to the start', async () => {
+it('announces what is put on the map, and tells which added task is the closest', async () => {
   await open();
   await ready();
   const waves = () => document.querySelectorAll('.wave').length;
-  const list = () =>
-    screen.queryByRole('group', { name: '近くのおすすめタスク' });
+  const note = () =>
+    screen.queryByRole('group', { name: 'いちばん近いタスク' });
   // What was there before is no news.
   expect(waves()).toBe(0);
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  press('湧いた地点');
-  fireEvent.click(document.querySelector('.leaflet-container')!, {
-    clientX: 450,
-    clientY: 300,
-  });
+  const begin = (x: number) => {
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>('.dock')!).getByRole(
+        'button',
+        { name: '湧いた地点' },
+      ),
+    );
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: x,
+      clientY: 300,
+    });
+  };
+  begin(450);
   // No raid was started for it.
   expect(saved()?.start ?? null).toBeNull();
   expect(waves()).toBe(1);
-  expect(list()).not.toBeNull();
+  // Nothing was added, so it only says what it is for.
+  expect(note()!.textContent).toContain('タスクをレイドに追加すると');
+  expect(note()!.textContent).not.toContain('first name');
   await wait(3000);
   expect(waves()).toBe(0);
+  await wait(3000);
+  expect(note()).toBeNull();
+
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  begin(460);
+  expect(within(note()!).getByText('first name')).toBeTruthy();
   // It waits for whoever is reading.
-  fireEvent.pointerEnter(list()!);
+  fireEvent.pointerEnter(note()!);
   await wait(20000);
-  expect(list()).not.toBeNull();
-  fireEvent.pointerLeave(list()!);
-  await wait(11000);
-  expect(list()).not.toBeNull();
+  expect(note()).not.toBeNull();
+  fireEvent.pointerLeave(note()!);
+  await wait(14000);
+  expect(note()).not.toBeNull();
   await wait(2000);
-  expect(list()).toBeNull();
+  expect(note()).toBeNull();
   // Its mark has got a name in the meantime, and still takes the focus.
   const failed = vi.fn();
   window.addEventListener('error', failed);
@@ -1817,6 +1833,73 @@ it('announces what is put on the map, and lists the tasks close to the start', a
   window.removeEventListener('error', failed);
   expect(failed).not.toHaveBeenCalled();
 });
+it('recommends no task that only a friend has added', async () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify(
+    setProgress({ second: { status: 'active' } })(blank()),
+  );
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false), { tasks: { first: [] } });
+  try {
+    await visit('#/raid');
+    await waitFor(() => expect(names(document.body)).toContain('Bob'));
+    press('湧いた地点');
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: 450,
+      clientY: 300,
+    });
+    const note = screen.getByRole('group', { name: 'いちばん近いタスク' });
+    // Nothing was added here, so it is the one that was accepted.
+    expect(note.textContent).toMatch(/second name.*受注中/);
+    expect(note.textContent).not.toContain('first name');
+    // What was added comes first, wherever it is.
+    fireEvent.click(
+      screen.getAllByLabelText(/first nameをレイドに追加する/)[0]!,
+    );
+    expect(note.textContent).toContain('first name');
+    expect(note.textContent).not.toContain('受注中');
+  } finally {
+    bob.leave();
+  }
+});
+it('announces what a friend put on the map once it is seen', async () => {
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false));
+  const waves = () => document.querySelectorAll('.wave').length;
+  const away = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: hidden,
+    });
+    fireEvent(document, new Event('visibilitychange'));
+  };
+  const at = { mapId: customs, x: 40, y: 40, floor: '1F' };
+  try {
+    await visit('#/raid');
+    await screen.findByText('2人が接続中');
+    bob.share({ ...at, at: Date.now() });
+    await waitFor(() => expect(waves()).toBe(1));
+    await waitFor(() => expect(waves()).toBe(0), { timeout: 4000 });
+    // Meanwhile the game is in front of the browser.
+    away(true);
+    bob.share({ ...at, x: 90, at: Date.now() });
+    await waitFor(() =>
+      expect(
+        document.querySelector('.mark-box[aria-label="Bob"]'),
+      ).toBeTruthy(),
+    );
+    await new Promise((done) => setTimeout(done, 500));
+    expect(waves()).toBe(0);
+    act(() => away(false));
+    expect(waves()).toBe(1);
+    act(() => away(false));
+    expect(waves()).toBe(1);
+  } finally {
+    Reflect.deleteProperty(document, 'hidden');
+    bob.leave();
+  }
+}, 15000);
 it('ends a raid without the timer once nobody can be in it any more', async () => {
   await open();
   await ready();

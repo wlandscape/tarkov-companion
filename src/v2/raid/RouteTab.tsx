@@ -111,7 +111,7 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
         <StartPoint />
         {!start && (
           <p className="note">
-            登録すると、使える脱出地点と近くのおすすめタスクが分かります。
+            登録すると、使える脱出地点と、追加したタスクのうちいちばん近いものが分かります。
           </p>
         )}
       </section>

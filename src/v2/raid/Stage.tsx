@@ -707,7 +707,7 @@ function Card({
         ))}
         {mark === 'start' && (
           <section>
-            <h4>近くのおすすめタスク</h4>
+            <h4>いちばん近いタスク</h4>
             <NearBy />
           </section>
         )}
