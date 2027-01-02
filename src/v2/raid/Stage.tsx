@@ -67,6 +67,7 @@ import { Sign } from './Sign';
 import { usePresent } from './things';
 import { kinds, useShown } from './useShown';
 import { exitOf, useExit, useShut, useStart } from './choice';
+import { startRule } from '../data/starts';
 import { StashLook } from './StashLook';
 import { useRemove } from './useRemove';
 import { useStage, type Info } from './useStage';
@@ -76,12 +77,17 @@ const stacked = 'stacked';
 /** While the names of places are switched off. */
 const unnamed: [] = [];
 const tools = [
-  ['pan', '移動', Hand],
-  ['start', '湧いた地点', ArrowDownToLine],
-  ['pin', 'ピン', Flag],
-  ['me', '現在地', LocateFixed],
-  ['signal', '合図', Megaphone],
-  ['route', '経由地', RouteIcon],
+  ['pan', '移動', Hand, '地図を動かす、アイコンを選ぶ'],
+  [
+    'start',
+    '湧いた地点',
+    ArrowDownToLine,
+    'レイドで湧いた場所。使える脱出地点といちばん近いタスクが分かる',
+  ],
+  ['pin', 'ピン', Flag, '名前とメモを付けて残す目印'],
+  ['me', '現在地', LocateFixed, 'いまいる場所。ルームでは仲間にも見える'],
+  ['signal', '合図', Megaphone, '仲間の地図に30秒だけ出る目印'],
+  ['route', '経由地', RouteIcon, 'ルートで通る場所'],
 ] as const;
 
 function PositionShare({ fix }: { fix: Fix }) {
@@ -535,10 +541,12 @@ export function Stage({ editPin }: { editPin: (pin: Pin) => void }) {
                     kind !== 'route' ||
                     (start && (route || tool.kind === 'route')),
               )
-              .map(([kind, name, Icon]) => (
+              .map(([kind, name, Icon, what]) => (
                 <button
                   key={kind}
                   type="button"
+                  title={what}
+                  data-tool={kind}
                   aria-pressed={tool.kind === kind}
                   disabled={kind === 'signal' && !app.live.live}
                   onClick={() => {
@@ -707,7 +715,7 @@ function Card({
         ))}
         {mark === 'start' && (
           <section>
-            <h4>近くのおすすめタスク</h4>
+            <h4>いちばん近いタスク</h4>
             <NearBy />
           </section>
         )}
@@ -873,7 +881,7 @@ function Hint({
   last?: () => void;
 }) {
   const app = useApp();
-  const { state, locate, together, map, setTool, show, index } = app;
+  const { state, locate, together, map, setTool, show, index, prefs } = app;
   const [typing, type] = useState(false),
     [wrong, fail] = useState(false);
   const { fix, sharing, sending } = state;
@@ -890,6 +898,15 @@ function Hint({
       (index.get(tool.task ?? '')?.name ?? '') +
       '」の地点を選択してください。',
   }[tool.kind];
+  /** What it is good for, for whoever uses it for the first time. */
+  const use = {
+    start:
+      startRule(map!.key) === 'areas'
+        ? '使える脱出地点の候補と、いちばん近いタスクが分かります。'
+        : 'いちばん近いタスクが分かります。',
+    pin: '名前とメモを付けて残せる目印です。',
+    me: app.live.code && prefs.beacon && '仲間の地図にも90秒間表示します。',
+  }[tool.kind as string];
   return (
     <div className="hint">
       <div className="row">
@@ -903,6 +920,7 @@ function Hint({
           {tool.kind === 'route' ? '終了する' : 'やめる'}
         </button>
       </div>
+      {use && <p className="note">{use}</p>}
       {tool.kind === 'signal' && (
         <div className="segmented" role="group" aria-label="合図の種類">
           {signalSchema.shape.kind.options.map((kind) => (

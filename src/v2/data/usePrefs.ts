@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { floors, type Mode } from '../../types/raid';
-import { mapIdOf } from './factory';
+import { homeOf } from './factory';
 import { factoryNight } from './fixes';
 import { Saved } from './saved';
 import { localKey } from './store';
@@ -287,7 +287,7 @@ function renewed(old: Prefs): Prefs {
     only,
     alone: undefined,
     otherExits: undefined,
-    mapId: mapIdOf(old.mapId),
+    mapId: homeOf(old.mapId),
     customMaps: old.customMaps.filter((id) => !late(id)),
     adjustments: Object.fromEntries(
       Object.entries(old.adjustments).filter(([key]) => !late(key)),

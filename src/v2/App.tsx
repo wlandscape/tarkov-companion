@@ -1,4 +1,5 @@
 import {
+  CircleHelp,
   ClipboardList,
   Map as MapIcon,
   Maximize,
@@ -20,6 +21,7 @@ import { RaidTime } from './raid/Departure';
 import { GameClock } from './raid/GameClock';
 import { ServerTrouble } from './raid/LiveData';
 import { Logo } from './ui/Logo';
+import { Help } from './help/Help';
 import { Friends } from './screens/Friends';
 import { Enter, Room } from './screens/Room';
 import type { Dial } from './room/line';
@@ -33,12 +35,14 @@ import { Tasks } from './screens/Tasks';
 import { Segmented, Toasts } from './ui/parts';
 import { NearNotice } from './raid/NearBy';
 import { useRoute } from './ui/route';
+import type { Topic } from './raid/topics';
 
 const screens = [
   ['raid', 'レイド', MapIcon],
   ['tasks', 'タスク', ClipboardList],
   ['friends', '仲間', Users],
   ['settings', '設定', Settings2],
+  ['help', '使い方', CircleHelp],
 ] as const;
 
 export function App({
@@ -80,8 +84,9 @@ function Session({
   account?: Account;
   dial: Dial | null;
 }) {
-  const { mode, name, color, moved, change } = useSite(account?.userId),
+  const { mode, name, color, guided, moved, change } = useSite(account?.userId),
     [remote, openRoom] = useState<Remote | null>(null),
+    [lesson, teach] = useState<Topic | ''>(guided ? 'exit' : ''),
     [room] = useState(() => new RoomStore(dial));
   useEffect(() => room.start(), [room]);
   const session = {
@@ -93,6 +98,10 @@ function Session({
     setName: (next: string) => change({ name: next }),
     color,
     setColor: (next: MarkerColor) => change({ color: next }),
+    guided,
+    setGuided: (next: boolean) => change({ guided: next }),
+    lesson,
+    teach,
     remote,
     openRoom,
     room,
@@ -237,6 +246,7 @@ function Shell({ moved }: { moved: boolean }) {
         {current === 'friends' &&
           (account ? <Friends /> : <Room part={part} />)}
         {current === 'settings' && <Settings part={part} />}
+        {current === 'help' && <Help part={part} />}
       </main>
       <Toasts />
       {near > 0 && (

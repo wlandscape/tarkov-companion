@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { Pin } from '../../types/raid';
 import { useApp } from '../context';
 import {
@@ -10,6 +16,7 @@ import {
 } from '../raid/Departure';
 import { Guide } from '../raid/Guide';
 import { KeyTab } from '../raid/KeyTab';
+import { Lesson } from '../raid/Lesson';
 import { MapPicker } from '../raid/MapPicker';
 import { Needs } from '../raid/Needs';
 import { PackTab, usePack } from '../raid/PackTab';
@@ -30,9 +37,33 @@ const names = {
 } as const;
 type Tab = keyof typeof names;
 
+/** What lies above the plan and the map. Messages on the map begin below. */
+function Bands({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement,
+      size = new ResizeObserver(([e]) =>
+        root.style.setProperty(
+          '--kit',
+          (e!.target as HTMLElement).offsetHeight + 'px',
+        ),
+      );
+    size.observe(box.current!);
+    return () => {
+      size.disconnect();
+      root.style.removeProperty('--kit');
+    };
+  }, []);
+  return (
+    <div className="bands" ref={box}>
+      {children}
+    </div>
+  );
+}
+
 export function Raid({ hidden }: { hidden: boolean }) {
   const { book, pane, turn, data, map, planned, prefs, spots } = useApp();
-  const { view, setView, ownKeys } = useApp();
+  const { view, setView, setPrefs, ownKeys } = useApp();
   const live = book.start !== null;
   const [picked, choose] = useState<Tab>(
       Object.keys(names).find((k): k is Tab => k === view.tab) ??
@@ -109,7 +140,25 @@ export function Raid({ hidden }: { hidden: boolean }) {
       hidden={hidden}
     >
       <h1 className="hidden-text">レイドの準備と進行</h1>
-      <Needs />
+      <Bands>
+        {/* A raid needs the room, and whoever is in one. */}
+        {!live && (
+          <Lesson
+            list={() => {
+              setPrefs({ folded: false });
+              turn('plan');
+              choose('tasks');
+              // Above it, there is the search and what to fill in first.
+              requestAnimationFrame(() =>
+                document
+                  .querySelector('#plan-panel .pick')
+                  ?.scrollIntoView?.({ block: 'center' }),
+              );
+            }}
+          />
+        )}
+        <Needs />
+      </Bands>
       <div className="pane-switch">
         <Segmented
           label="計画と地図の切り替え"

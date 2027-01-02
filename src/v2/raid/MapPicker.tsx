@@ -24,7 +24,7 @@ export function MapPicker() {
     <li key={m.id}>
       <button
         type="button"
-        aria-current={m === map}
+        aria-current={m === map || m.id === map.of}
         onClick={() => {
           openMap(m.id);
           toggle(false);
@@ -54,6 +54,7 @@ export function MapPicker() {
       </button>
     </li>
   );
+  const other = catalog.maps.find((m) => m.of === map.id || m.id === map.of);
   return (
     <div className="picker">
       <button
@@ -73,6 +74,17 @@ export function MapPicker() {
           <ChevronDown />
         </span>
       </button>
+      {other && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => openMap(other.id)}
+        >
+          {map.of
+            ? '通常の' + other.name + 'に戻す'
+            : other.name + 'に切り替える'}
+        </button>
+      )}
       {open && (
         <div className="picker-list">
           <ul>{useful.map(row)}</ul>

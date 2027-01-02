@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { me, noFilter, useApp } from '../context';
 import {
   anywhere,
+  apart,
   belongsTo,
   goalsAt,
   goalsOn,
@@ -247,7 +248,7 @@ function Group({
 
 /** Finds any task of this map, also one that is locked or already done. */
 function Found({ found, chosen }: { found: Task[]; chosen: Task[] }) {
-  const { map, book, verdicts, narrow } = useApp();
+  const { map, catalog, book, verdicts, narrow } = useApp();
   const [all, more] = useState(false),
     [wide, widen] = useState(false);
   const order: State[] = ['active', 'ready', 'open', 'locked', 'done'];
@@ -260,6 +261,8 @@ function Found({ found, chosen }: { found: Task[]; chosen: Task[] }) {
     )
     .sort((a, b) => order.indexOf(state(a)) - order.indexOf(state(b)));
   const others = found.filter((t) => !here.includes(t)),
+    // With nothing here, what there is elsewhere needs no second search.
+    rest = wide ? others : here.length ? [] : others.slice(0, 10),
     hidden = chosen.filter((t) => !found.includes(t)).length;
   useAsked(here, (i) => {
     if (i >= 30) more(true);
@@ -289,7 +292,32 @@ function Found({ found, chosen }: { found: Task[]; chosen: Task[] }) {
           残り{here.length - 30}件を表示する
         </button>
       )}
-      {others.length > 0 && (
+      {!here.length && rest.length > 0 && <h3>ほかのマップなど</h3>}
+      {rest.length > 0 && (
+        <ul className="links">
+          {rest.map((t) => (
+            <li key={t.id}>
+              <a href={'#/tasks/' + t.id}>
+                <TraderTag id={t.trader} />
+                <span className="grow">
+                  {t.name}
+                  <small>
+                    {apart(
+                      catalog.maps.filter((m) =>
+                        t.goals.some((g) => g.maps.includes(m.id)),
+                      ),
+                    )
+                      .map((m) => m.name)
+                      .join('、')}
+                  </small>
+                </span>
+                <StateTag state={state(t)} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > (here.length ? 0 : 10) && (
         <button
           type="button"
           className="link"
@@ -297,22 +325,9 @@ function Found({ found, chosen }: { found: Task[]; chosen: Task[] }) {
           onClick={() => widen(!wide)}
         >
           {wide
-            ? 'このマップのタスクだけを表示する'
+            ? 'ほかのマップのタスクをたたむ'
             : 'ほかのマップなどの' + others.length + '件も表示する'}
         </button>
-      )}
-      {wide && (
-        <ul className="links">
-          {others.map((t) => (
-            <li key={t.id}>
-              <a href={'#/tasks/' + t.id}>
-                <TraderTag id={t.trader} />
-                <span className="grow">{t.name}</span>
-                <StateTag state={state(t)} />
-              </a>
-            </li>
-          ))}
-        </ul>
       )}
     </section>
   );

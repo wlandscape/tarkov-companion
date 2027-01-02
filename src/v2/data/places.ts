@@ -83,9 +83,10 @@ export const stops: Record<string, string> = {
 export const variants: Record<string, string> = {
   'ground-zero': 'Ground Zero（Lv20以下）',
   'ground-zero-21': 'Ground Zero（Lv21以上）',
-  'ground-zero-tutorial': 'Ground Zero（チュートリアル）',
   'the-lab-dark': 'The Lab(dark)',
 };
+/** Maps that are opened from another one, since few people need them. */
+export const variantOf: Record<string, string> = { 'the-lab-dark': 'the-lab' };
 // The dark variant reuses the layout of The Lab but carries another angle.
 export const turns: Record<string, number> = { 'the-lab-dark': 270 };
 

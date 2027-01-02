@@ -5,49 +5,45 @@ import { Code, Pick } from '../ui/parts';
 import { useStart } from './choice';
 import { useNear } from './useNear';
 
-/** What to do first from where the raid began. */
+/** Where to go first from where the raid began. */
 export function NearBy() {
-  const { put, holds, show, pick } = useApp();
-  const now = useNear();
-  // A row stays where it is when its box is pressed.
-  const [near] = useState(now);
-  if (!near.length)
-    return <p className="note">300m以内に、進められるタスクはありません。</p>;
+  const { put, holds, show, pick, chosen } = useApp();
+  const near = useNear();
+  if (!near)
+    return (
+      <p className="note">
+        {chosen.some((t) => holds(t.id))
+          ? '追加したタスクには、このマップで向かう場所がありません。'
+          : 'タスクをレイドに追加すると、いちばん近いものをここに表示します。'}
+      </p>
+    );
+  const { task, spot, metres, way } = near,
+    own = holds(task.id);
   return (
-    <ul className="near">
-      {near.map(({ task, spot, metres, state, way }) => (
-        <li key={task.id} data-warm={task.id}>
-          <Pick
-            name={task.name}
-            on={holds(task.id)}
-            change={(on) => put([task], on)}
-          />
-          <Code task={task} />
-          <button
-            type="button"
-            className="plain grow"
-            title={task.name + '：地図で場所を見る'}
-            onClick={() => {
-              pick(task.id);
-              show(spot, 'task');
-            }}
-          >
-            <span>{task.name}</span>
-            <small>
-              {[
-                state === 'active' && '受注中',
-                // The box says it for the own ones.
-                state === 'planned' && !holds(task.id) && '仲間',
-                way + ' ' + Math.max(10, Math.round(metres / 10) * 10) + 'm',
-                spot.floor !== '1F' && spot.floor,
-              ]
-                .filter(Boolean)
-                .join('・')}
-            </small>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="near" data-warm={task.id}>
+      <Pick name={task.name} on={own} change={(on) => put([task], on)} />
+      <Code task={task} />
+      <button
+        type="button"
+        className="plain grow"
+        title={task.name + '：地図で場所を見る'}
+        onClick={() => {
+          pick(task.id);
+          show(spot, 'task');
+        }}
+      >
+        <span>{task.name}</span>
+        <small>
+          {[
+            !own && '受注中',
+            way + ' ' + Math.max(10, Math.round(metres / 10) * 10) + 'm',
+            spot.floor !== '1F' && spot.floor,
+          ]
+            .filter(Boolean)
+            .join('・')}
+        </small>
+      </button>
+    </div>
   );
 }
 
@@ -63,11 +59,12 @@ export function NearNotice({
   close: () => void;
 }) {
   const start = useStart();
-  const some = useNear().length > 0,
+  const some = !!useNear(),
     [left, set] = useState(some ? briefly : 5),
     [over, hover] = useState(false),
     [focused, focus] = useState(false);
-  const held = over || focused;
+  // Without the task, whatever had the focus is gone.
+  const held = over || (focused && some);
   useEffect(() => {
     if (held) return;
     const timer = window.setInterval(() => set((n) => n - 1), 1000);
@@ -92,7 +89,7 @@ export function NearNotice({
       onBlur={() => focus(false)}
     >
       <div className="advice-head">
-        <h3 id="advice">近くのおすすめタスク</h3>
+        <h3 id="advice">いちばん近いタスク</h3>
         <small aria-hidden="true">
           {held ? '表示中' : 'あと' + Math.max(0, left) + '秒'}
         </small>

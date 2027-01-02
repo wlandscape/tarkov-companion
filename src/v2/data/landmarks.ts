@@ -199,7 +199,6 @@ export const landmarks: Readonly<Record<string, readonly Landmark[]>> = {
   'the-lab-dark': lab,
   'ground-zero': groundZero,
   'ground-zero-21': groundZero,
-  'ground-zero-tutorial': groundZero,
 };
 
 /** The pictures of the English wiki that show these things: one for all places

@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import guide from '../src/v2/help/pictures/frames.json' with { type: 'json' };
 import { readMode } from '../src/services/supabase/settings.ts';
 
 const mode = readMode({
@@ -79,7 +80,8 @@ function check(
   }
 
   let configured = false;
-  const found: string[] = [];
+  const found: string[] = [],
+    shots: string[] = [];
   for (const file of readdirSync(join(folder, 'assets'), {
     withFileTypes: true,
   })) {
@@ -97,6 +99,12 @@ function check(
       )
     )
       continue;
+    // Pictures of the site itself, which explain how to use it.
+    const shot = /^(\w+)-[\w-]+\.webp$/.exec(file.name)?.[1];
+    if (file.isFile() && server !== 'all' && shot && shot in guide) {
+      shots.push(shot);
+      continue;
+    }
     if (!file.isFile() || !/^[\w.-]+\.(js|css)$/.test(file.name)) {
       throw new Error(folder + ' で配信対象外の資産を検出しました。');
     }
@@ -113,6 +121,8 @@ function check(
   }
   if (found.sort().join('/') !== drawings.join('/'))
     throw new Error(folder + ' の地図画像が一致しません。');
+  if (server !== 'all' && shots.length !== Object.keys(guide).length)
+    throw new Error(folder + ' の使い方の画像が一致しません。');
   if (server !== 'none' && !configured)
     throw new Error(folder + ' の配信物に公開設定がありません。');
 }

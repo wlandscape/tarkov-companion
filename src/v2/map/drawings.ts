@@ -171,7 +171,6 @@ export const drawings: Record<string, Drawing> = {
   'night-factory': factory,
   'ground-zero': groundZero,
   'ground-zero-21': groundZero,
-  'ground-zero-tutorial': groundZero,
   interchange: {
     file: 'Interchange',
     corners: [

@@ -23,6 +23,7 @@ import {
 import { App } from '../../src/v2/App';
 import type { Dial } from '../../src/v2/room/line';
 import { RoomStore } from '../../src/v2/room/store';
+import { tutorial } from '../../src/v2/data/fixes';
 import { localKey } from '../../src/v2/data/store';
 import { defaultPrefs, type Prefs } from '../../src/v2/data/usePrefs';
 import { setProgress } from '../../src/v2/logic/progress';
@@ -791,7 +792,7 @@ it('opens without login in production and asks only for public data', async () =
     within(screen.getByRole('navigation', { name: '画面' }))
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual(['レイド', 'タスク', '設定']);
+  ).toEqual(['レイド', 'タスク', '設定', '使い方']);
   // A saved link to the friends screen leads to the raid.
   await visit('#/friends');
   expect(await ready()).toBeTruthy();
@@ -1543,7 +1544,7 @@ it('asks for a name before it makes a link', async () => {
     target: { value: ' もも ' },
   });
   expect(shared()).toContain(encodeURIComponent('もも'));
-  expect(JSON.parse(localStorage[site])).toEqual({
+  expect(JSON.parse(localStorage[site])).toMatchObject({
     mode: 'regular',
     name: 'もも',
   });
@@ -1776,36 +1777,52 @@ it('finds a key, marks it as owned, packs it, and remembers all of it', async ()
     screen.queryAllByRole('button', { pressed: true, name: /持っている$/ }),
   ).toEqual([]);
 });
-it('announces what is put on the map, and lists the tasks close to the start', async () => {
+it('announces what is put on the map, and tells which added task is the closest', async () => {
   await open();
   await ready();
   const waves = () => document.querySelectorAll('.wave').length;
-  const list = () =>
-    screen.queryByRole('group', { name: '近くのおすすめタスク' });
+  const note = () =>
+    screen.queryByRole('group', { name: 'いちばん近いタスク' });
   // What was there before is no news.
   expect(waves()).toBe(0);
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  press('湧いた地点');
-  fireEvent.click(document.querySelector('.leaflet-container')!, {
-    clientX: 450,
-    clientY: 300,
-  });
+  const begin = (x: number) => {
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>('.dock')!).getByRole(
+        'button',
+        { name: '湧いた地点' },
+      ),
+    );
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: x,
+      clientY: 300,
+    });
+  };
+  begin(450);
   // No raid was started for it.
   expect(saved()?.start ?? null).toBeNull();
   expect(waves()).toBe(1);
-  expect(list()).not.toBeNull();
+  // Nothing was added, so it only says what it is for.
+  expect(note()!.textContent).toContain('タスクをレイドに追加すると');
+  expect(note()!.textContent).not.toContain('first name');
   await wait(3000);
   expect(waves()).toBe(0);
+  await wait(3000);
+  expect(note()).toBeNull();
+
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  begin(460);
+  expect(within(note()!).getByText('first name')).toBeTruthy();
   // It waits for whoever is reading.
-  fireEvent.pointerEnter(list()!);
+  fireEvent.pointerEnter(note()!);
   await wait(20000);
-  expect(list()).not.toBeNull();
-  fireEvent.pointerLeave(list()!);
-  await wait(11000);
-  expect(list()).not.toBeNull();
+  expect(note()).not.toBeNull();
+  fireEvent.pointerLeave(note()!);
+  await wait(14000);
+  expect(note()).not.toBeNull();
   await wait(2000);
-  expect(list()).toBeNull();
+  expect(note()).toBeNull();
   // Its mark has got a name in the meantime, and still takes the focus.
   const failed = vi.fn();
   window.addEventListener('error', failed);
@@ -1817,6 +1834,257 @@ it('announces what is put on the map, and lists the tasks close to the start', a
   window.removeEventListener('error', failed);
   expect(failed).not.toHaveBeenCalled();
 });
+it('guides to an exit, until it is switched off for good', async () => {
+  const guide = () => screen.queryByRole('region', { name: '使い方の案内' });
+  const now = () => guide()!.querySelector('[aria-current=step]')!.textContent;
+  const inGuide = (name: string) =>
+    fireEvent.click(within(guide()!).getByRole('button', { name }));
+  await open();
+  await ready();
+  expect(now()).toBe('1湧いた地点を置く');
+  inGuide('地図に置く');
+  // The same words are where the place is chosen.
+  expect(guide()!.textContent).toContain('地図で選んでください');
+  fireEvent.click(document.querySelector('.leaflet-container')!, {
+    clientX: 450,
+    clientY: 300,
+  });
+  expect(now()).toBe('2脱出地点を選ぶ');
+  expect(guide()!.textContent).toMatch(/候補は\d+か所です/);
+  // Only the current step is explained, with a page that shows all in pictures.
+  expect(guide()!.querySelectorAll('p')).toHaveLength(1);
+  expect(within(guide()!).getByRole('link').textContent).toBe('画像で見る');
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  expect(now()).toBe('3方法を確認する');
+  const more = within(guide()!).getByRole('link', {
+    name: 'ほかの使い方を見る',
+  });
+  expect(more.getAttribute('href')).toBe('#/help');
+  // Closed for now, it stays so in the other mode and comes back with a visit.
+  inGuide('案内を閉じる');
+  expect(guide()).toBeNull();
+  press('PvE');
+  await ready();
+  expect(guide()).toBeNull();
+  press('PvP');
+  await ready();
+  cleanup();
+  await open();
+  await ready();
+  expect(guide()).not.toBeNull();
+  fireEvent.click(within(guide()!).getByLabelText('今後は表示しない'));
+  expect(guide()).not.toBeNull();
+  inGuide('案内を閉じる');
+  expect(document.querySelector('.toasts')!.textContent).toContain(
+    'いつでも確認できます',
+  );
+  cleanup();
+  await open();
+  await ready();
+  expect(guide()).toBeNull();
+  // The settings have the same switch.
+  await visit('#/settings');
+  fireEvent.click(screen.getByLabelText('サイトを開いたときに表示する'));
+  expect(JSON.parse(localStorage['tarkov-companion.app2.site']!)).toMatchObject(
+    { guided: true },
+  );
+}, 15000);
+it('guides players of an earlier version from the first step', async () => {
+  const guide = () => screen.getByRole('region', { name: '使い方の案内' });
+  const now = () => guide().querySelector('[aria-current=step]')!.textContent;
+  const site = 'tarkov-companion.app2.site';
+  const mark = (x: number) => {
+    fireEvent.click(document.querySelector('[data-tool=start]')!);
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: x,
+      clientY: 300,
+    });
+  };
+  const again = async () => {
+    cleanup();
+    // The record of a version that knew no guide.
+    localStorage.setItem(
+      site,
+      JSON.stringify({ ...JSON.parse(localStorage[site]!), guided: undefined }),
+    );
+    await open();
+    await ready();
+  };
+  await open();
+  await ready();
+  mark(450);
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  await again();
+  // What is left of the last raid is no step that was just done.
+  expect(exit().value).not.toBe('');
+  expect(now()).toBe('1湧いた地点を置く');
+  const next = () =>
+    fireEvent.click(within(guide()).getByRole('button', { name: '次へ' }));
+  next();
+  expect(now()).toBe('2脱出地点を選ぶ');
+  next();
+  expect(now()).toBe('3方法を確認する');
+  await again();
+  // Doing it anew goes on by itself.
+  mark(420);
+  expect(now()).toBe('2脱出地点を選ぶ');
+  fireEvent.change(exit(), { target: { value: '' } });
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  next();
+  expect(now()).toBe('3方法を確認する');
+});
+it('explains each part in pictures, and lets the player try it', async () => {
+  const guide = () => screen.queryByRole('region', { name: '使い方の案内' });
+  const now = () => guide()!.querySelector('[aria-current=step]')!.textContent;
+  await open();
+  await ready();
+  await visit('#/help');
+  const list = screen.getByRole('navigation', { name: '使い方の項目' });
+  const topics = within(list).getAllByRole('link');
+  expect(list.querySelector('[aria-current=page]')).toBe(topics[0]);
+  // Without rooms there is nothing to tell about friends.
+  expect(within(list).queryByText('仲間と共有する')).toBeNull();
+  const article = () => document.querySelector('.help article')!;
+  expect(article().querySelectorAll('img')).toHaveLength(4);
+  for (const topic of topics) {
+    await visit(topic.getAttribute('href')!);
+    expect(article().querySelector('h1')!.textContent).toBe(topic.textContent);
+    // Every frame in a picture has its step, with the same number.
+    const numbers = (where: string) =>
+      [...article().querySelectorAll(where)].map((e) => e.textContent);
+    expect(numbers('.help-shot > i')).toEqual(numbers('.help-part li > i'));
+  }
+  await visit('#/help/unknown');
+  expect(article().querySelector('h1')!.textContent).toBe(
+    topics[0]!.textContent,
+  );
+  await visit('#/help/task');
+  press('地図で順番に試す');
+  await waitFor(() => expect(location.hash).toBe('#/raid'));
+  expect(now()).toBe('1タスクを追加する');
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  expect(now()).toBe('2場所を確認する');
+  fireEvent.click(within(guide()!).getByRole('button', { name: '地図で見る' }));
+  expect(now()).toBe('3必要なものを用意する');
+  // A raid needs the room. The pages are still there, without trying it.
+  press(/^レイド開始/);
+  expect(guide()).toBeNull();
+  await visit('#/help/task');
+  expect(article().querySelector('h1')!.textContent).toBe('タスクを進める');
+  expect(screen.queryByRole('button', { name: '地図で順番に試す' })).toBeNull();
+}, 15000);
+it('guides to a room, and sees who has joined', async () => {
+  await open(relay.dial);
+  await ready();
+  const guide = () => screen.getByRole('region', { name: '使い方の案内' });
+  const now = () => guide().querySelector('[aria-current=step]')!.textContent;
+  await visit('#/help/crew');
+  press('地図で順番に試す');
+  await waitFor(() => expect(location.hash).toBe('#/raid'));
+  expect(now()).toBe('1ルームを作る');
+  fireEvent.click(
+    within(guide()).getByRole('button', { name: '仲間の画面を開く' }),
+  );
+  await waitFor(() => expect(location.hash).toBe('#/friends'));
+  const code = await room(false);
+  await visit('#/raid');
+  expect(now()).toBe('2招待リンクを送る');
+  const bob = await friend(code);
+  try {
+    await waitFor(() => expect(now()).toBe('3計画を共有する'));
+  } finally {
+    bob.leave();
+  }
+});
+it('says what to begin with, and where a task of another map is', async () => {
+  await open();
+  await ready();
+  const plan = within(document.getElementById('plan-panel')!);
+  fireEvent.change(plan.getByRole('searchbox'), {
+    target: { value: 'third name' },
+  });
+  await plan.findByText('このマップに0件');
+  // Nothing else has to be pressed to see it.
+  expect(
+    plan.getByRole('link', { name: /third name/ }).getAttribute('href'),
+  ).toBe('#/tasks/third');
+  expect(plan.queryByRole('button', { name: /^ほかのマップ/ })).toBeNull();
+  fireEvent.change(plan.getByRole('searchbox'), { target: { value: '' } });
+  // A task that is only chosen for the raid is no record of the game.
+  fireEvent.click(await screen.findByLabelText('first nameをレイドに追加する'));
+  await visit('#/tasks');
+  const side = document.querySelector('.detail')!;
+  expect(side.textContent).toContain('はじめに登録すること');
+  fireEvent.click(screen.getAllByRole('button', { name: '受注中にする' })[0]!);
+  expect(side.textContent).not.toContain('はじめに登録すること');
+});
+it('recommends no task that only a friend has added', async () => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify(
+    setProgress({ second: { status: 'active' } })(blank()),
+  );
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false), { tasks: { first: [] } });
+  try {
+    await visit('#/raid');
+    await waitFor(() => expect(names(document.body)).toContain('Bob'));
+    press('湧いた地点');
+    fireEvent.click(document.querySelector('.leaflet-container')!, {
+      clientX: 450,
+      clientY: 300,
+    });
+    const note = screen.getByRole('group', { name: 'いちばん近いタスク' });
+    // Nothing was added here, so it is the one that was accepted.
+    expect(note.textContent).toMatch(/second name.*受注中/);
+    expect(note.textContent).not.toContain('first name');
+    // What was added comes first, wherever it is.
+    fireEvent.click(
+      screen.getAllByLabelText(/first nameをレイドに追加する/)[0]!,
+    );
+    expect(note.textContent).toContain('first name');
+    expect(note.textContent).not.toContain('受注中');
+  } finally {
+    bob.leave();
+  }
+});
+it('announces what a friend put on the map once it is seen', async () => {
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false));
+  const waves = () => document.querySelectorAll('.wave').length;
+  const away = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: hidden,
+    });
+    fireEvent(document, new Event('visibilitychange'));
+  };
+  const at = { mapId: customs, x: 40, y: 40, floor: '1F' };
+  try {
+    await visit('#/raid');
+    await screen.findByText('2人が接続中');
+    bob.share({ ...at, at: Date.now() });
+    await waitFor(() => expect(waves()).toBe(1));
+    await waitFor(() => expect(waves()).toBe(0), { timeout: 4000 });
+    // Meanwhile the game is in front of the browser.
+    away(true);
+    bob.share({ ...at, x: 90, at: Date.now() });
+    await waitFor(() =>
+      expect(
+        document.querySelector('.mark-box[aria-label="Bob"]'),
+      ).toBeTruthy(),
+    );
+    await new Promise((done) => setTimeout(done, 500));
+    expect(waves()).toBe(0);
+    act(() => away(false));
+    expect(waves()).toBe(1);
+    act(() => away(false));
+    expect(waves()).toBe(1);
+  } finally {
+    Reflect.deleteProperty(document, 'hidden');
+    bob.leave();
+  }
+}, 15000);
 it('ends a raid without the timer once nobody can be in it any more', async () => {
   await open();
   await ready();
@@ -2223,6 +2491,48 @@ function twoMaps() {
     Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
   );
 }
+it('opens the dark variant of The Lab only from The Lab', async () => {
+  twoMaps();
+  const answer = fetch as unknown as (url: string) => Promise<Response>;
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = (await (await answer(url)).json()) as {
+      data: { maps: Record<string, { name: string }> };
+    };
+    if (url.endsWith('/maps')) {
+      const { maps } = body.data;
+      for (const [id, normalizedName] of [
+        ['lab', 'the-lab'],
+        ['dark', 'the-lab-dark'],
+        [tutorial, 'ground-zero-tutorial'],
+      ] as const)
+        maps[id] = {
+          ...maps[factory]!,
+          id,
+          name: normalizedName,
+          normalizedName,
+        } as (typeof maps)[string];
+    }
+    return Response.json(body);
+  });
+  await open();
+  await ready();
+  fireEvent.click(document.querySelector('.picker-now')!);
+  const names = [...document.querySelectorAll('.picker-list strong')].map(
+    (e) => e.textContent,
+  );
+  expect(names).toHaveLength(4);
+  expect(names).toContain('the-lab');
+  expect(screen.queryByText('The Lab(dark)に切り替える')).toBeNull();
+  fireEvent.click(document.querySelector('.picker-now')!);
+  go('the-lab');
+  press('The Lab(dark)に切り替える');
+  expect(document.querySelector('.picker-now strong')!.textContent).toBe(
+    'The Lab(dark)',
+  );
+  expect(prefs().mapId).toBe('dark');
+  press('通常のthe-labに戻す');
+  expect(prefs().mapId).toBe('lab');
+});
 const go = (map: string) => {
   fireEvent.click(document.querySelector('.picker-now')!);
   fireEvent.click(

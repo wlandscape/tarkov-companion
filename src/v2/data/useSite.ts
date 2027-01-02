@@ -19,6 +19,8 @@ const schema = z.object({
   name: z.string().default(''),
   /** The color by which the others in a room know this player. */
   color: z.enum(markerColorOptions).optional().catch(undefined),
+  /** Whether visits start with how to use the site. */
+  guided: z.boolean().catch(true).default(true),
 });
 type Site = z.infer<typeof schema>;
 
@@ -26,7 +28,7 @@ function read(raw: string | null): Site {
   try {
     return schema.parse(JSON.parse(raw ?? '{}'));
   } catch {
-    return { name: '' };
+    return { name: '', guided: true };
   }
 }
 
@@ -46,6 +48,7 @@ export function useSite(owner?: string) {
     mode,
     name: site.name,
     color: site.color as MarkerColor | undefined,
+    guided: site.guided,
     change: saved.change,
     /** PvP came first before, so its records may be missed. */
     moved: !site.mode && has('regular', owner) && !has('pve', owner),

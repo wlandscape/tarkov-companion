@@ -24,10 +24,19 @@ import {
   extraExits,
   factory,
   factoryNight,
+  tutorial,
   timeOf,
   isOnce,
 } from './fixes';
-import { mobs, places, stops, turns, variants, wikiPage } from './places';
+import {
+  mobs,
+  places,
+  stops,
+  turns,
+  variantOf,
+  variants,
+  wikiPage,
+} from './places';
 
 const str = z.string();
 const strings = z.array(str).nullish();
@@ -338,7 +347,9 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   // The game has Factory twice, by day and by night. It is the same place.
   const all = Object.values(world.maps),
     night = all.find((m) => m.id === factoryNight),
-    maps = all.filter((m) => m !== night || !world.maps[factory]);
+    maps = all.filter(
+      (m) => m.id !== tutorial && (m !== night || !world.maps[factory]),
+    );
   const tasks = Object.values(
     z.object({ tasks: z.record(str, task) }).parse(raw.tasks).tasks,
   );
@@ -410,6 +421,8 @@ export function normalize(raw: Record<string, unknown>): Catalog {
     return {
       id: m.id,
       key: m.normalizedName,
+      of: maps.find((o) => o.normalizedName === variantOf[m.normalizedName])
+        ?.id,
       name: variants[m.normalizedName] ?? (mj[m.name] || m.normalizedName),
       image: '',
       width: size,
@@ -820,7 +833,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   });
 
   return {
-    version: 6,
+    version: 7,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

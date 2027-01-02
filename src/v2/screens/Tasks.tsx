@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
+import { apart } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Task } from '../types';
@@ -69,13 +70,7 @@ export function Tasks({ part }: { part: string }) {
         <div className="split">
           <List current={task} />
           <div className="detail">
-            {task ? (
-              <TaskDetail key={task.id} task={task} />
-            ) : (
-              <p className="empty">
-                タスクを選択すると、受注条件と必要なアイテムが表示されます。
-              </p>
-            )}
+            {task ? <TaskDetail key={task.id} task={task} /> : <Empty />}
           </div>
         </div>
       )}
@@ -83,8 +78,37 @@ export function Tasks({ part }: { part: string }) {
   );
 }
 
+/** Before a task is opened, and what to begin with as long as no task is known
+ *  to be held or done. One that was only added to a raid says nothing of it. */
+function Empty() {
+  const { book } = useApp();
+  return (
+    <div className="empty">
+      <p>タスクを選択すると、受注条件と必要なアイテムが表示されます。</p>
+      {Object.values(book.progress).every((p) => p.status === 'open') && (
+        <>
+          <h2>はじめに登録すること</h2>
+          <ul>
+            <li>
+              ゲーム内で受けているタスクを「受注中」にします。前提タスクもまとめて完了になります。
+            </li>
+            <li>
+              このサイトを使う前に終えたタスクは、
+              <a href="#/tasks/finished">終了済みタスク一括登録</a>
+              でまとめて登録できます。
+            </li>
+            <li>
+              次のレイドで進めるタスクは、タスクを選択し、「レイドに追加する」でマップを選びます。レイドの画面の一覧でも追加できます。
+            </li>
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function List({ current }: { current?: Task }) {
-  const { catalog, traders, verdicts, book, kappa, judged, codes } = useApp();
+  const { catalog, traders, verdicts, kappa, judged, codes } = useApp();
   const { view: kept, setView } = useApp();
   // Without judging, tasks are held, done, or neither.
   const tabs = judged
@@ -174,7 +198,7 @@ function List({ current }: { current?: Task }) {
             onChange={(e) => narrow({ map: e.target.value })}
           >
             <option value="">マップ</option>
-            {catalog.maps
+            {apart(catalog.maps)
               .filter((m) =>
                 catalog.tasks.some((t) =>
                   t.goals.some((g) => g.maps.includes(m.id)),
@@ -263,13 +287,6 @@ function List({ current }: { current?: Task }) {
           )}
         </div>
       )}
-      {!Object.keys(book.progress).length && (
-        <p className="note lead">
-          ゲーム内で受注しているタスクを「受注中」にすると、前提タスクもまとめて完了になります。このサイトを使う前に終えたタスクは、
-          <a href="#/tasks/finished">終了済みタスク一括登録</a>
-          でまとめて登録できます。
-        </p>
-      )}
     </div>
   );
 }
@@ -285,10 +302,11 @@ function Row({
 }) {
   const { verdicts, setStatus, catalog, book } = useApp();
   const { reasons } = verdicts.get(task.id)!;
-  const maps = [...new Set(task.goals.flatMap((g) => g.maps))];
+  const ids = new Set(task.goals.flatMap((g) => g.maps)),
+    maps = apart(catalog.maps.filter((m) => ids.has(m.id)));
   const names = maps
     .slice(0, 2)
-    .map((id) => catalog.maps.find((m) => m.id === id)?.name)
+    .map((m) => m.name)
     .join('、');
   return (
     <li className={'result' + (current ? ' current' : '')}>

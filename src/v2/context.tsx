@@ -59,6 +59,7 @@ import {
   type Person,
   type Signal,
 } from './room/person';
+import type { Topic } from './raid/topics';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
 import type { Book } from '../types/raid';
@@ -137,6 +138,12 @@ export interface Session {
   /** The color the player would like to have in a room. */
   color?: MarkerColor;
   setColor: (color: MarkerColor) => void;
+  /** Whether visits start with how to use the site, and the part of it that is
+   *  open now. */
+  guided: boolean;
+  setGuided: (on: boolean) => void;
+  lesson: Topic | '';
+  teach: (topic: Topic | '') => void;
   remote: Remote | null;
   /** Moves between the device copy and a room. */
   openRoom: (remote: Remote | null) => void;
@@ -208,6 +215,13 @@ function useModel(session: Session) {
     change: setPrefs,
     latest: latestPrefs,
   } = usePrefs(mode, account?.userId);
+  /** What was chosen when the guide was opened. It is no step that the player
+   *  has just done, so each such step is shown until it is passed by hand. */
+  const [before, setBefore] = useState(() => ({
+    prefs,
+    book,
+    passed: [] as string[],
+  }));
   const { view } = prefs;
   const setView = useCallback(
     (part: Partial<View>) =>
@@ -480,8 +494,8 @@ function useModel(session: Session) {
     [store, latestPrefs, notify, setPrefs],
   );
   /** The exit chosen for a map, which stays when another map gets one. */
-  const exitOn = (b: Book, mapId: string) =>
-    (b.raidMap === mapId ? b.exit : prefs.exits[mapId]) ?? '';
+  const exitOn = (b: Book, mapId: string, { exits } = prefs) =>
+    (b.raidMap === mapId ? b.exit : exits[mapId]) ?? '';
   /** Layers that were switched off come back for what is put there by hand. */
   const reveal = useCallback(
     (layer: LayerName) =>
@@ -861,6 +875,13 @@ function useModel(session: Session) {
 
   return {
     ...session,
+    teach: (topic: Topic | '') => {
+      setBefore({ prefs, book, passed: [] });
+      session.teach(topic);
+    },
+    before,
+    pass: (step: string) =>
+      setBefore((b) => ({ ...b, passed: [...b.passed, step] })),
     live,
     crew,
     crewSpots,

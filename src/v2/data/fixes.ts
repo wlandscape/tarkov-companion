@@ -23,6 +23,9 @@ interface Fix {
 
 export const factory = '55f2d3fd4bdc2d5f408b4567',
   factoryNight = '59fc81d786f774390775787e';
+/** The tutorial takes place on Ground Zero, without tasks or exits. */
+export const tutorial = '68236e8153654e8c1200798a',
+  groundZero = '653e6760052c01c1c805532f';
 const customs = '56f40101d2720b2a4d8b45d6',
   lab = '5b0fc42d86f7744a585f9105',
   icebreaker = '69af492a4819ea4ba10a69c5',
@@ -30,7 +33,6 @@ const customs = '56f40101d2720b2a4d8b45d6',
   lighthouse = '5704e4dad2720bb55b8b4567',
   reserve = '5704e5fad2720bc05b8b4567',
   streets = '5714dc692459777137212e12',
-  groundZero = '653e6760052c01c1c805532f',
   groundZero21 = '65b8d6f5cdde2479cb2a3125',
   labyrinth = '6733700029c367a3d40b02af',
   endOfLine = '6abfb97d7cf98258c40ebf11';
