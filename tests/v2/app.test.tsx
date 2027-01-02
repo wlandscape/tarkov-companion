@@ -2061,9 +2061,6 @@ it('shares tasks, places and the exit in a room, and takes nothing over unasked'
     expect(bob.get().people[0]!.person.exit.title).toBe('Crossroads'),
   );
   // Accepted tasks that are not in the raid are only sent while that is chosen.
-  await visit('#/friends');
-  fireEvent.click(screen.getByLabelText(/受注中のタスクも共有する/));
-  await visit('#/raid');
   const theirs = () => bob.get().people[0]!.person;
   const first = () => screen.getByLabelText('first nameをレイドに追加する');
   await visit('#/tasks/first');
@@ -2681,9 +2678,9 @@ async function room(agree: boolean) {
     screen.getByLabelText<HTMLInputElement>(
       /受注中と終了済みのタスクも共有する/,
     );
-  // It is asked before anything is sent.
-  expect(box.checked).toBe(true);
-  if (!agree) fireEvent.click(box);
+  // Nothing of it is sent unless it is asked for.
+  expect(box.checked).toBe(false);
+  if (agree) fireEvent.click(box);
   press('ルームを作る');
   return screen
     .getByLabelText<HTMLInputElement>('招待リンク')
@@ -2712,6 +2709,385 @@ it('sends finished tasks only to a room for which that was agreed', async () => 
     expect(theirs().held).toEqual([]);
     fireEvent.click(screen.getByLabelText('終了済みのタスクも共有する'));
     await waitFor(() => expect(theirs().done).toBeNull());
+  } finally {
+    bob.leave();
+  }
+});
+it('keeps both kinds of tasks back from a room that was entered by a link', async () => {
+  withTasks();
+  const bob = await friend('b'.repeat(24));
+  await open(relay.dial);
+  await screen.findByLabelText('second nameをレイドに追加する');
+  await visit('#/room/' + 'b'.repeat(24));
+  expect(
+    screen.getByLabelText<HTMLInputElement>(
+      /受注中と終了済みのタスクも共有する/,
+    ).checked,
+  ).toBe(false);
+  press('参加する');
+  const theirs = () => bob.get().people[0]?.person;
+  try {
+    await waitFor(() =>
+      expect(theirs()).toMatchObject({ held: [], done: null }),
+    );
+    // What is in the raid is shared as before.
+    fireEvent.click(screen.getByLabelText('second nameをレイドに追加する'));
+    await waitFor(() => expect(theirs()!.tasks).toEqual({ second: [] }));
+    expect(theirs()).toMatchObject({ held: [], done: null });
+    // A choice that was made lasts when the page is loaded again.
+    await visit('#/friends');
+    fireEvent.click(screen.getByLabelText('終了済みのタスクも共有する'));
+    await waitFor(() => expect(theirs()!.done).toEqual(['first']));
+    cleanup();
+    await open(relay.dial);
+    const box =
+      await screen.findByLabelText<HTMLInputElement>(
+        '終了済みのタスクも共有する',
+      );
+    expect(box.checked).toBe(true);
+    expect(
+      screen.getByLabelText<HTMLInputElement>(/受注中のタスクも共有する/)
+        .checked,
+    ).toBe(false);
+  } finally {
+    bob.leave();
+  }
+});
+
+const pinAt = (i: number) => ({
+  id: crypto.randomUUID(),
+  x: 1,
+  y: 2,
+  mapId: customs,
+  floor: '1F',
+  name: 'ピン ' + i,
+  color: 'amber' as const,
+  icon: 'pin' as const,
+  note: '',
+  shared: false,
+  temporary: false,
+});
+const keep = (more: object) => {
+  localStorage[localKey('book', 'regular')] = JSON.stringify({
+    ...blank(),
+    ...more,
+  });
+};
+/** Another tab of the same browser. It changes the storage, and this page
+ *  hears of it as soon as the test says so. */
+function otherTab() {
+  const store = new RoomStore(relay.dial);
+  const stop = store.start();
+  const heard = () =>
+    act(async () => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'tarkov-companion.app2.room' }),
+      );
+    });
+  return { store, stop, heard };
+}
+
+it('sends a pin to another room only if that was chosen for this room', async () => {
+  const pin = pinAt(1);
+  keep({ pins: [pin] });
+  await open(relay.dial);
+  await ready();
+  const a = await room(false),
+    alice = await friend(a),
+    bob = await friend('b'.repeat(24));
+  const other = otherTab();
+  const pins = (who: typeof bob) =>
+    who.get().people.flatMap((p) => p.person.pins.map((x) => x.note));
+  const box = () =>
+    screen.getByLabelText<HTMLInputElement>(/仲間と共有する/, {
+      selector: 'dialog input',
+    });
+  const edit = async () => {
+    await visit('#/raid');
+    fireEvent.click(screen.getByRole('tab', { name: 'ルート' }));
+    press('編集');
+  };
+  const note = (text: string) => {
+    fireEvent.change(screen.getByLabelText('メモ'), {
+      target: { value: text },
+    });
+    press('保存');
+    expect(saved().pins[0]!.note).toBe(text);
+  };
+  try {
+    press('ピンをすべて共有する');
+    await waitFor(() => expect(pins(alice)).toEqual(['']));
+    // In the same room it stays shared.
+    await edit();
+    expect(box().checked).toBe(true);
+    note('1');
+    await waitFor(() => expect(pins(alice)).toEqual(['1']));
+
+    // Another tab goes into another room meanwhile.
+    await edit();
+    other.store.open('b'.repeat(24));
+    await other.heard();
+    expect(box().checked).toBe(false);
+    expect(screen.getByText(/編集中にルームが変わりました/)).toBeTruthy();
+    note('2');
+    await waitFor(() => expect(bob.get().people).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(pins(bob)).toEqual([]);
+
+    // Saved before this page has heard of the other room.
+    await edit();
+    fireEvent.click(box());
+    other.store.open(a);
+    note('3');
+    await new Promise((r) => setTimeout(r, 400));
+    expect([pins(alice), pins(bob)]).toEqual([[], []]);
+
+    // The same room again, or none at all.
+    await edit();
+    fireEvent.click(box());
+    other.store.leave();
+    await other.heard();
+    other.store.open(a);
+    await other.heard();
+    expect(box().checked).toBe(false);
+    note('4');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(pins(alice)).toEqual([]);
+    // Chosen anew, it is sent.
+    await edit();
+    fireEvent.click(box());
+    note('5');
+    await waitFor(() => expect(pins(alice)).toEqual(['5']));
+
+    // To take back a change does not show anything to the next room.
+    await visit('#/friends');
+    press('すべて共有しない');
+    await waitFor(() => expect(pins(alice)).toEqual([]));
+    other.store.open('b'.repeat(24));
+    await other.heard();
+    press(/^元に戻す：ピンとルートの共有/);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(pins(bob)).toEqual([]);
+  } finally {
+    other.stop();
+    alice.leave();
+    bob.leave();
+  }
+});
+
+it.each([
+  [99, 9],
+  [100, 10],
+  [101, 11],
+])('says which of %i pins and %i routes are shared', async (pins, routes) => {
+  const list = Array.from({ length: pins }, (_, i) => pinAt(i + 1));
+  keep({
+    pins: list,
+    routes: Array.from({ length: routes }, (_, i) => ({
+      id: crypto.randomUUID(),
+      name: 'ルート ' + (i + 1),
+      mapId: customs,
+      shared: false,
+      points: [],
+    })),
+  });
+  // Routes start where the player came in.
+  localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+    ...defaultPrefs,
+    start: { mapId: customs, x: 1, y: 2, floor: '1F' },
+  });
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false));
+  const theirs = () => bob.get().people[0]!.person;
+  const count = () =>
+    /共有中：ピン(\d+)\/(\d+)個、ルート(\d+)\/(\d+)件/
+      .exec(document.querySelector('.room')!.textContent)!
+      .slice(1)
+      .map(Number);
+  const most = [Math.min(pins, 100), Math.min(routes, 10)] as const;
+  try {
+    expect(count()).toEqual([0, pins, 0, routes]);
+    press('ピンをすべて共有する');
+    await waitFor(() => expect(theirs().pins).toHaveLength(most[0]));
+    expect(count()).toEqual([most[0], pins, 0, routes]);
+    const over = () => screen.queryByText(/ピンは100個までです/)?.textContent;
+    if (pins > 100) expect(over()).toContain('ピン 101（');
+    else expect(over()).toBeUndefined();
+
+    await visit('#/raid');
+    fireEvent.click(screen.getByRole('tab', { name: 'ルート' }));
+    const box = () =>
+      screen.getByLabelText<HTMLInputElement>(/このルートを仲間と共有する/);
+    const pick = (i: number) =>
+      fireEvent.change(screen.getByLabelText(/^表示するルート/), {
+        target: { value: saved().routes[i]!.id },
+      });
+    for (let i = 0; i < routes; i++) {
+      pick(i);
+      expect(box().disabled).toBe(i >= 10);
+      if (i < 10) fireEvent.click(box());
+    }
+    await waitFor(() => expect(theirs().routes).toHaveLength(most[1]));
+    // Once one of them is taken back, another one fits in.
+    if (routes > 10) {
+      pick(0);
+      fireEvent.click(box());
+      await waitFor(() => expect(theirs().routes).toHaveLength(9));
+      pick(10);
+      expect(box().disabled).toBe(false);
+      fireEvent.click(box());
+      await waitFor(() =>
+        expect(theirs().routes.map((r) => r.name)).toContain('ルート 11'),
+      );
+    }
+    const edit = (name: string) =>
+      fireEvent.click(
+        within(
+          screen.getByText(name, { selector: '.item button' }).closest('li')!,
+        ).getByRole('button', { name: '編集' }),
+      );
+    const shareBox = () =>
+      screen.getByLabelText<HTMLInputElement>(/仲間と共有する/, {
+        selector: 'dialog input',
+      });
+    if (pins > 100) {
+      edit('ピン 101');
+      expect([shareBox().checked, shareBox().disabled]).toEqual([false, true]);
+      press('保存');
+      edit('ピン 1');
+      fireEvent.click(shareBox());
+      press('保存');
+      await waitFor(() => expect(theirs().pins).toHaveLength(99));
+      // None moves up by itself.
+      expect(theirs().pins.map((p) => p.name)).not.toContain('ピン 101');
+      edit('ピン 101');
+      fireEvent.click(shareBox());
+      press('保存');
+      await waitFor(() =>
+        expect(theirs().pins.map((p) => p.name)).toContain('ピン 101'),
+      );
+    }
+    await visit('#/friends');
+    expect(count()).toEqual([most[0], pins, most[1], routes]);
+    press('すべて共有しない');
+    await waitFor(() =>
+      expect([theirs().pins, theirs().routes]).toEqual([[], []]),
+    );
+    expect(count()).toEqual([0, pins, 0, routes]);
+    // Nothing of it was lost here.
+    expect([saved().pins.length, saved().routes.length]).toEqual([
+      pins,
+      routes,
+    ]);
+  } finally {
+    bob.leave();
+  }
+});
+
+it.each([299, 300, 301])(
+  'ends the position for the others with %i places done',
+  async (count) => {
+    localStorage[localKey('prefs', 'regular')] = JSON.stringify({
+      ...defaultPrefs,
+      seen: Array.from({ length: count }, (_, i) => 'place' + i),
+    });
+    await open(relay.dial);
+    await ready();
+    const bob = await friend(await room(false));
+    const theirs = () => bob.get().people[0]!.person;
+    try {
+      const told = screen.queryByText(/仲間に表示されません：/)?.textContent;
+      if (count > 300) expect(told).toContain('チェックを付けた地点1件');
+      else expect(told).toBeUndefined();
+      await visit('#/raid');
+      place();
+      await waitFor(() => expect(theirs().fix?.mapId).toBe(customs));
+      // The latest ones are of use to the others.
+      expect(theirs().seen).toHaveLength(Math.min(count, 300));
+      expect(theirs().seen).toContain('place' + (count - 1));
+      press('現在地の共有を停止');
+      await waitFor(() => expect(theirs().fix).toBeNull());
+      fireEvent.click(await ready());
+      await waitFor(() => expect(theirs().tasks).toHaveProperty('first'));
+    } finally {
+      bob.leave();
+    }
+  },
+);
+
+/** Sets the own position by hand. */
+function place(at = '10') {
+  fireEvent.click(
+    within(screen.getByRole('group', { name: '地図の操作' })).getByRole(
+      'button',
+      { name: '現在地' },
+    ),
+  );
+  press('座標を入力する');
+  for (const name of ['X', 'Z'])
+    fireEvent.change(screen.getByLabelText(name), { target: { value: at } });
+  press('置く');
+}
+it('leaves the position behind when a raid ends, shared or not', async () => {
+  keep({ pins: [pinAt(1)] });
+  await open(relay.dial);
+  await ready();
+  const mark = () => document.querySelectorAll('.mark-me').length;
+  const begin = () => press(/^レイド開始/);
+  begin();
+  place();
+  expect(mark()).toBe(1);
+  // To look at the record and go on changes nothing.
+  press('レイドを終了して記録する');
+  fireEvent.click(
+    within(document.querySelector('dialog')!).getByRole('button', {
+      name: '閉じる',
+    }),
+  );
+  expect(mark()).toBe(1);
+  press('レイドを終了して記録する');
+  press('記録して終了する');
+  expect(mark()).toBe(0);
+  begin();
+  expect(mark()).toBe(0);
+
+  place();
+  press('レイドを中止する');
+  expect(mark()).toBe(0);
+  // Whoever did not mean it gets the position back together with the raid.
+  press(/^元に戻す：レイドを中止し/);
+  expect(mark()).toBe(1);
+  press('レイドを中止する');
+  begin();
+  expect(mark()).toBe(0);
+  // A pin is not a position.
+  expect(saved().pins).toHaveLength(1);
+
+  // Another tab ends the raid.
+  place();
+  expect(mark()).toBe(1);
+  const key = localKey('book', 'regular');
+  localStorage[key] = JSON.stringify({ ...saved(), start: null });
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  expect(mark()).toBe(0);
+
+  const bob = await friend(await room(false));
+  const fix = () => bob.get().people[0]?.person.fix;
+  try {
+    await visit('#/raid');
+    begin();
+    place();
+    await waitFor(() => expect(fix()?.mapId).toBe(customs));
+    press('レイドを中止する');
+    await waitFor(() => expect(fix()).toBeNull());
+    press(/^元に戻す：レイドを中止し/);
+    // The others do not get it back.
+    expect(mark()).toBe(1);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(fix()).toBeNull();
   } finally {
     bob.leave();
   }

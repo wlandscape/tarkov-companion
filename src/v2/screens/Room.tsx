@@ -7,6 +7,7 @@ import { choicesOf, choiceText, thingsOn } from '../raid/things';
 import { progressOf } from '../logic/progress';
 import { standIn, standOf, underWay, type Crewmate } from '../room/crew';
 import { newCode, readCode } from '../room/cipher';
+import { mostPins, mostRoutes } from '../room/person';
 import { roomLimit } from '../room/store';
 import { Code, Dialog, Who } from '../ui/parts';
 import { CrewPlaces, CrewTasks } from './Crew';
@@ -82,11 +83,11 @@ export function Room({ part }: { part: string }) {
 /** Asked before the first message goes out. It can be changed at any time. */
 const TasksToo = () => (
   <label className="inline">
-    <input type="checkbox" name="tasks" defaultChecked />
+    <input type="checkbox" name="tasks" />
     <span>
       受注中と終了済みのタスクも共有する
       <small>
-        誰がどのタスクを終えているかを、仲間の画面で見分けられるようになります。あとから「仲間」画面で変更できます。
+        オンにすると、自分が受注中のタスクと終えたタスクを、仲間の画面で確認できます。あとから「仲間」画面で変更できます。
       </small>
     </span>
   </label>
@@ -172,11 +173,15 @@ function Waiting() {
 function Inside() {
   const { live, room, crew, name, setName, notify, mode, book, shades } =
     useApp();
-  const { setColor, setPrefs } = useApp();
-  const ids = [...book.pins, ...book.routes].map((x) => x.id),
-    sent = ids.filter((id) => live.shown.includes(id)),
-    pins = book.pins.map((p) => p.id),
-    hiddenPins = pins.filter((id) => !live.shown.includes(id));
+  const { setColor, setPrefs, sent, unsent } = useApp();
+  const { self } = live,
+    { pins, routes } = book;
+  const hiddenPins = pins.filter((p) => !sent.ids.has(p.id)),
+    hiddenRoutes = routes.filter((r) => !sent.ids.has(r.id));
+  /** As many of them as still fit in. */
+  const next = hiddenPins
+    .slice(0, mostPins - sent.pins.length)
+    .map((p) => p.id);
   const link = location.origin + location.pathname + '#/room/' + live.code;
   const others = live.people.filter((p) => !crew.some((c) => c.id === p.id));
   return (
@@ -352,28 +357,41 @@ function Inside() {
         </p>
         <p className="row">
           <span className="grow">
-            共有中のピンとルート：{sent.length}/{ids.length}件
+            共有中：ピン{sent.pins.length}/{pins.length}個、ルート
+            {sent.routes.length}/{routes.length}件
           </span>
-          {hiddenPins.length > 0 && (
+          {next.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                room.show(hiddenPins, true);
-                notify(hiddenPins.length + '個のピンを共有しました。', () =>
-                  room.show(hiddenPins, false),
+                const rest = hiddenPins.length - next.length;
+                room.show(next, true);
+                // To undo it in another room would show them to that one.
+                notify(
+                  next.length +
+                    '個のピンを共有しました。' +
+                    (rest
+                      ? '上限の' +
+                        mostPins +
+                        '個に達したため、' +
+                        rest +
+                        '個は共有していません。'
+                      : ''),
+                  () => room.show(next, false, self),
                 );
               }}
             >
               ピンをすべて共有する
             </button>
           )}
-          {sent.length > 0 && (
+          {sent.ids.size > 0 && (
             <button
               type="button"
               onClick={() => {
-                room.show(sent, false);
+                const ids = [...sent.ids];
+                room.show(ids, false);
                 notify('ピンとルートの共有を止めました。', () =>
-                  room.show(sent, true),
+                  room.show(ids, true, self),
                 );
               }}
             >
@@ -381,6 +399,23 @@ function Inside() {
             </button>
           )}
         </p>
+        {sent.pins.length >= mostPins && hiddenPins.length > 0 && (
+          <LeftOut what="ピン" most={mostPins} unit="個" of={hiddenPins} />
+        )}
+        {sent.routes.length >= mostRoutes && hiddenRoutes.length > 0 && (
+          <LeftOut
+            what="ルート"
+            most={mostRoutes}
+            unit="件"
+            of={hiddenRoutes}
+          />
+        )}
+        {unsent.length > 0 && (
+          <p role="alert">
+            一度に共有できる件数を超えているため、次の内容は仲間に表示されません：
+            {unsent.join('、')}。自分の記録には残っています。
+          </p>
+        )}
         <p className="note">
           地図の「現在地」で位置を置くと、90秒間だけ仲間に表示されます。「停止」を押すと共有が止まり、次に置く現在地も共有されません。
         </p>
@@ -401,6 +436,37 @@ function Inside() {
         </button>
       </section>
     </>
+  );
+}
+
+/** What is not shared because the room takes no more, by name. */
+function LeftOut({
+  what,
+  most,
+  unit,
+  of,
+}: {
+  what: string;
+  most: number;
+  unit: string;
+  of: { id: string; name: string; mapId: string }[];
+}) {
+  const { catalog } = useApp();
+  const few = of.slice(0, 10);
+  return (
+    <p role="status">
+      共有できる{what}は{most}
+      {unit}までです。次の{of.length}
+      {unit}は仲間に表示されません：
+      {few
+        .map(({ name, mapId }) => {
+          const map = catalog.maps.find((m) => m.id === mapId);
+          return name + (map ? '（' + map.name + '）' : '');
+        })
+        .join('、')}
+      {of.length > few.length && 'ほか' + (of.length - few.length) + unit}
+      。共有するには、ほかの共有を外してください。
+    </p>
   );
 }
 

@@ -7,6 +7,7 @@ import { useApp } from '../context';
 import { belongsTo } from '../logic/plan';
 import { progressOf, type Patch } from '../logic/progress';
 import { freeName, putRoute, suggestStops } from '../logic/route';
+import { mostRoutes } from '../room/person';
 import { Icon } from '../ui/parts';
 import { useExit, useStart } from './choice';
 import { StartPoint } from './Exits';
@@ -24,7 +25,8 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   const app = useApp();
   const { map, book, plan, state, change, act, catalog, planned, codes } = app;
   const { setTool, turn, show } = app;
-  const { routeId, openRoute, together, seen, isShared, live, room } = app;
+  const { routeId, openRoute, together, seen, isShared, live, room, sent } =
+    app;
   const [editing, edit] = useState(false),
     [withFriends, include] = useState(false);
   const exit = useExit(),
@@ -34,6 +36,12 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
   if (!map) return null;
   const routes = book.routes.filter((r) => r.mapId === map.id),
     route = routes.find((r) => r.id === routeId) ?? routes[0];
+  /** The room takes no more routes than it has. */
+  const crowded =
+    !!live.code &&
+    !!route &&
+    !isShared(route) &&
+    sent.routes.length >= mostRoutes;
   const pins = book.pins.filter((p) => p.mapId === map.id);
   const save = (part: Partial<Route>) =>
     route && change(putRoute({ ...route, ...part }));
@@ -249,13 +257,22 @@ export function RouteTab({ editPin }: { editPin: (pin: Pin) => void }) {
                   <input
                     type="checkbox"
                     checked={isShared(route)}
+                    disabled={crowded}
                     onChange={(e) =>
                       live.code
                         ? room.show([route.id], e.target.checked)
                         : save({ shared: e.target.checked })
                     }
                   />
-                  このルートを仲間と共有する
+                  <span>
+                    このルートを仲間と共有する
+                    {crowded && (
+                      <small>
+                        共有中のルートが上限の{mostRoutes}
+                        件に達しています。ほかのルートの共有を外すと、選べます。
+                      </small>
+                    )}
+                  </span>
                 </label>
               )}
               <ol className="stops">

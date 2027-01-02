@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { markerColorOptions, markerColors } from '../../types/domain';
 import { floors, icons, type Pin } from '../../types/raid';
 import { useApp } from '../context';
+import { mostPins } from '../room/person';
 import { Dialog, Icon } from '../ui/parts';
 import { putPin } from './RouteTab';
 import { useRemove } from './useRemove';
@@ -15,12 +16,21 @@ export function PinForm({
   initial: Pin;
   close: () => void;
 }) {
-  const { change, book, together, reveal, live, room, isShared } = useApp();
+  const { change, book, together, reveal, live, room, isShared, sent } =
+    useApp();
   const remove = useRemove();
   const existing = book.pins.some((p) => p.id === initial.id);
-  const [pin, set] = useState(
-    existing ? { ...initial, shared: isShared(initial) } : initial,
-  );
+  const [pin, set] = useState(initial);
+  // Another tab can go into another room while this is open. What was chosen
+  // for one room says nothing about the next.
+  const [opened] = useState(live.self),
+    [choice, choose] = useState(
+      existing ? null : { room: live.self, on: initial.shared },
+    );
+  const already = isShared(initial),
+    chosen = choice?.room === live.self,
+    full = !!live.code && !already && sent.pins.length >= mostPins,
+    shared = !full && (chosen ? choice.on : already);
   const edit = (part: Partial<Pin>) => set({ ...pin, ...part });
   return (
     <Dialog title={existing ? 'ピンを編集' : '新しいピン'} close={close}>
@@ -28,11 +38,15 @@ export function PinForm({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          const next = { ...pin, name: pin.name.trim() };
-          // A room keeps its own list, so that the next one gets nothing.
-          if (live.code) next.shared = false;
+          const next = {
+            ...pin,
+            name: pin.name.trim(),
+            // A room keeps its own list, so that the next one gets nothing.
+            shared: !live.code && shared,
+          };
           if (!change(putPin(next))) return;
-          if (live.code) room.show([pin.id], pin.shared);
+          if (live.code && shared !== already)
+            room.show([pin.id], shared, live.self);
           reveal('pin');
           close();
         }}
@@ -115,10 +129,29 @@ export function PinForm({
           <label className="inline">
             <input
               type="checkbox"
-              checked={pin.shared}
-              onChange={(e) => edit({ shared: e.target.checked })}
+              checked={shared}
+              disabled={full}
+              onChange={(e) =>
+                choose({ room: live.self, on: e.target.checked })
+              }
             />
-            仲間と共有する
+            <span>
+              仲間と共有する
+              {full ? (
+                <small>
+                  共有中のピンが上限の{mostPins}
+                  個に達しています。ほかのピンの共有を外すと、選べます。
+                </small>
+              ) : (
+                live.self !== opened &&
+                !chosen &&
+                !shared && (
+                  <small role="alert">
+                    編集中にルームが変わりました。共有する場合は、もう一度選んでください。
+                  </small>
+                )
+              )}
+            </span>
           </label>
         )}
         <div className="dialog-foot">
