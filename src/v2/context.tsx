@@ -626,6 +626,24 @@ function useModel(session: Session) {
   const [hot, warm] = useState(''),
     [picked, pick] = useState(''),
     [asked, setAsked] = useState<{ task: string; at: number } | null>(null);
+  // What the pointer is on in a list stands out on the map. One listener for
+  // the page: a row that goes away under the pointer never says it was left.
+  useEffect(() => {
+    const over = (e: Event) =>
+      warm(
+        (e.target instanceof Element &&
+          e.target.closest<HTMLElement>('[data-warm]')?.dataset.warm) ||
+          '',
+      );
+    const page = document.documentElement;
+    const out = () => warm('');
+    page.addEventListener('pointerover', over);
+    page.addEventListener('pointerleave', out);
+    return () => {
+      page.removeEventListener('pointerover', over);
+      page.removeEventListener('pointerleave', out);
+    };
+  }, []);
   /** Opens a task in the list because its mark was pressed on the map. */
   const ask = useCallback((task: string) => {
     setAsked(task ? { task, at: Date.now() } : null);
@@ -823,7 +841,6 @@ function useModel(session: Session) {
     asked,
     ask,
     hot,
-    warm,
     focus,
     forget,
     look,

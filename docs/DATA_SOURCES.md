@@ -249,4 +249,4 @@ Wiki の脱出地点の表にない地点は、消さずに「Wikiに記載な�
 
 ## フォント
 
-新バージョンの文字には [IBM Plex Sans JP](https://fonts.google.com/specimen/IBM+Plex+Sans+JP) (Google Fonts で公開、SIL Open Font License 1.1) を使用する。npm の `@fontsource/ibm-plex-sans-jp` に含まれるファイルを、変更せずにサイトから配信する。ライセンスの全文は、配信する `v2/THIRD_PARTY_LICENSES.md` に加える。
+新バージョンの日本語には [IBM Plex Sans JP](https://fonts.google.com/specimen/IBM+Plex+Sans+JP)、英数字には [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) を使用する。どちらも Google Fonts で公開されており、ライセンスは SIL Open Font License 1.1。npm の `@fontsource/ibm-plex-sans-jp` と `@fontsource/chakra-petch` に含まれるファイルを、変更せずにサイトから配信する。ライセンスの全文は、配信する `v2/THIRD_PARTY_LICENSES.md` に加える。

@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
 import { keyFacts, keyPage } from '../data/keyFacts';
@@ -401,28 +401,15 @@ function Row({
   /** Roubles on the flea market. */
   price?: number;
 }) {
-  const {
-    map,
-    prefs,
-    show,
-    openMap,
-    warm,
-    putSpots,
-    act,
-    crewSpots,
-    ownSpots,
-  } = useApp();
+  const { map, prefs, show, openMap, putSpots, act, crewSpots, ownSpots } =
+    useApp();
   const { id, thing, maps } = entry,
     packed = !!prefs.spots[at.id]?.includes(thing.id),
     follow = useFollow();
   const [, ...facts] = thing.lines,
     about = facts.pop();
   return (
-    <li
-      className="item"
-      onPointerEnter={() => warm(thing.id)}
-      onPointerLeave={() => warm('')}
-    >
+    <li className="item" data-warm={thing.id}>
       <Tiles look="key" tiles={thing.tiles} color={thing.color} />
       <div className="grow">
         <button
@@ -581,7 +568,6 @@ export function KeyLink({ id, name }: { id: string; name: string }) {
         aria-label={'英語版Wiki：' + name}
       >
         英語版Wiki
-        <ExternalLink />
       </a>
     )
   );

@@ -22,7 +22,7 @@ export function GoalLine({
   /** Includes places on other maps. */
   everywhere?: boolean;
 }) {
-  const { book, plan, catalog, map, show, warm, pick, openMap } = useApp();
+  const { book, plan, catalog, map, show, pick, openMap } = useApp();
   const spots = goal.spots.filter((s) => everywhere || s.mapId === map?.id);
   const letters = map && !everywhere && placesOf(task, map.id);
   // Each press moves on to the next place of the same goal.
@@ -67,7 +67,6 @@ export function GoalLine({
             className="link"
             onClick={() => {
               if (spot.mapId !== map?.id) openMap(spot.mapId);
-              warm(task.id);
               pick(task.id);
               show(spot, 'task');
               next(turn + 1);

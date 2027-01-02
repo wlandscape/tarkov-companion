@@ -1,4 +1,3 @@
-import { ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Members } from '../../features/auth/Access';
 import { sheets } from '../../features/map/atlas';
@@ -54,7 +53,7 @@ export function Settings({ part }: { part: string }) {
   const connection = 'connection' in runtime ? runtime.connection : null;
   return (
     <section className="page" ref={page}>
-      <h1>設定</h1>
+      <h1 className="hidden-text">設定</h1>
       <section id="set-profile">
         <h2>プレイヤー情報（{mode === 'pve' ? 'PvE' : 'PvP'}）</h2>
         <p className="note">
@@ -153,8 +152,8 @@ export function Settings({ part }: { part: string }) {
           4.0に従って使用しています。営利目的では使用できません。階を切り替えるために一部を非表示にし、色を調整しています。全階の展開表示と建物の詳細図は、この地図を階ごとに並べて番号を付けたもの、場所の図は、切り抜いて印を付けたもので、どちらも同じライセンスです。号室などの番号は、英語版WikiにあるRE3MRほかの地図で確認しました。
         </p>
         <p>
-          文字には、IBM Plex Sans JP（SIL Open Font License
-          1.1）を使用しています。
+          英数字にはChakra Petch、日本語にはIBM Plex Sans
+          JPを使用しています。どちらもSIL Open Font License 1.1です。
         </p>
         <p className="note">
           非公式のツールであり、Battlestate
@@ -163,7 +162,6 @@ export function Settings({ part }: { part: string }) {
         <p className="sources">
           <a href="https://wikiwiki.jp/eft/" target="_blank" rel="noreferrer">
             wikiwiki.jp/eft
-            <ExternalLink />
           </a>
           <a
             href="https://escapefromtarkov.fandom.com/"
@@ -171,11 +169,9 @@ export function Settings({ part }: { part: string }) {
             rel="noreferrer"
           >
             英語版Wiki
-            <ExternalLink />
           </a>
           <a href="https://tarkov.dev/" target="_blank" rel="noreferrer">
             Tarkov.dev
-            <ExternalLink />
           </a>
           <a
             href="https://github.com/the-hideout/tarkov-dev-svg-maps"
@@ -183,7 +179,6 @@ export function Settings({ part }: { part: string }) {
             rel="noreferrer"
           >
             tarkov-dev-svg-maps
-            <ExternalLink />
           </a>
           <a
             href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja"
@@ -191,7 +186,6 @@ export function Settings({ part }: { part: string }) {
             rel="noreferrer"
           >
             CC BY-NC-SA 4.0
-            <ExternalLink />
           </a>
           {import.meta.env.PROD && (
             <a

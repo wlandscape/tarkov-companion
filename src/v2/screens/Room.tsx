@@ -62,7 +62,9 @@ export function Room({ part }: { part: string }) {
         </nav>
       )}
       <div className={'page room' + (tab && ' wide')}>
-        <h1>{tab ? tabs.find(([key]) => key === tab)![1] : '仲間'}</h1>
+        <h1 className="hidden-text">
+          {tab ? tabs.find(([key]) => key === tab)![1] : '仲間'}
+        </h1>
         {!live.code ? (
           <Outside />
         ) : tab === 'tasks' ? (

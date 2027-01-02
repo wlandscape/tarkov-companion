@@ -335,6 +335,11 @@ export function useLayout(
               parts && !beyond!.view
                 ? parts[0] + 'のみ'
                 : foldable + 'を重ねて表示',
+            /** The same in the list of floors, which is narrow. */
+            short:
+              parts && !beyond!.view
+                ? [foldable, parts[0] + 'のみ']
+                : ['並べて表示', '重ねて表示'],
             /** Whether they are side by side right now. */
             now: side && !floor,
           }

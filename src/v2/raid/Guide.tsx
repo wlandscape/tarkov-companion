@@ -131,7 +131,7 @@ function Things({
   /** Said when the list is empty. Without it, the heading goes as well. */
   none?: string;
 }) {
-  const { show, ownSpots, crewSpots, putSpots, warm } = useApp();
+  const { show, ownSpots, crewSpots, putSpots } = useApp();
   const { floor } = useFloor(),
     follow = useFollow();
   if (!list.length && !none) return null;
@@ -183,8 +183,7 @@ function Things({
             <li
               className={'item' + (t.absent ? ' absent' : '')}
               key={t.id}
-              onPointerEnter={() => warm(t.id)}
-              onPointerLeave={() => warm('')}
+              data-warm={t.id}
             >
               {choosable(t) && (
                 <Pick

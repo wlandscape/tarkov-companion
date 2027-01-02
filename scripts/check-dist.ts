@@ -92,7 +92,7 @@ function check(
       file.isFile() &&
       server !== 'all' &&
       // Pictures of the wiki are only there encrypted.
-      /^(ibm-plex-sans-jp-[\w-]+\.woff2|icon-[\w-]+\.svg|(index|[0-9a-f]{16})-[\w-]+\.bin)$/.test(
+      /^((ibm-plex-sans-jp|chakra-petch)-[\w-]+\.woff2|icon-[\w-]+\.svg|(index|[0-9a-f]{16})-[\w-]+\.bin)$/.test(
         file.name,
       )
     )
