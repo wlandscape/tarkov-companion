@@ -1,6 +1,7 @@
 /**
  * Adds the pictures that the English wiki has of the hidden stashes, the
- * landmarks, the exits and the doors of keys to the encrypted ones of the tasks.
+ * landmarks, the exits, the switches, the doors of keys, the places to search,
+ * the enemies and the dangers to the encrypted ones of the tasks.
  * Run by hand, never while building:
  *
  *   WIKI_PASS=… node scripts/place-pictures.ts
@@ -14,6 +15,8 @@ import { join } from 'node:path';
 import exits from '../src/v2/data/exit-pictures.json' with { type: 'json' };
 import doors from '../src/v2/data/key-pictures.json' with { type: 'json' };
 import sights from '../src/v2/data/landmark-pictures.json' with { type: 'json' };
+import scenes from '../src/v2/data/scene-pictures.json' with { type: 'json' };
+import switches from '../src/v2/data/switch-pictures.json' with { type: 'json' };
 import stashes from '../src/v2/data/stash-pictures.json' with { type: 'json' };
 import {
   filePage,
@@ -41,7 +44,20 @@ const stashFiles = Object.values(stashes)
     Object.values(m as Record<string, string[]>).flat(),
   ),
   doorFiles = Object.values(doors).flat(2),
-  files = new Set([...stashFiles, ...sightFiles, ...exitFiles, ...doorFiles]);
+  switchFiles = Object.values(switches).flatMap((m) =>
+    Object.values(m as Record<string, string[]>).flatMap((row) => row.slice(1)),
+  ),
+  sceneFiles = Object.values(scenes).flatMap((rows) =>
+    rows.map(([file]) => String(file)),
+  ),
+  files = new Set([
+    ...sceneFiles,
+    ...stashFiles,
+    ...sightFiles,
+    ...exitFiles,
+    ...doorFiles,
+    ...switchFiles,
+  ]);
 for (const [page, name] of Object.entries(index))
   if (page.startsWith(filePage) && !files.delete(page.slice(filePage.length))) {
     await rm(join(target, name + '.bin'), { force: true });

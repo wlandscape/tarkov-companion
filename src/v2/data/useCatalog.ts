@@ -9,7 +9,7 @@ import { normalize, resources } from './normalize';
 // Kept apart from the cache of the current site, which has another shape.
 const cacheKey = (mode: Mode) => 'app2/1/' + mode;
 const saved = z.looseObject({
-  version: z.literal([1, 2, 3, 4, 5]),
+  version: z.literal([1, 2, 3, 4, 5, 6]),
   updated: z.number(),
   maps: z.array(z.looseObject({ id: z.string() })).min(1),
   tasks: z.array(z.looseObject({ id: z.string() })).min(1),

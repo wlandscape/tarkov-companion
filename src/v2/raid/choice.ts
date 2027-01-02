@@ -1,14 +1,10 @@
 import { useCallback } from 'react';
 import { useApp } from '../context';
 import { areaAt } from '../data/starts';
-import type { Exit, MapInfo } from '../types';
+import { exitOf } from '../logic/stops';
+import type { Exit } from '../types';
 
-/** An exit by its name, as the data has no id. Some exits of Scavs carry the
- *  name of an exit for PMCs, who come first. */
-export function exitOf(map: MapInfo, title: string) {
-  const same = map.exits.filter((e) => e.title === title);
-  return same.find((e) => e.faction !== 'scav') ?? same[0];
-}
+export { exitOf };
 /** The exit chosen for this map. */
 export function useExit() {
   const { map, book, exitOn } = useApp();

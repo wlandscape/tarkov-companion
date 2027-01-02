@@ -14,12 +14,18 @@ interface Fix {
   maps?: [data: string[], right: string[]];
   /** The goal is reached through the way that leads to this map. */
   through?: string;
+  /** Where it is, for goals without any place in the data. */
+  at?: { map: string; points: [x: number, height: number, z: number][] };
+  /** These enemies carry it. Also only used without a place in the data. */
+  from?: string[];
   note?: string;
 }
 
 export const factory = '55f2d3fd4bdc2d5f408b4567',
   factoryNight = '59fc81d786f774390775787e';
 const customs = '56f40101d2720b2a4d8b45d6',
+  lab = '5b0fc42d86f7744a585f9105',
+  icebreaker = '69af492a4819ea4ba10a69c5',
   shoreline = '5704e554d2720bac5b8b456e',
   lighthouse = '5704e4dad2720bb55b8b4567',
   reserve = '5704e5fad2720bc05b8b4567',
@@ -35,6 +41,21 @@ const knossos = '679b9716597ba2ed120c3d3f',
 const bridge = {
   note: 'チーム全員に、使用可能な状態の無線送信機が必要',
 };
+/** The smugglers' base on Shoreline. The key always lies at one of these. */
+const smugglers: Fix['at'] = {
+  map: shoreline,
+  points: [
+    [-655.8, -26.1, -247.9],
+    [-623.8, -26.3, -238.6],
+    [-635.2, -25.5, -222],
+    [-653.3, -24.9, -237.3],
+  ],
+};
+const one = (
+  map: string,
+  ...points: NonNullable<Fix['at']>['points']
+): Fix => ({ at: { map, points } });
+
 const fixes: Record<string, Fix> = {
   // Golden Swag: the lighter goes into dorm room 303, not the trailer.
   '5979ef7986f77431307dc514': {
@@ -74,8 +95,8 @@ const fixes: Record<string, Fix> = {
     note: '出現場所によっては鍵は不要',
   },
   // Against the Conscience - Part 1: the key lies on another map.
-  '67e6b531ca71d03c35350b31': { maps: [[], [shoreline]] },
-  '6834233fecd5cf3a440d8567': { maps: [[], [shoreline]] },
+  '67e6b531ca71d03c35350b31': { maps: [[], [shoreline]], at: smugglers },
+  '6834233fecd5cf3a440d8567': { maps: [[], [shoreline]], at: smugglers },
   // To the Light - The Other Side: one marked room on each map, any of them.
   '6a882691ba99684bb7ee794f': {
     keys: [
@@ -96,7 +117,11 @@ const fixes: Record<string, Fix> = {
   // The bridge to the lighthouse is mined for a group without transmitters.
   '63ab727b1287ef0b827d0c95': bridge,
   '63ab7189b4313a7bac606706': bridge,
-  '63ab6a89e842787ad2135719': bridge,
+  // The data has the place of the lighthouse only for the other task.
+  '63ab6a89e842787ad2135719': {
+    ...bridge,
+    ...one(lighthouse, [442.23, 24.11, 460.69]),
+  },
   // Work Smarter
   '675c1cf4a757ddd00404f0a6': {
     maps: [[customs, labyrinth, endOfLine], [customs]],
@@ -108,6 +133,47 @@ const fixes: Record<string, Fix> = {
       [lighthouse, groundZero, groundZero21, reserve, shoreline, streets],
     ],
   },
+  // The data has no place for the goals from here on. The wiki tells them, and
+  // the coordinates are those of the key, door or container that it names.
+  // Back Door: the bunker exit behind the power supply.
+  '608a94ae1a66564e74191fc6': one(reserve, [-121.48, -17, 172.25]),
+  // Background Check: the jacket in dorm room 205.
+  '5975de1f86f7744ca53b7c82': one(customs, [179.38, 3.92, 151.08]),
+  // Chemical - Part 1: the key to dorm room 220.
+  '5979fc5386f77426d702a0f3': one(
+    customs,
+    [615.7, 0.7, -95.5],
+    [601.7, 5.9, -126.6],
+    [576.7, 2.1, -139.8],
+    [556.7, 1.9, -108.7],
+    [488.2, 5.9, -139.1],
+  ),
+  // Ice Cream Cones: the key lies in a dorm of Customs, the bunker is on Woods.
+  '5967938c86f77468cf5f9f54': {
+    maps: [[], [customs]],
+    ...one(customs, [193.96, 3.83, 174.82]),
+  },
+  // Reserve Expert: the gear lies in the armories that have to be checked.
+  '6a6d0ec764f81ad96ce823eb': one(
+    reserve,
+    [-167.38, 3.64, 31.36],
+    [-167.38, -2.12, 31.36],
+    [-125.54, 3.64, 95.68],
+    [-125.52, -2.12, 95.68],
+  ),
+  // Wiring the Vessel: the switches in the three rooms, as the data has them.
+  '69e5593e3f425636f1d762d9': one(icebreaker, [-13.7, 17.2, 6.7]),
+  '69e5594c6dd4d9e12fa3de0d': one(icebreaker, [1.1, 8.5, -16.1]),
+  '69e559525afcf4e746e98e33': one(icebreaker, [14.1, 17.2, 7.4]),
+  // Beneath The Streets: the way starts on Streets.
+  '66aba85403e0ee3101042878': { maps: [[], [streets]], through: lab },
+  // Things that only one enemy carries.
+  '5d667a8e86f774131e206b46': { from: ['bossKilla'] },
+  '5d2f464e498f71c8886f7656': { from: ['bossKojaniy'] },
+  '6a6a23d5aeb55e4783230255': { from: ['bossGluhar'] },
+  '60cfa590f81cc57f471718cc': { from: ['bossTagilla'] },
+  '6a03343990ee160507db2294': { from: ['bossWedge'] },
+  '69ce21e990144e437802b1e2': { from: ['pmcBotBlackDiv', 'bossBullyBlackDiv'] },
 };
 
 const day = '昼のみ',
@@ -179,6 +245,8 @@ export function correct<T extends Raw>(goal: T) {
     fixed: !!(byKey ?? byMap),
     wrong: byKey ? keys.filter((k) => !byKey.flat().includes(k)) : [],
     through: byMap ? fix?.through : undefined,
+    at: fix?.maps && !byMap ? undefined : fix?.at,
+    from: fix?.from,
     note: byKey || !fix?.keys ? fix?.note : undefined,
   };
 }
@@ -191,6 +259,9 @@ interface Special {
   brief: string;
   /** What to do there, in this order. */
   steps?: string[];
+  /** Where each of the steps is: the title of a switch, or nothing for the
+   *  exit itself. */
+  stops?: string[];
   /** What to bring. */
   bring?: string[];
   /** There are raids in which it cannot be used at all. */
@@ -201,6 +272,7 @@ const all = (...list: Special[]): Special => ({
   text: list.flatMap((s) => s.text),
   brief: list.flatMap((s) => s.brief || []).join('＋'),
   steps: list.flatMap((s) => s.steps ?? []),
+  stops: list.flatMap((s) => s.stops ?? (s.steps ?? []).map(() => '')),
   bring: list.flatMap((s) => s.bring ?? []),
   unsure: list.some((s) => s.unsure) || undefined,
 });
@@ -214,6 +286,21 @@ const guided = (
   steps: string[],
   ...text: string[]
 ): Special => ({ ways: [way], text, brief, steps });
+/** An exit that has to be opened somewhere else first. Each step comes with the
+ *  title of its switch, unless it is done at the exit. */
+const opened = (
+  brief: string,
+  steps: [step: string, at?: string][],
+  ...text: string[]
+): Special => ({
+  ...guided(
+    'power',
+    brief,
+    steps.map(([step]) => step),
+    ...text,
+  ),
+  stops: steps.map(([, at = '']) => at),
+});
 /** A hint where the exit is, or what to watch out for. */
 const hint = (...text: string[]): Special => ({ ways: [], text, brief: '' });
 const bring = (way: Way, brief: string, things: string[], text: string) => ({
@@ -274,14 +361,13 @@ const coop = as('coop')(
   beyond = hint('車の先は、国境の狙撃手に撃たれる場所です'),
   raiders =
     'スイッチを操作すると、レイダーがその場所へ向かってくることがあります',
-  lift = (power: string, where: string) =>
-    guided(
-      'power',
+  lift = (name: string, power: string, where: string) =>
+    opened(
       '電源',
       [
-        power + 'で、電源を入れます',
-        where + 'で、エレベーターを呼びます',
-        '中へ入り、ボタンを押します',
+        [power + 'で、電源を入れます', name + 'の電源'],
+        [where + 'で、エレベーターを呼びます', name + 'の呼び出しボタン'],
+        ['中へ入り、ボタンを押します', name + 'の脱出ボタン'],
       ],
       raiders,
     );
@@ -304,9 +390,9 @@ export const exitNeeds: Record<string, Special> = {
   ex_customs_pmc_trailerpark: hint('木の間にあります'),
   ex_customs_scav_trailerpark: hint('木の間にあります'),
   ex_customs_pmc_zb1013: all(
-    guided('power', 'レバー', [
-      'クレーンのある区画の倉庫4で、レバーを操作します',
-      'Scav拠点の地下へ移動し、ZB-1013の鍵で扉を開けます',
+    opened('レバー', [
+      ['クレーンのある区画の倉庫4で、レバーを操作します', 'ZB-1013の電源'],
+      ['Scav拠点の地下へ移動し、ZB-1013の鍵で扉を開けます'],
     ]),
     { ...as('item')('鍵'), bring: ['ZB-1013 の鍵'] },
   ),
@@ -332,22 +418,26 @@ export const exitNeeds: Record<string, Special> = {
   'Shorl_V-Ex': all(parked, beyond),
   Smugglers_Trail_coop: coop,
   Alpinist: climb,
-  EXFIL_Bunker: guided(
-    'power',
+  EXFIL_Bunker: opened(
     'レバー',
     [
-      '兵舎（ホワイトポーン）の西にある小屋で、レバーを操作します。サイレンが鳴ります',
-      '4分以内に「Bunker Hermetic Door」へ移動し、中へ入って脱出します',
+      [
+        '兵舎（ホワイトポーン）の西にある小屋で、レバーを操作します。サイレンが鳴ります',
+        'Bunker Hermetic Doorの電源',
+      ],
+      ['4分以内に「Bunker Hermetic Door」へ移動し、中へ入って脱出します'],
     ],
     'レバーを操作すると、列車の操車場にレイダーが出現することがあります',
   ),
-  EXFIL_Bunker_D2: guided(
-    'power',
+  EXFIL_Bunker_D2: opened(
     '電源＋ボタン',
     [
-      '地下壕へ入り、司令部のレバーで電源を入れます',
-      '「D-2」まで移動し、スライド扉の横の壁にあるボタンを押します',
-      '扉が開いたら、中へ入って脱出します',
+      ['地下壕へ入り、司令部のレバーで電源を入れます', 'D-2の電源'],
+      [
+        '「D-2」まで移動し、スライド扉の横の壁にあるボタンを押します',
+        'D-2の扉のボタン',
+      ],
+      ['扉が開いたら、中へ入って脱出します'],
     ],
     'レバーを操作すると、地下壕の司令部にレイダーが出現することがあります',
   ),
@@ -356,11 +446,14 @@ export const exitNeeds: Record<string, Special> = {
   ex_interchange_pmc_sniper: flare,
   ex_interchange_pmc_auto: all(car, beyond),
   ex_interchange_pmc_saferoom: all(
-    guided('power', '電源', [
-      '発電所で電源を入れます',
-      '「Burger Spot」のトイレで、小便器の水を流します',
-      '現れたカードリーダーに、オブジェクト #11SR のキーカードを通します',
-      '中へ入り、扉の横のボタンで扉を閉めます',
+    opened('電源', [
+      ['発電所で電源を入れます', 'モールの主電源'],
+      [
+        '「Burger Spot」のトイレで、小便器の水を流します',
+        'Burger Spotのトイレの小便器',
+      ],
+      ['現れたカードリーダーに、オブジェクト #11SR のキーカードを通します'],
+      ['中へ入り、扉の横のボタンで扉を閉めます', 'Saferoom Exfilのボタン'],
     ]),
     { ...as('item')('キーカード'), bring: ['オブジェクト #11SR のキーカード'] },
   ),
@@ -379,27 +472,45 @@ export const exitNeeds: Record<string, Special> = {
   ),
   Sandbox_VExit: all(parked, beyond),
   Scav_coop_exit: coop,
-  lab_Elevator_Cargo: lift('地下のG1の部屋', '2階のG21の向かい'),
-  lab_Elevator_Main: lift('地下のR4の向かい', '地下のR6とR8の間の廊下'),
-  lab_Elevator_Med: lift('地下のG6の部屋', '地下のG3とG4の間'),
-  lab_Hangar_Gate: guided(
-    'power',
-    'スイッチ',
-    ['格納庫2階のB24で、ゲートを開けます', 'B11のゲートから脱出します'],
-    raiders,
+  lab_Elevator_Cargo: lift(
+    '貨物エレベーター',
+    '地下のG1の部屋',
+    '2階のG21の向かい',
   ),
-  lab_Parking_Gate: guided(
-    'power',
-    'スイッチ',
-    ['2階のY21（R22の隣）で、ゲートを開けます', 'Y11のゲートから脱出します'],
-    raiders,
+  lab_Elevator_Main: lift(
+    'メインエレベーター',
+    '地下のR4の向かい',
+    '地下のR6とR8の間の廊下',
   ),
-  lab_Under_Storage_Collector: guided(
-    'power',
+  lab_Elevator_Med: lift(
+    '医療区画エレベーター',
+    '地下のG6の部屋',
+    '地下のG3とG4の間',
+  ),
+  lab_Hangar_Gate: opened(
     'スイッチ',
     [
-      '地下のB1へ入り、左側のスイッチで水を抜きます（約80秒）',
-      '水が引いたら、部屋の右側から脱出します',
+      ['格納庫2階のB24で、ゲートを開けます', '格納庫ゲートのスイッチ'],
+      ['B11のゲートから脱出します'],
+    ],
+    raiders,
+  ),
+  lab_Parking_Gate: opened(
+    'スイッチ',
+    [
+      ['2階のY21（R22の隣）で、ゲートを開けます', '駐車場ゲートのスイッチ'],
+      ['Y11のゲートから脱出します'],
+    ],
+    raiders,
+  ),
+  lab_Under_Storage_Collector: opened(
+    'スイッチ',
+    [
+      [
+        '地下のB1へ入り、左側のスイッチで水を抜きます（約80秒）',
+        '下水管の水位のスイッチ',
+      ],
+      ['水が引いたら、部屋の右側から脱出します'],
     ],
     raiders,
   ),
@@ -428,9 +539,9 @@ export const exitNeeds: Record<string, Special> = {
     text: flare.text.slice(0, 1),
   },
   eol_water_exit: all(
-    guided('power', '排水', [
-      '駅の制御室で、水を抜きます',
-      'トラックの物流区画の隅にある小さなトンネルへ入り、階段を下ります',
+    opened('排水', [
+      ['駅の制御室で、水を抜きます', '制御室の排水スイッチ'],
+      ['トラックの物流区画の隅にある小さなトンネルへ入り、階段を下ります'],
     ]),
     light,
   ),
@@ -506,7 +617,7 @@ export function exitTerms(
     due && money[due.item]
       ? due.count.toLocaleString('ja-JP') + money[due.item]
       : undefined;
-  const { ways, text, brief, steps, bring, unsure } = all(
+  const { ways, text, brief, steps, stops, bring, unsure } = all(
     ...(due
       ? [
           price
@@ -561,6 +672,7 @@ export function exitTerms(
     brief,
     unsure,
     ...(steps?.length && { steps }),
+    ...(stops?.some(Boolean) && { stops }),
     ...(bring?.length && { bring }),
   };
 }

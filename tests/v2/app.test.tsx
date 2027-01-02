@@ -2608,6 +2608,78 @@ it('shows all photos of an exit, in room kept for them', async () => {
   large.getByText('投稿者：U2');
 });
 
+it('shows where an exit has to be opened first, and brings it back', async () => {
+  const data = raw(),
+    before = vi.mocked(fetch).getMockImplementation()!;
+  Object.assign(data.maps.maps[customs]!, {
+    extracts: [
+      ...data.maps.maps[customs]!.extracts!,
+      {
+        name: 'ex_customs_pmc_zb1013',
+        faction: 'pmc',
+        position: { x: 40, y: 0, z: 40 },
+      },
+    ],
+    switches: [
+      {
+        name: 'switch_custom_DesignStuff_00034_lever',
+        position: { x: 140, y: 0, z: 90 },
+      },
+    ],
+  });
+  Object.assign(data.maps_ja, { ex_customs_pmc_zb1013: 'ZB-1013' });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const name = String(input).split('/').at(-1)!;
+    return name === 'maps' || name === 'maps_ja'
+      ? Response.json({ data: data[name] })
+      : before(input, init);
+  });
+  await open();
+  await ready();
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByLabelText('脱出地点'), { target: { value } });
+  const panel = () =>
+    screen.queryByRole('region', { name: '「ZB-1013」を使うための手順' });
+  const marks = () =>
+    [...document.querySelectorAll('.mark-box')]
+      .map((m) => m.getAttribute('aria-label')!)
+      .filter((l) => l.startsWith('ZB-1013'));
+  await waitFor(() => expect(marks().length).toBeGreaterThan(0));
+  choose('Crossroads');
+  expect(document.querySelector('.stops')).toBeNull();
+  choose('ZB-1013');
+  // The switch first, and then the exit itself.
+  const steps = within(panel()!).getAllByRole('button', {
+    name: /倉庫4|ZB-1013の鍵/,
+  });
+  expect(steps.map((b) => b.textContent![0])).toEqual(['1', '2']);
+  await waitFor(() =>
+    expect(marks().some((l) => l.startsWith('ZB-1013の電源'))).toBe(true),
+  );
+  // A card needs the room, and the steps are back once it is closed.
+  fireEvent.click(
+    document.querySelector('.mark-box[aria-label^="ZB-1013の電源"]')!,
+  );
+  expect(panel()).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole('region', { name: '選択した地点' })).getByRole(
+      'button',
+      { name: '閉じる' },
+    ),
+  );
+  expect(panel()).not.toBeNull();
+  press('手順を閉じる');
+  expect(panel()).toBeNull();
+  // The exit stays chosen, and a button below it opens them again.
+  expect(screen.getByLabelText<HTMLSelectElement>('脱出地点').value).toBe(
+    'ZB-1013',
+  );
+  press('手順の場所と写真を見る');
+  expect(panel()).not.toBeNull();
+  choose('');
+  expect(panel()).toBeNull();
+});
+
 it('shows pictures from the cloud to everybody who has the link', async () => {
   const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345',
     sheet = '1SheetSheetSheetSheetSheet_0123456789';

@@ -1164,5 +1164,21 @@
   "679baa2c61f588ae2b062a24": [["Key 01 door.png"], ["Key 01 room.png"]],
   "679baa4f59b8961f370dd683": [["Key 02 door.png"], ["Key 02 room.png"]],
   "679baa5a59b8961f370dd685": [["Key 03 door.png"], ["Key 03 room.png"]],
-  "679baa9091966fe40408f149": [["Key 04 door.png"], ["Key 04 room.png"]]
+  "679baa9091966fe40408f149": [["Key 04 door.png"], ["Key 04 room.png"]],
+  "5d08d21286f774736e7c94c3": [
+    ["Shturman crate location.png", "Shturmans Stash Location.png"]
+  ],
+  "5a0eff2986f7741fd654e684": [["Key 321 unlockaeble safe.png"]],
+  "5a0f08bc86f77478f33b84c2": [
+    [
+      "Health resort management office safe key office.png",
+      "Health resort management office safe key location.png"
+    ]
+  ],
+  "5a0f0f5886f7741c4e32a472": [["Warehousesafeloc.png"]],
+  "5ad7217186f7746744498875": [["OLI Register Location.png"]],
+  "5ad7247386f7747487619dc3": [["Goshan Register Location.png"]],
+  "5ad7242b86f7740a6a3abd43": [["IDEA Register Location.png"]],
+  "679baae891966fe40408f14c": [[], ["Labryrinth torture room.png"]],
+  "6b0cdddbc894c2293f00fe40": [["Povodyr's key Door.png"]]
 }

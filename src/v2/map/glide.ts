@@ -19,10 +19,25 @@ export function turned({
 interface Inner {
   _stop(): void;
   _animatingZoom?: boolean;
+  _panAnim?: { _inProgress?: boolean };
   _onZoomTransitionEnd(): void;
   _moveStart(zoomChanged: boolean, noMoveStart: boolean): void;
   _move(center: L.LatLng, zoom: number): void;
   _moveEnd(zoomChanged: boolean): void;
+}
+
+export interface View {
+  center: L.LatLng;
+  zoom: number;
+}
+/** Whether the map shows this, give or take a pixel. */
+export const isAt = (map: L.Map, { center, zoom }: View) =>
+  map.getZoom() === zoom &&
+  map.project(map.getCenter(), zoom).distanceTo(map.project(center, zoom)) < 2;
+/** Whether it is still on the way to where it was sent. */
+export function isMoving(map: L.Map) {
+  const { _animatingZoom, _panAnim } = map as unknown as Inner;
+  return !!(_animatingZoom || _panAnim?._inProgress);
 }
 
 /** Zooms without steps: every turn sets a goal, and the map glides there while

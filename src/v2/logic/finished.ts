@@ -111,7 +111,9 @@ export function finishedBy(
       (!tier ||
         ll(t.trader) > tier.level ||
         (ll(t.trader) === tier.level &&
-          (counts.get(t.trader + '/' + tier.level) ?? 0) >= tier.count))
+          (tier.pool
+            ? tier.pool.filter((id) => done.has(id)).length
+            : (counts.get(t.trader + '/' + tier.level) ?? 0)) >= tier.count))
     );
   };
   // Each finished task can open others, until nothing is added any more.

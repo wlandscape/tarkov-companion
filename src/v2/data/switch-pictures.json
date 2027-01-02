@@ -1,0 +1,90 @@
+{
+  "customs": {
+    "ZB-1013の電源": ["", "ZB013 Switch.png"]
+  },
+  "lighthouse": {
+    "Lightkeeperの扉のスイッチ（外側）": [
+      "Lightkeeper#Location",
+      "Lightkeeper Area Door.png"
+    ],
+    "Lightkeeperの扉のスイッチ（内側）": [
+      "Lightkeeper#Location",
+      "Lightkeeper Area Door.png"
+    ]
+  },
+  "reserve": {
+    "Bunker Hermetic Doorの電源": ["", "BunkerHermeticDoorExtractTrigger.png"],
+    "D-2の電源": ["", "ReserveIMD2PowerLever.png"],
+    "D-2の扉のボタン": ["", "ReserveIMD2DoorButton.png"]
+  },
+  "interchange": {
+    "モールの主電源": [
+      "Interchange#Features",
+      "Power switch.png",
+      "PowerStationSwitchOn.png"
+    ],
+    "警報のスイッチ（Kiba以外）": [
+      "Interchange#Features",
+      "Inter alarm terminal.png"
+    ],
+    "警報のスイッチ": ["Interchange#Features", "Inter alarm terminal 2.png"],
+    "Burger Spotのトイレの小便器": ["Object_11SR_keycard", "UrinalFlush.png"],
+    "Saferoom Exfilのボタン": ["", "SaferoomDoorButton.png"],
+    "Object 14のコンテナのレバー": ["", "Object-14 lever.png"],
+    "14-4 KORDのレバー": ["They_Are_Already_Here", "Lever in 14-4 KORD.png"]
+  },
+  "the-lab": {
+    "貨物エレベーターの電源": ["", "LabsCargoElevatorExtractTrigger.png"],
+    "メインエレベーターの電源": ["", "LabsMainElevatorExtractTrigger.png"],
+    "医療区画エレベーターの電源": [
+      "",
+      "LabsElevatorOfTheMedicaBlockExtractTrigger.png"
+    ],
+    "格納庫ゲートのスイッチ": ["", "LabsHangarGateExtractTrigger.png"],
+    "駐車場ゲートのスイッチ": ["", "LabsParkingGateExtractTrigger.png"],
+    "下水管の水位のスイッチ": ["", "LabsSewageConduitExtractTrigger.png"],
+    "医療区画エレベーターの呼び出しボタン": [
+      "",
+      "LabsElevatorOfTheMedicaBlockExtract.png"
+    ],
+    "医療区画エレベーターの脱出ボタン": [
+      "",
+      "LabsElevatorOfTheMedicaBlockExtract.png"
+    ],
+    "メインエレベーターの呼び出しボタン": ["", "LabsMainElevatorExtract.png"],
+    "メインエレベーターの脱出ボタン": ["", "LabsMainElevatorExtract.png"],
+    "貨物エレベーターの呼び出しボタン": ["", "LabsCargoElevatorExtract.png"],
+    "貨物エレベーターの脱出ボタン": ["", "LabsCargoElevatorExtract.png"],
+    "警報のスイッチ": [
+      "TerraGroup_Labs_keycard_(Yellow)",
+      "Lab Alarm Keyboard.png"
+    ],
+    "隔離区画の電源": [
+      "Don’t_Believe_Your_Eyes",
+      "DontBelieveYourEyesSwitch.png"
+    ]
+  },
+  "end-of-the-line": {
+    "制御室の排水スイッチ": ["", "EndOfTheLineFloodedBasementTrigger.png"]
+  },
+  "the-labyrinth": {
+    "警報のスイッチ": ["The_Labyrinth", "Labyrinth Alarm Button.png"],
+    "毒の池のスイッチ": [
+      "The_Labyrinth",
+      "The Labyrinth Chamber 1 - Toxic pool.png"
+    ],
+    "蒸気の罠のバルブ": ["The_Labyrinth", "Valve handwheel attach.png"],
+    "炎の罠のスイッチ": [
+      "The_Labyrinth",
+      "The Labyrinth Chamber 3 - Fire hazard.png"
+    ],
+    "散弾銃の罠のスイッチ": [
+      "The_Labyrinth",
+      "The Labyrinth Chamber 4 - Shotgun trap.png"
+    ],
+    "毒の水たまりの罠のスイッチ": [
+      "The_Labyrinth",
+      "The Labyrinth Chamber 5 - Toxic puddle.png"
+    ]
+  }
+}

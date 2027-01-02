@@ -32,7 +32,9 @@ export function Tiles({
       {tiles.map((t, i) => (
         <i
           key={i}
-          className={'tile' + (t.dark ? ' dark' : '')}
+          className={
+            'tile' + (t.dark ? ' dark' : '') + (t.text ? ' written' : '')
+          }
           style={{ '--tile': t.color } as CSSProperties}
         >
           {t.text ?? <Icon name={t.glyph} />}

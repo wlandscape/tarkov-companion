@@ -21,6 +21,7 @@ import type { Area, Line, Mark } from '../map/MapCanvas';
 import type { Placed } from '../map/panels';
 import {
   exitTiles,
+  stepTile,
   gateTiles,
   hues,
   looks,
@@ -51,6 +52,7 @@ import { exitSubject, placeSubject } from '../pictures/list';
 import type { Kind, LayerName } from '../data/usePrefs';
 import { useNow } from '../ui/useNow';
 import { byName } from '../logic/team';
+import { stepsAt, stopsOf } from '../logic/stops';
 import { exitOf, useExit, useShut, useStart } from './choice';
 import {
   choosable,
@@ -116,6 +118,7 @@ export function useStage(
   const aligning = app.tool.kind === 'align';
   const now = useNow(5000);
   const exit = useExit(),
+    stops = useMemo(() => (map ? stopsOf(map, exit) : []), [map, exit]),
     begun = useStart();
   const shut = useShut();
   const things = useThings(true),
@@ -332,6 +335,9 @@ export function useStage(
         });
     };
 
+    // What was just looked up in a list is shown in any case.
+    const asked = (...at: Spot[]) =>
+      !!focus?.points.some((p) => at.some((s) => p.x === s.x && p.y === s.y));
     const close = new Map(near.map((n) => [n.task.id, n]));
     for (const task of catalog.tasks) {
       const chosen = planned.has(task.id),
@@ -367,11 +373,17 @@ export function useStage(
         (usual && (kind === 'rest' ? rest : shown(kind))) ||
         (rest && !!found?.includes(task));
       if (!there && !first) continue;
-      // Looking up a finished task shows where it was.
+      // Looking up a finished task or goal shows where it was.
       const all = status === 'done' && !chosen;
+      const met = (s: TaskSpot) => !!s.goal && goalDone(book, task, s.goal);
       // Goals at the same place share one mark.
       const places = new Map<string, TaskSpot[]>();
-      spotsOn(task, map.id, book, all).forEach((spot, i) => {
+      [
+        ...spotsOn(task, map.id, book, all),
+        ...(focus && !all
+          ? spotsOn(task, map.id, book, true).filter((s) => met(s) && asked(s))
+          : []),
+      ].forEach((spot, i) => {
         const key = spot.goal ? spot.letter : 'own' + i;
         places.set(key, [...(places.get(key) ?? []), spot]);
       });
@@ -416,6 +428,7 @@ export function useStage(
                   (s) => s.goal?.text ?? '手動で追加した地点。出典：' + s.title,
                 ),
               ),
+              ...(spots.every(met) ? ['達成済みの目標です。'] : []),
               ...(hours.length ? ['進められる時間：' + hours.join('、')] : []),
               ...(candidate
                 ? ['候補地点の1つです。ほかの候補地点の場合もあります。']
@@ -426,9 +439,6 @@ export function useStage(
       }
     }
 
-    // What was just looked up in a list is shown in any case.
-    const asked = (...at: Spot[]) =>
-      !!focus?.points.some((p) => at.some((s) => p.x === s.x && p.y === s.y));
     map.exits.forEach((e, i) => {
       if (!here(e)) return;
       const scav = e.faction === 'scav',
@@ -448,7 +458,12 @@ export function useStage(
         {
           id: 'exit/' + i,
           look: 'exit',
-          tiles: exitTiles(e.ways, scav),
+          tiles: [
+            ...(chosen && stops.length ? [stepTile(stepsAt(stops))] : []),
+            ...exitTiles(e.ways, scav),
+          ],
+          // It opens last.
+          turn: chosen && stops.length ? stops.length + 1 : undefined,
           x: e.x,
           y: e.y,
           title: e.title + (termsOf(e) && '（' + termsOf(e) + '）'),
@@ -650,8 +665,13 @@ export function useStage(
           });
     for (const t of things) {
       const on = t.look === 'key' ? keyOn(t, shown) : t.layers.some(shown);
+      const step =
+        t.look === 'lever' &&
+        t.urgent &&
+        stops.find((s) => s.title === t.title);
       // The chosen ones do not keep out what is needed.
-      const wanted = t.urgent && (t.look !== 'key' || on);
+      const wanted =
+        t.urgent && (t.look !== 'key' || on) && !(step && step.beside);
       if (
         !wanted &&
         !(t.chosen && !off.has(t.look)) &&
@@ -674,7 +694,8 @@ export function useStage(
             id: t.id + '/' + i,
             group: t.id,
             look: t.look,
-            tiles: t.tiles,
+            tiles: step ? [stepTile(step.n), ...t.tiles] : t.tiles,
+            turn: step ? step.n : undefined,
             x: s.x,
             y: s.y,
             title: t.title,
@@ -993,6 +1014,7 @@ export function useStage(
     found,
     picked,
     exit,
+    stops,
     state,
     routeId,
     focus,
@@ -1013,13 +1035,26 @@ export function useStage(
     for (const s of [...live.signals, ...crew.flatMap((c) => c.person.signals)])
       set('signal/' + s.id, s);
     for (const p of book.pins) set('pin/' + p.id, p);
+    // With steps to take, they come one after another instead.
+    if (map && exit && !stops.length)
+      set('exit/' + map.exits.indexOf(exit), { ...exit, mapId: map.id });
     if (state.fix) set('fix/', state.fix, state.fix.at);
     for (const { userId, book, fix } of state.friends) {
       for (const p of book.pins) set('pin/' + userId + p.id, p);
       if (fix) set('fix/' + userId, fix);
     }
     return all;
-  }, [map, begun, live.signals, crew, book, state.fix, state.friends]);
+  }, [
+    map,
+    begun,
+    live.signals,
+    crew,
+    book,
+    exit,
+    stops,
+    state.fix,
+    state.friends,
+  ]);
   return {
     north,
     quarters,

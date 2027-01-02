@@ -46,6 +46,7 @@ import {
   type Guests,
 } from './logic/team';
 import { revert, same, takeBack } from './logic/undo';
+import { exitOf, placesOf, stopsOf } from './logic/stops';
 import { assess, statesOf, type State } from './logic/unlock';
 import { colorsFor, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
@@ -118,6 +119,12 @@ export interface Focus {
   /** What kind of place it is, and whether its card opens. */
   layer?: LayerName;
   card?: LayerName;
+}
+/** The steps to an exit that are shown on the map, and since when. */
+export interface ExitSteps {
+  mapId: string;
+  exit: string;
+  at: number;
 }
 export interface Session {
   runtime: Runtime;
@@ -419,6 +426,7 @@ function useModel(session: Session) {
   );
   /** Since when tasks close to the start are recommended, or 0. */
   const [near, advise] = useState(0);
+  const [steps, setSteps] = useState<ExitSteps | null>(null);
   const dismiss = useCallback(
     (id: number) => post((all) => all.filter((n) => n.id !== id)),
     [],
@@ -484,16 +492,6 @@ function useModel(session: Session) {
       ),
     [setPrefs],
   );
-  const setExit = (exit: string, at: MapInfo) => {
-    if (exit)
-      setPrefs((now) => ({ muted: now.muted.filter((k) => k !== 'exit') }));
-    return change((b) => ({
-      ...b,
-      exit,
-      raidMap: at.id,
-      minutes: b.raidMap === at.id ? b.minutes : at.minutes,
-    }));
-  };
 
   /** Changes a status and completes the earlier tasks it depends on. */
   function setStatus(task: Task, status: Progress['status']) {
@@ -677,6 +675,35 @@ function useModel(session: Session) {
   const look = useCallback((points: Focus['points']) => {
     if (points.length) aim({ points, at: Date.now() });
   }, []);
+  /** Lays the steps to an exit over the map, with their pictures, and brings all
+   *  of their places into view. Goes away for an exit that has none. */
+  const lead = (title: string, at: MapInfo) => {
+    const exit = exitOf(at, title),
+      stops = stopsOf(at, exit);
+    setSteps(
+      stops.length ? { mapId: at.id, exit: title, at: Date.now() } : null,
+    );
+    if (!stops.length || at.id !== mapId) return;
+    const places = placesOf(stops, exit!);
+    setPrefs((now) =>
+      now.floor && places.some((p) => (p.floor ?? now.floor) !== now.floor)
+        ? { floor: '' }
+        : {},
+    );
+    turn('map');
+    look(places);
+  };
+  const setExit = (exit: string, at: MapInfo) => {
+    if (exit)
+      setPrefs((now) => ({ muted: now.muted.filter((k) => k !== 'exit') }));
+    lead(exit, at);
+    return change((b) => ({
+      ...b,
+      exit,
+      raidMap: at.id,
+      minutes: b.raidMap === at.id ? b.minutes : at.minutes,
+    }));
+  };
   /** Shows the whole map again, on all floors. */
   const survey = useCallback(() => aim({ points: [], at: Date.now() }), []);
   /** Brings a place into view from any screen, with its card. The rest of its
@@ -887,6 +914,9 @@ function useModel(session: Session) {
     notices,
     near,
     advise,
+    steps,
+    setSteps,
+    lead,
     notify,
     dismiss,
     change,

@@ -61,6 +61,20 @@ export function WikiPhoto({ file, name }: PhotoProps) {
     </div>
   );
 }
+/** One step on the way to an exit: a picture, or the way to it. */
+export function StepPhoto({ of, name }: { of: Photos; name: string }) {
+  const { vault } = useApp(),
+    file = of.files[0]![0];
+  return vault.has(filePage + file) ? (
+    <Photo key={file} {...{ file, name }} page={of.page} />
+  ) : vault.phase === 'load' ? (
+    <Waiting />
+  ) : (
+    <div className="shot-room">
+      <WikiLink page={of.page}>写真を見る</WikiLink>
+    </div>
+  );
+}
 const thumbs = 4;
 /** All pictures of an exit or a key: a large one, and the others in a row below
  *  it. Their room is kept from the start as well. */
@@ -73,7 +87,7 @@ export function PhotoSet({ of, name }: { of: Photos; name: string }) {
     return <WikiLink page={of.page}>この場所の写真を見る</WikiLink>;
   return <Album key={files[0]![0]} {...of} {...{ files, name }} />;
 }
-function Album({ files, name, page, mixed }: Photos & { name: string }) {
+function Album({ files, name, page, mixed, whole }: Photos & { name: string }) {
   const { phase, look } = useApp().vault;
   const [shots, set] = useState<Shot[] | null>([]),
     [turn, retry] = useState(0),
@@ -115,7 +129,7 @@ function Album({ files, name, page, mixed }: Photos & { name: string }) {
       ) : shots[0] ? (
         <button
           type="button"
-          className="shot"
+          className={whole ? 'shot whole' : 'shot'}
           aria-label="写真を大きく表示する"
           onClick={() => show(0)}
         >
@@ -327,14 +341,15 @@ export function WikiPass() {
     <section id="set-wiki">
       <h2>Wikiの画像（仲間用）</h2>
       <p>
-        タスク、脱出地点、鍵、隠しスタッシュ、目印の詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
+        タスク、脱出地点、スイッチ、鍵、漁る場所、敵、隠しスタッシュ、目印などの詳細に、英語版Wikiの画像を表示します。画像は暗号化してあり、パスワードを知っている人だけが見られます。
       </p>
       {phase === 'open' ? (
         <>
           <p role="status">
-            タスク{vault.tasks}件、脱出地点と移動地点{vault.exits}か所、鍵
-            {vault.keys}本、隠しスタッシュ{vault.stashes}か所、目印
-            {vault.sights}枚の写真を表示できます。
+            タスク{vault.tasks}件、脱出地点と移動地点{vault.exits}か所、スイッチ
+            {vault.switches}か所、鍵{vault.keys}本、隠しスタッシュ
+            {vault.stashes}か所、目印{vault.sights}枚、漁る場所や敵など
+            {vault.scenes}件の写真を表示できます。
           </p>
           <div className="row">
             <button

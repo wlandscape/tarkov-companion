@@ -17,6 +17,16 @@ export const goalsAt = (task: Task, mapId: string) =>
   task.goals.filter(
     (g) => !outside(g) && (!g.maps.length || g.maps.includes(mapId)),
   );
+/** Why a goal has no mark on the map. Empty if it has one, or needs none. */
+export const nowhere = (goal: Goal) =>
+  goal.spots.length || goal.place || outside(goal)
+    ? ''
+    : goal.kind === 'kill'
+      ? '場所の指定はありません'
+      : goal.kind === 'leave'
+        ? 'どの脱出地点でも可'
+        : 'ゲームデータに場所がないため、地図には表示できません';
+
 /** The ones that are still to do. */
 export function goalsOn(task: Task, mapId: string, book: Book) {
   return goalsAt(task, mapId).filter((g) => !goalDone(book, task, g));

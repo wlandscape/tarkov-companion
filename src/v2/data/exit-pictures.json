@@ -47,7 +47,8 @@
     "Transit to Reserve": ["CustomsTransitToReserve.png"],
     "Transit to Factory": ["CustomsTransitToFactory.png"],
     "Transit to Interchange": ["CustomsTransitToInterchange.png"],
-    "Transit to Shoreline": ["CustomsTransitToShoreline.png"]
+    "Transit to Shoreline": ["CustomsTransitToShoreline.png"],
+    "Sniper Roadblock": ["Sniper Roadblock.png"]
   },
   "woods": {
     "ZB-016": ["ZB-016.png"],
@@ -160,7 +161,7 @@
     ]
   },
   "interchange": {
-    "Saferoom Exfil": ["IC-Saferoom EXFIL.png", "Object-14 lever.png"],
+    "Saferoom Exfil": ["IC-Saferoom EXFIL.png", "SaferoomDoorButton.png"],
     "Railway Exfil": ["InterchangeNorthWestExit.png"],
     "Emercom Checkpoint": ["InterchangeSouthEastExit.png"],
     "Scav Camp (Co-Op)": ["IC-Scav Camp.png"],
@@ -265,5 +266,12 @@
   },
   "icebreaker": {
     "Helicopter": ["Helicopter.png", "Helicopter2.png"]
+  },
+  "end-of-the-line": {
+    "Flooded Basement": ["Flooded Basement.png"],
+    "Povodyr's Path": ["Povodyrs Path.png"]
+  },
+  "terminal": {
+    "Zubr Boat": ["Zubr Boat.png"]
   }
 }

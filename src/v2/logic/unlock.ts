@@ -52,7 +52,8 @@ export interface Verdict {
   reasons: Reason[];
   /** One small step is missing, or the missing task can be done now. */
   soon?: boolean;
-  /** The first loyalty group has no marker in the data, so counts are estimates. */
+  /** Older data had no marker for the first loyalty group, so its counts are
+   *  estimates. */
   estimate?: boolean;
 }
 
@@ -195,13 +196,17 @@ export function assess(
         });
     }
     if (t.tier) {
-      const { level, count } = t.tier,
+      const { level, count, pool } = t.tier,
         name = names.get(t.trader) ?? 'トレーダー';
-      const left = count - (finished.get(t.trader + '/' + level) ?? 0);
+      const left =
+        count -
+        (pool
+          ? pool.filter((id) => progressOf(book, id).status === 'done').length
+          : (finished.get(t.trader + '/' + level) ?? 0));
       if (loyalty(t.trader) < level)
         reasons.push({ text: name + 'のLLを' + level + 'に上げる' });
       else if (left > 0 && loyalty(t.trader) === level) {
-        estimate = level === 1;
+        estimate = level === 1 && !pool;
         reasons.push({
           near: left <= 2,
           text:

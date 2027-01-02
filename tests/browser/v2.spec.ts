@@ -276,6 +276,110 @@ test('a pin goes where the map is pressed, also on the name of a mark', async ({
   expect(Math.abs(put.y + put.height / 2 - at[1])).toBeLessThan(3);
 });
 
+/** Whether all of a mark is on the map that is seen. */
+const seen = (page: Page, mark: string) =>
+  page.evaluate((label) => {
+    const el = document.querySelector(
+        `.mark-box[aria-label^="${label}"] .mark`,
+      ),
+      map = document.querySelector('.canvas')!.getBoundingClientRect(),
+      r = el?.getBoundingClientRect();
+    return (
+      !!r &&
+      r.left > map.left &&
+      r.right < map.right &&
+      r.top > map.top &&
+      r.bottom < map.bottom
+    );
+  }, mark);
+
+test('the place of a task is shown, whatever the map showed before', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built);
+  await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
+  await page.getByRole('button', { name: /^reserve/i }).click();
+  const sight = page.locator('.mark-box:has(.mark-landmark)').first(),
+    title = (await sight.getAttribute('aria-label'))!;
+  await sight.press('Enter');
+  const card = page.locator('.dock .card');
+  await expect(card).toContainText(title);
+  // The task is on another map, where the card of this one is of no use.
+  await page.goto(built + 'v2/#/tasks/first');
+  await page.getByRole('button', { name: /の地点を見る/ }).click();
+  await expect(card).toContainText('first name');
+  await expect.poll(() => seen(page, 'P')).toBe(true);
+  // A card does not turn into the one of another place on the next map.
+  await page.locator('.mark-box[aria-label="Crossroads"]').press('Enter');
+  await expect(card).toContainText('Crossroads');
+  await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
+  await page.getByRole('button', { name: /^reserve/i }).click();
+  await expect(page.locator('.mark-box[aria-label^="D-2"]')).toHaveCount(2);
+  await expect(card).toHaveCount(0);
+});
+
+test('the map gets to the last place that was asked for', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built);
+  await expect(page.locator('.mark-box').first()).toBeAttached();
+  await page.getByRole('tab', { name: 'マップ情報' }).click();
+  const mark = page.locator('.mark-box[aria-label^="Old Road"] .mark');
+  /** Where the second place ends up, pressed this long after the first. */
+  const after = async (wait: number) => {
+    await page.getByRole('button', { name: '全体を表示' }).click();
+    await page.waitForTimeout(400);
+    await page.evaluate((wait) => {
+      const press = (name: string) =>
+        [...document.querySelectorAll<HTMLElement>('.item button.plain')]
+          .find((b) => b.innerText.startsWith(name))!
+          .click();
+      press('Crossroads');
+      setTimeout(() => press('Old Road'), wait);
+    }, wait);
+    await page.waitForTimeout(wait + 600);
+    const { x, y } = (await mark.boundingBox())!;
+    return { x: Math.round(x), y: Math.round(y) };
+  };
+  const calm = await after(700);
+  // The map still moves to the first one.
+  for (const wait of [20, 60, 120, 200]) {
+    const { x, y } = await after(wait);
+    expect(Math.hypot(x - calm.x, y - calm.y), wait + ' ms').toBeLessThan(4);
+  }
+});
+
+test('an exit that has to be opened first shows where and how', async ({
+  player,
+}) => {
+  const page = await player(1366);
+  await page.goto(built);
+  await page.getByRole('button', { name: /マップを選ぶ$/ }).click();
+  await page.getByRole('button', { name: /^reserve/i }).click();
+  await page.getByLabel(/^脱出地点/).selectOption('D-2');
+  const steps = page.getByRole('region', { name: '「D-2」を使うための手順' });
+  await expect(steps.locator('li')).toHaveCount(3);
+  await expect(steps).toBeInViewport({ ratio: 1 });
+  // Both places are in view, above the steps.
+  for (const name of ['D-2の電源', 'D-2（'])
+    await expect.poll(() => seen(page, name)).toBe(true);
+  const top = (await steps.boundingBox())!.y;
+  for (const mark of await page.locator('.mark-box:has(.tile.dark)').all()) {
+    const box = (await mark.locator('.mark').boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(top);
+  }
+  await fits(page);
+  // The button leads to a place, and the raid begins with the whole map.
+  await page.getByRole('button', { name: 'レイド開始' }).click();
+  await expect(steps).toHaveCount(0);
+  await page.getByRole('button', { name: '手順の場所と写真を見る' }).click();
+  await expect(steps).toBeVisible();
+  await steps.getByRole('button', { name: '手順を閉じる' }).click();
+  await expect(steps).toHaveCount(0);
+});
+
 test('two players share a room', async ({ player }) => {
   const [host, guest] = await Promise.all([player(), player()]);
   await host.goto(local + '#/friends');

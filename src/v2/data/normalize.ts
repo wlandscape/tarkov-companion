@@ -111,6 +111,7 @@ const task = z.object({
         type: str,
         variableId: str.nullish(),
         value: loose,
+        quests: strings,
       }),
     )
     .nullish(),
@@ -517,24 +518,36 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             : [],
         );
         return b.spawnChance
-          ? [{ mob: b.mob.toLowerCase(), name, chance: b.spawnChance, spots }]
+          ? [
+              {
+                mob: b.mob.toLowerCase(),
+                guards: (b.escorts ?? []).map((e) => e.mob.toLowerCase()),
+                name,
+                chance: b.spawnChance,
+                spots,
+              },
+            ]
           : [];
       }),
     };
   });
 
+  // How many tasks of a group have to be done. Since the end of 2026 the data
+  // also lists the tasks of the group.
+  const counts = (r: { type: string; variableId?: string | null }) =>
+    !!r.variableId && (r.type === 'questPool' || r.type === 'globalVariable');
   // The order of variable ids inside a trader equals loyalty tiers 1 to 4.
   const variables = new Map<string, string[]>();
   for (const t of tasks)
     for (const r of t.otherRequirements ?? [])
-      if (r.type === 'globalVariable' && r.variableId) {
+      if (counts(r) && r.variableId) {
         const all = variables.get(t.trader) ?? [];
         if (!all.includes(r.variableId)) all.push(r.variableId);
         variables.set(t.trader, all.sort());
       }
 
   const goalOf = (t: z.infer<typeof task>, raw: Objective): Goal => {
-    const { goal: o, fixed, through, note } = correct(raw);
+    const { goal: o, fixed, through, at, from, note } = correct(raw);
     const kind = kindOf[o.type] ?? 'other';
     const needs: Need[] = [];
     const count = Math.max(1, Math.ceil(o.count || 1));
@@ -623,11 +636,21 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             candidate: l.positions.length > 1,
           });
       }
-    if (through)
-      for (const m of mapList)
-        if (where.includes(m.id))
-          for (const { to, ...way } of m.transits)
-            if (to === through) spots.push({ ...way, title: text });
+    // "Use the transit from Woods to Customs", or the same order in Japanese.
+    // Some maps have variants, such as The Lab in the dark, and the way may lead
+    // to one that the text does not tell. So the name has to fit without it.
+    const nameOf = (id?: string) =>
+      mapNames.get(id ?? '')?.replace(/\s*[(（].*/, '') ?? '?';
+    const leads = (from: string, to?: string) => {
+      if (through) return nameOf(to) === nameOf(through);
+      if (o.type !== 'extract' || !/transit/i.test(text)) return false;
+      const start = text.indexOf(nameOf(from));
+      return start >= 0 && text.indexOf(nameOf(to)) > start;
+    };
+    for (const m of mapList)
+      if (where.includes(m.id))
+        for (const { to, ...way } of m.transits)
+          if (leads(m.id, to)) spots.push({ ...way, title: text });
     if (o.exitName) {
       const title = mj[o.exitName] || o.exitName;
       for (const m of mapList)
@@ -636,8 +659,23 @@ export function normalize(raw: Record<string, unknown>): Catalog {
             if (e.title === title && e.faction !== 'scav')
               spots.push({ ...e, title: text });
     }
-    if (o.type === 'shoot' && o.targetNames?.length) {
-      const targets = o.targetNames.map((n) => n.toLowerCase());
+    if (at && !spots.length)
+      for (const [x, y, z] of at.points) {
+        const p = spot({ x, y, z });
+        if (p && known.has(at.map))
+          spots.push({
+            ...p,
+            mapId: at.map,
+            title: text,
+            candidate: at.points.length > 1,
+          });
+      }
+    const targets = ((o.type === 'shoot' && o.targetNames) || from || []).map(
+      (n) => n.toLowerCase(),
+    );
+    const own = mapIdOf(t.map ?? '');
+    if (from && !where.length && known.has(own)) where = [own];
+    if (targets.length) {
       const homes = mapList.flatMap((m) =>
         !where.length || where.includes(m.id)
           ? m.bosses
@@ -647,10 +685,26 @@ export function normalize(raw: Record<string, unknown>): Catalog {
       );
       if (!where.length) where = [...new Set(homes.map((h) => h.map))];
       if (!spots.length) spots.push(...homes.flatMap((h) => h.spots));
+      // Guards are where their boss is, and sniper Scavs at their posts.
+      const posts = targets.every((n) => /marksman|sniper/.test(n));
+      if (!spots.length)
+        for (const m of mapList)
+          if (where.includes(m.id))
+            spots.push(
+              ...m.bosses
+                .filter((b) => b.guards.some((g) => targets.includes(g)))
+                .flatMap((b) => b.spots),
+              ...m.hazards
+                .filter((h) => posts && h.kind === 'sniper')
+                .map(({ x, y, altitude, mapId }) => ({
+                  ...{ x, y, altitude, mapId },
+                  title: text,
+                  candidate: true,
+                })),
+            );
     }
     if (!where.length && inRaid(kind)) {
       where = [...new Set(spots.map((s) => s.mapId))];
-      const own = mapIdOf(t.map ?? '');
       if (!where.length && known.has(own)) where = [own];
     }
     return {
@@ -668,7 +722,12 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         (s, i) =>
           i ===
           spots.findIndex(
-            (o) => o.mapId === s.mapId && o.x === s.x && o.y === s.y,
+            (o) =>
+              o.mapId === s.mapId &&
+              o.x === s.x &&
+              o.y === s.y &&
+              // Two rooms can be right above each other.
+              Math.abs((o.altitude ?? 0) - (s.altitude ?? 0)) < 2,
           ),
       ),
       fixed: fixed || undefined,
@@ -678,9 +737,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   const taskList = tasks.map((t): Task => {
     const name = tj[t.name] || t.name,
       owner = nj[t.trader + ' Nickname'] || t.trader;
-    const variable = (t.otherRequirements ?? []).find(
-      (r) => r.type === 'globalVariable' && r.variableId,
-    );
+    const variable = (t.otherRequirements ?? []).find(counts);
     const goals = t.objectives.map((o) => goalOf(t, o));
     // Keys that the task lists as a whole but no single goal mentions.
     const used = new Set(
@@ -736,6 +793,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
         ? {
             level: variables.get(t.trader)!.indexOf(variable.variableId!) + 1,
             count: variable.value ?? 1,
+            ...(variable.quests?.length && { pool: variable.quests }),
           }
         : undefined,
       dialogue: (t.otherRequirements ?? []).some((r) => r.type === 'dialogue'),
@@ -762,7 +820,7 @@ export function normalize(raw: Record<string, unknown>): Catalog {
   });
 
   return {
-    version: 5,
+    version: 6,
     updated: Date.now(),
     maps: mapList,
     tasks: taskList,

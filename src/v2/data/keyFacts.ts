@@ -48,7 +48,7 @@ export const keyFacts: Record<
   '664d3ddfdda2e85aca370d75': ["Voron's hideout key", 5],
   '664d3de85f2355673b09aed5': ["Leon's hideout key", 5],
   '6a8d581fe74010bf70069d83': ['Lighthouse island stash key', 1],
-  '6b0cdddbc894c2293f00fe40': ["Povodyr's key", 1, false],
+  '6b0cdddbc894c2293f00fe40': ["Povodyr's key", 1],
   '679bab714e9ca6b3d80586b4': ['Corpse room key', 1],
   '679baace4e9ca6b3d80586b2': ['Observation room key', 5],
   '679baae891966fe40408f14c': ['Torture room key', 5, false],
@@ -235,6 +235,17 @@ export const keyFacts: Record<
   '679baa4f59b8961f370dd683': ['Key 02', 1],
   '679baa5a59b8961f370dd685': ['Key 03', 1],
   '679baa9091966fe40408f149': ['Key 04', 1],
+  '5d08d21286f774736e7c94c3': ["Shturman's stash key", 0],
+  '5a0eff2986f7741fd654e684': ['Health Resort west wing room 321 safe key', 0],
+  '5a0f08bc86f77478f33b84c2': ['Health Resort management office safe key', 0],
+  '5a0f0f5886f7741c4e32a472': [
+    'Health Resort management warehouse safe key',
+    0,
+  ],
+  '5a0f068686f7745b0d4ea242': ['Cottage safe key', 0],
+  '5ad7217186f7746744498875': ['OLI cash register key', 0],
+  '5ad7247386f7747487619dc3': ['Goshan cash register key', 0],
+  '5ad7242b86f7740a6a3abd43': ['IDEA cash register key', 0],
 };
 /** The English wiki's page about a key. Missing for keys without one. */
 export const keyPage = (id: string) => {

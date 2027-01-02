@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { sightPhotos } from '../data/landmarks';
-import { exitFiles, keyFiles } from '../data/photos';
+import { exitFiles, keyFiles, sceneFiles, switchFiles } from '../data/photos';
 import { Saved } from '../data/saved';
 import stashes from '../data/stash-pictures.json';
 import {
@@ -147,6 +147,8 @@ export function useVault() {
     sights: [...sightPhotos].filter((f) => photos.has(f)).length,
     exits: exitFiles.filter(some).length,
     keys: keyFiles.filter(some).length,
+    switches: switchFiles.filter(some).length,
+    scenes: sceneFiles.filter(some).length,
     has: (task: string) =>
       !!opened &&
       Object.hasOwn(opened.index, task) &&

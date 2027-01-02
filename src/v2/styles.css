@@ -262,6 +262,13 @@ main:focus-visible {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+/* The place above the words that say what pressing does. */
+.to-map {
+  display: block;
+}
+.to-map > span {
+  display: block;
+}
 @media (pointer: coarse) {
   .link {
     min-height: 36px;
@@ -1032,6 +1039,7 @@ progress::-moz-progress-bar {
 .goal-place,
 .goal-need,
 .goal-notes,
+.nowhere,
 .where,
 .why,
 .terms,
@@ -1139,6 +1147,13 @@ progress::-moz-progress-bar {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* A person or a sign: nothing may be cut off, least of all the head. */
+.shot.whole {
+  background: var(--ground);
+}
+.shot.whole img {
+  object-fit: contain;
 }
 svg.sketch.sketch {
   display: block;
@@ -1960,11 +1975,16 @@ summary {
   --side: 17px;
   border-width: 1.5px;
 }
-.tiles.mark-gate .tile {
+/* A number in place of a symbol. */
+.tile.written {
+  width: auto;
   min-width: var(--side);
+  padding: 0 4px;
   font-size: var(--type-tag);
+  font-style: normal;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
 }
 .tiles.mark-piece {
   --side: 20px;
@@ -2111,16 +2131,16 @@ summary {
     0 0 0 1px var(--ground),
     inset 0 0 0 1px var(--ground);
   opacity: 0;
-  animation: spread 900ms ease-out 300ms;
+  animation: spread 900ms ease-out calc(300ms + var(--after, 0ms));
 }
 .wave > i:nth-child(1) {
-  animation: close-in 320ms ease-in;
+  animation: close-in 320ms ease-in var(--after, 0ms);
 }
 .wave > i:nth-child(3) {
-  animation-delay: 600ms;
+  animation-delay: calc(600ms + var(--after, 0ms));
 }
 .wave > i:nth-child(4) {
-  animation-delay: 900ms;
+  animation-delay: calc(900ms + var(--after, 0ms));
 }
 @keyframes close-in {
   from {
@@ -2146,7 +2166,7 @@ summary {
   }
 }
 .landed .mark {
-  animation: land 420ms ease-in;
+  animation: land 420ms ease-in var(--after, 0ms) backwards;
 }
 .landed .mark-signal::before {
   animation-delay: 1.5s;
@@ -2673,6 +2693,86 @@ summary {
 .card > p {
   line-height: var(--line-s);
 }
+/* The steps to an exit, each with its picture. */
+.stops {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-width: 100%;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  animation: rise 160ms ease-out;
+}
+.stops-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  /* The pictures alone say how wide it is. */
+  width: 0;
+  min-width: 100%;
+  padding-right: 32px;
+}
+.stops-head > small {
+  max-width: 100%;
+  margin-inline-start: auto;
+  color: var(--soft);
+  white-space: normal;
+}
+.stops-head > button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.stops > ol {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stops li {
+  display: grid;
+  flex: 1 1 224px;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  max-width: 224px;
+  border: 0;
+  /* Each comes up like a lift whose doors open. */
+  animation: doors 480ms ease-out var(--after, 0ms) backwards;
+}
+@keyframes doors {
+  from {
+    clip-path: inset(0 50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.stops li > button.plain {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 4px 0;
+  text-align: start;
+  white-space: normal;
+}
+.stops li small {
+  display: block;
+  color: var(--soft);
+  white-space: normal;
+}
+@media (max-height: 820px) {
+  .stops :is(.shot, .shot-room) {
+    aspect-ratio: 21 / 9;
+  }
+}
 /* Away from the mark that it is about, beside the buttons for the zoom. */
 .dock > .card.left {
   align-self: flex-start;
@@ -2718,6 +2818,9 @@ summary {
 .pile button[aria-pressed='true'] {
   background: var(--picked);
   color: var(--on-picked);
+}
+.pile button[aria-pressed='true'] .code:not(.on) {
+  color: inherit;
 }
 /* On a low screen the middle scrolls, never the buttons above and below. */
 :is(.card, .popover) > .card-head {
@@ -3888,6 +3991,10 @@ dialog .segmented + .note {
     opacity: 1;
     animation: none;
   }
+  .landed .mark,
+  .stops li {
+    animation: none;
+  }
   *,
   *::before,
   *::after {
@@ -4058,7 +4165,8 @@ dialog .segmented + .note {
 }
 
 /* What a key is good for, and what to do with it. */
-.item > .grow > small:not(.about) {
+.item > .grow > small:not(.about),
+.item > .grow > .plain > small {
   display: block;
   margin-top: 4px;
 }
@@ -4070,6 +4178,12 @@ dialog .segmented + .note {
 }
 .about .wiki {
   min-height: 24px;
+}
+.item > .grow > .plain {
+  width: 100%;
+}
+.item > .grow > :is(.link, .shots) {
+  margin-top: 8px;
 }
 .item > .grow > .row {
   gap: 8px;

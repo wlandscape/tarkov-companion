@@ -82,6 +82,18 @@ export const raw = () => ({
         coordinateToCardinalRotation: 195.209,
         raidDuration: 40,
         players: '9-12',
+        // The exit opens with a lever and a button, as it does in the game.
+        extracts: [
+          {
+            name: 'EXFIL_Bunker_D2',
+            faction: 'pmc',
+            position: at(-121.48, 172.25, -17),
+          },
+        ],
+        switches: [
+          { name: 'switch_D2_LEVER', position: at(-117.18, 22.67, -12.95) },
+          { name: 'switch_GatesButton', position: at(-117.45, 168.55, -16.98) },
+        ],
       },
     ]),
   },
@@ -162,7 +174,11 @@ export const raw = () => ({
       { id: fence },
     ]),
   },
-  maps_ja: { 'customs Name': 'Customs', bossBully: 'Reshala' },
+  maps_ja: {
+    'customs Name': 'Customs',
+    bossBully: 'Reshala',
+    EXFIL_Bunker_D2: 'D-2',
+  },
   maps_en: { 'customs Name': 'Customs', Crossroads: 'UN Checkpoint' },
   tasks_ja: { 'hide text': '寮に隠す' },
   traders_ja: {
