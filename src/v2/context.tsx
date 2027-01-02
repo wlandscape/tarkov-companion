@@ -50,7 +50,14 @@ import { assess, statesOf, type State } from './logic/unlock';
 import { colorsFor, crewOf, placesOfCrew, seenByCrew } from './room/crew';
 import { useShots } from './pictures/useShots';
 import { useVault } from './pictures/useVault';
-import { mostPictures, type Person, type Signal } from './room/person';
+import {
+  mostKeys,
+  mostPictures,
+  mostPins,
+  mostRoutes,
+  type Person,
+  type Signal,
+} from './room/person';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
 import type { Book } from '../types/raid';
@@ -427,6 +434,7 @@ function useModel(session: Session) {
   const act = useCallback(
     (text: string, run: () => void) => {
       const book = store.current(),
+        { fix } = store.get(),
         prefs = latestPrefs();
       run();
       const { book: then } = store.get(),
@@ -447,6 +455,9 @@ function useModel(session: Session) {
             'その後の操作で変更されているため、戻すものはありません。',
           );
         if (wrote && !store.change(back)) return;
+        // The position goes with its raid. It comes back for this screen only.
+        if (fix && !store.get().fix && book.start !== null && !then.start)
+          void store.position(fix, false);
         if (turned) setPrefs((now) => takeBack(prefs, set, now));
       });
       return true;
@@ -699,9 +710,37 @@ function useModel(session: Session) {
     [setPrefs],
   );
 
+  /** The own pins and routes that the others can see, which is not more than
+   *  a room takes. */
+  const sent = useMemo(() => {
+    const pick = <T extends { id: string }>(all: T[], most: number) => {
+      const chosen = all.filter((x) => live.shown.includes(x.id));
+      return [chosen.slice(0, most), chosen.slice(most)] as const;
+    };
+    const [pins, morePins] = pick(book.pins, mostPins),
+      [routes, moreRoutes] = pick(book.routes, mostRoutes);
+    return {
+      pins,
+      routes,
+      ids: new Set([...pins, ...routes].map((x) => x.id)),
+      over: [...morePins, ...moreRoutes].map((x) => x.id),
+    };
+  }, [book.pins, book.routes, live.shown]);
+  // Otherwise one of them would be sent unasked once another one is gone.
+  useEffect(() => {
+    if (sent.over.length) room.show(sent.over, false);
+  }, [room, sent]);
   const ownExit = exitOn(book, mapId);
-  const shared = useMemo<Omit<Person, 'fix' | 'signals'>>(
-    () => ({
+  /** What the others get to see, and what of it is too much to send. */
+  const [shared, unsent] = useMemo(() => {
+    const unsent: string[] = [];
+    /** What was added last is of the most use to the others. */
+    const last = (all: string[], what: string) => {
+      const more = all.length - mostKeys;
+      if (more > 0) unsent.push(what + more + '件');
+      return more > 0 ? all.slice(-mostKeys) : all;
+    };
+    const person: Omit<Person, 'fix' | 'signals'> = {
       name,
       mode,
       mapId,
@@ -724,13 +763,15 @@ function useModel(session: Session) {
       ),
       // Nothing tells the others about these unless the player wants that.
       held: live.held
-        ? catalog.tasks
-            .filter((t) => {
-              const p = progressOf(book, t.id);
-              return p.status === 'active' && !p.chosen;
-            })
-            .map((t) => t.id)
-            .slice(0, 300)
+        ? last(
+            catalog.tasks
+              .filter((t) => {
+                const p = progressOf(book, t.id);
+                return p.status === 'active' && !p.chosen;
+              })
+              .map((t) => t.id),
+            '受注中のタスク',
+          )
         : [],
       done: live.finished
         ? catalog.tasks
@@ -738,35 +779,43 @@ function useModel(session: Session) {
             .map((t) => t.id)
         : null,
       color,
-      spots: prefs.spots,
-      seen: prefs.seen,
-      pins: book.pins.filter((p) => live.shown.includes(p.id)).slice(0, 100),
-      routes: book.routes.filter((r) => live.shown.includes(r.id)).slice(0, 10),
+      spots: Object.fromEntries(
+        Object.entries(prefs.spots).map(([id, all]) => [
+          id,
+          last(
+            all,
+            (catalog.maps.find((m) => m.id === id)?.name ?? '') + 'で回る地点',
+          ),
+        ]),
+      ),
+      seen: last(prefs.seen, 'チェックを付けた地点'),
+      pins: sent.pins,
+      routes: sent.routes,
       pictures: [...shots.own, ...shots.list].slice(0, mostPictures),
-    }),
-    [
-      name,
-      mode,
-      mapId,
-      ownExit,
-      book,
-      catalog,
-      prefs,
-      shots.own,
-      shots.list,
-      live.held,
-      live.finished,
-      live.shown,
-      color,
-    ],
-  );
+    };
+    return [person, unsent] as const;
+  }, [
+    name,
+    mode,
+    mapId,
+    ownExit,
+    book,
+    catalog,
+    prefs,
+    shots.own,
+    shots.list,
+    live.held,
+    live.finished,
+    sent,
+    color,
+  ]);
   useEffect(() => {
     if (live.code && name && catalog.tasks.length) room.tell(shared);
   }, [room, live.code, name, catalog, shared]);
   useNews(crew, room.joined, mapId, catalog, notify);
   /** Whether the others can see a pin or route. A room knows only its own. */
   const isShared = (x: { id: string; shared: boolean }) =>
-    live.code ? live.shown.includes(x.id) : !!remote && x.shared;
+    live.code ? sent.ids.has(x.id) : !!remote && x.shared;
 
   return {
     ...session,
@@ -782,6 +831,8 @@ function useModel(session: Session) {
     /** Whether pins, routes and positions can be shown to anybody. */
     together: !!remote || !!live.code,
     isShared,
+    sent,
+    unsent,
     store,
     state,
     book,

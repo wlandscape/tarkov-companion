@@ -356,7 +356,6 @@ const raidOnly = {
 export function RaidEnd() {
   const { book, map, openMap, catalog, change, act, prefs, setPrefs } =
     useApp();
-  const { state, locate } = useApp();
   const [ending, end] = useState(false);
   /** As if the raid had never begun. The plan stays. */
   function cancel() {
@@ -368,7 +367,7 @@ export function RaidEnd() {
           catalog.tasks.filter((t) => book.progress[t.id]?.chosen),
         )
       : [];
-    const ok = act(
+    act(
       'レイドを中止し、準備画面に戻りました。' +
         (counted.length
           ? '開始後に付けた達成のチェックも元に戻しました。'
@@ -383,7 +382,6 @@ export function RaidEnd() {
           });
       },
     );
-    if (ok && state.sharing) void locate(null, false);
   }
   return (
     <div className="departure">
@@ -445,7 +443,7 @@ const outcomes = [
  *  not get out loses what depended on it. */
 function Finish({ close }: { close: () => void }) {
   const app = useApp();
-  const { book, catalog, planned, change, act, state, prefs, verdicts } = app;
+  const { book, catalog, planned, change, act, prefs, verdicts } = app;
   const { judged, guests, plan, guide, ownKeys } = app;
   const [outcome, came] = useState<'back' | 'lost'>('back');
   const lost = outcome === 'lost';
@@ -535,7 +533,6 @@ function Finish({ close }: { close: () => void }) {
       },
     );
     if (!ok) return;
-    if (state.sharing) void app.locate(null, false);
     close();
   }
   return (

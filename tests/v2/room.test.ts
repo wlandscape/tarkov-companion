@@ -14,7 +14,8 @@ import { personSchema, type Person } from '../../src/v2/room/person';
 import { RoomStore } from '../../src/v2/room/store';
 import { catalog, customs } from './fixture';
 
-const key = 'tarkov-companion.app2.room';
+const key = 'tarkov-companion.app2.room',
+  peopleKey = key + '.people';
 const person = (name: string, more: Partial<Person> = {}): Person => ({
   name,
   mode: 'pve',
@@ -225,9 +226,10 @@ it('keeps the plans over a reload, but never a position', async () => {
     expect(a.get().people[0]?.person.fix?.x).toBe(1);
     expect(names(b)).toEqual(['A']);
   });
-  expect(a.disk.kept.get(key)).toContain('second');
-  expect(a.disk.kept.get(key)).toContain('"fix":null');
-  expect(a.disk.kept.get(key)).not.toContain('"fix":{');
+  const kept = a.disk.kept.get(peopleKey)!;
+  expect(kept).toContain('second');
+  expect(kept).toContain('"fix":null');
+  expect(kept).not.toContain('"fix":{');
   // The page of A is loaded again. Its copy is there before anybody answers.
   stops.splice(0, 1)[0]!();
   const again = new RoomStore(dial, () => a.disk);
@@ -366,6 +368,140 @@ it('gives a room only what was chosen for it', async () => {
   stops.push(old.start());
   expect(old.get().shown).toEqual([]);
 });
+it('never brings back what another tab has stopped sharing', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    own = disk();
+  const first = player(dial, code, 'A', {}, own);
+  const b = player(dial, code, 'B');
+  await soon(() => expect(names(first)).toEqual(['B']));
+  first.show(['pin'], true);
+  first.showHeld(true);
+  first.showFinished(true);
+  const second = new RoomStore(dial, () => own);
+  stops.push(second.start());
+  const all = { shown: ['pin'], held: true, finished: true },
+    nothing = { shown: [], held: false, finished: false };
+  expect(second.get()).toMatchObject(all);
+  second.show(['pin'], false);
+  second.showHeld(false);
+  second.showFinished(false);
+  const kept = () => JSON.parse(own.kept.get(key)!) as object;
+  // The first tab has not heard of it yet, and saves something else.
+  expect(first.get()).toMatchObject(all);
+  b.leave();
+  await soon(() => expect(names(first)).toEqual([]));
+  expect(kept()).toMatchObject(nothing);
+  window.dispatchEvent(new StorageEvent('storage', { key }));
+  for (const tab of [first, second]) expect(tab.get()).toMatchObject(nothing);
+  // Nor when both tabs choose something, one after the other.
+  second.showHeld(true);
+  first.show(['route'], true);
+  expect(kept()).toMatchObject({ shown: ['route'], held: true });
+  expect(first.get()).toMatchObject({ shown: ['route'], held: true });
+  // A page that was put aside hears of nothing until it comes back.
+  second.show(['route'], false);
+  window.dispatchEvent(
+    new PageTransitionEvent('pageshow', { persisted: true }),
+  );
+  expect(first.get().shown).toEqual([]);
+});
+it('goes along when another tab changes the room, and takes nothing with it', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    own = disk();
+  const first = player(dial, code, 'A', {}, own),
+    second = new RoomStore(dial, () => own);
+  stops.push(second.start());
+  first.show(['pin'], true);
+  const visit = first.get().self;
+  second.open(newCode());
+  // What was meant for the first room does not reach the second one.
+  first.show(['other'], true);
+  expect(first.get()).toMatchObject({ code: second.get().code, shown: [] });
+  first.show(['pin'], true, visit);
+  expect(JSON.parse(own.kept.get(key)!)).toMatchObject({ shown: [] });
+  // The same room again is another visit as well.
+  second.open(code);
+  window.dispatchEvent(new StorageEvent('storage', { key }));
+  expect(first.get()).toMatchObject({ code, self: second.get().self });
+  expect(first.get().self).not.toBe(visit);
+  first.show(['pin'], true, visit);
+  expect(first.get().shown).toEqual([]);
+  // Whoever has left does not come back by a change in a slower tab.
+  second.leave();
+  first.showHeld(true);
+  expect(first.get().code).toBe('');
+  expect(own.kept.size).toBe(0);
+});
+it('takes over the record of an older version', async () => {
+  const { dial } = relay(),
+    code = newCode(),
+    own = disk();
+  const a = player(dial, code, 'A', {}, own);
+  const b = player(dial, code, 'B', { held: ['second'] });
+  await soon(() => expect(names(a)).toEqual(['B']));
+  a.show(['pin'], true);
+  stops.splice(0, 1)[0]!();
+  // It had everything in one place.
+  const { people } = JSON.parse(own.kept.get(peopleKey)!) as object & {
+    people: unknown[];
+  };
+  const old = { ...(JSON.parse(own.kept.get(key)!) as object), people };
+  own.kept.clear();
+  own.setItem(key, JSON.stringify(old));
+  const again = new RoomStore(dial, () => own);
+  stops.push(again.start());
+  expect(again.get()).toMatchObject({ code, shown: ['pin'] });
+  expect(again.get().people[0]!.person).toMatchObject({
+    name: 'B',
+    held: ['second'],
+  });
+  await soon(() => expect(again.get().live).toBe(true));
+  b.leave();
+  await soon(() => expect(names(again)).toEqual([]));
+  // The old copy of B does not come back either.
+  stops.pop()!();
+  const last = new RoomStore(dial, () => own);
+  stops.push(last.start());
+  expect(last.get()).toMatchObject({ code, people: [], shown: ['pin'] });
+});
+it('stays in the room for this visit where nothing can be stored', async () => {
+  const { dial } = relay(),
+    code = newCode();
+  const full = {
+    ...disk(),
+    setItem: () => {
+      throw Error('full');
+    },
+  };
+  const a = player(dial, code, 'A', {}, full);
+  a.show(['pin'], true);
+  a.showHeld(true);
+  expect(a.get()).toMatchObject({ code, shown: ['pin'], held: true });
+});
+it.each([299, 300, 301])(
+  'hears that a position is gone with %i places in the message',
+  async (count) => {
+    const { dial } = relay(),
+      code = newCode();
+    const a = player(dial, code, 'A'),
+      b = player(dial, code, 'B');
+    await soon(() => expect(names(a)).toEqual(['B']));
+    // An older version sends all of them.
+    const seen = Array.from({ length: count }, (_, i) => 'place' + i);
+    const fix = { x: 1, y: 2, mapId: customs, floor: '1F', at: Date.now() };
+    b.share(fix);
+    b.tell(person('B', { seen }));
+    const theirs = () => a.get().people[0]!.person;
+    await soon(() => expect(theirs().fix?.x).toBe(1));
+    expect(theirs().seen).toHaveLength(Math.min(count, 300));
+    b.share(null);
+    await soon(() => expect(theirs().fix).toBeNull());
+    b.tell(person('B', { seen, mapId: 'later' }));
+    await soon(() => expect(theirs().mapId).toBe('later'));
+  },
+);
 it('shows a signal for half a minute, in this room only', async () => {
   const { dial } = relay(),
     code = newCode(),

@@ -15,9 +15,20 @@ const key = z
   .min(1)
   .max(100)
   .refine((k) => !Object.hasOwn(Object.prototype, k) && k !== 'prototype');
-const keys = z.array(key).max(300);
-
-export const mostPictures = 50;
+/** How much one player sends. Older versions drop the whole message if there
+ *  is more in it, so nothing beyond this may be sent. */
+export const mostKeys = 300,
+  mostPins = 100,
+  mostRoutes = 10,
+  mostPictures = 50;
+/** A list that is too long is cut. Refusing it would also refuse what comes
+ *  with it, such as the end of a shared position. */
+const upTo = <T extends z.ZodType>(most: number, item: T) =>
+  z
+    .array(z.unknown())
+    .transform((all) => all.slice(0, most))
+    .pipe(z.array(item));
+const keys = upTo(mostKeys, key);
 
 /** A sign for the others that goes away by itself. */
 export const signalSchema = z.object({
@@ -69,8 +80,8 @@ export const personSchema = z.object({
   spots: z.record(key, keys),
   /** The ones of them that are done. */
   seen: keys,
-  pins: z.array(pinSchema).max(100),
-  routes: z.array(routeSchema).max(10),
+  pins: upTo(mostPins, pinSchema),
+  routes: upTo(mostRoutes, routeSchema),
   /** Links to pictures of the places, never the pictures themselves. */
   pictures: listSchema(mostPictures),
   /** Only while its owner shares it, and only for 90 seconds. */

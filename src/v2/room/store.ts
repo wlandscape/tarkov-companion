@@ -17,7 +17,11 @@ import {
   type Signal,
 } from './person';
 
+/** What the player has chosen: the room, and what it may see. */
 const key = 'tarkov-companion.app2.room';
+/** What the others have sent. Every message writes it, in every tab, so it is
+ *  kept apart: a tab that lags behind must not bring an old choice back. */
+const peopleKey = key + '.people';
 /** A group in the game has four players at most. */
 export const roomLimit = 4;
 const beat = 20000,
@@ -34,6 +38,9 @@ export interface Crew extends Entry {
 export interface RoomState {
   /** Empty while this browser is in no room. */
   code: string;
+  /** The own id in this room. Whoever comes in again gets a new one, so it
+   *  tells for which visit something was chosen. */
+  self: string;
   live: boolean;
   /** The others, in the order in which they came in. */
   people: Crew[];
@@ -55,6 +62,7 @@ export interface RoomState {
 }
 const none: RoomState = {
   code: '',
+  self: '',
   live: false,
   people: [],
   turn: 0,
@@ -71,11 +79,14 @@ const savedSchema = z.object({
   code: z.string(),
   id: z.uuid(),
   since: z.number(),
+  /** Older versions keep the others in here as well. */
   people: z.array(z.unknown()).catch([]),
   shown: z.array(z.string()).catch([]),
   held: z.boolean().catch(false),
   finished: z.boolean().catch(false),
 });
+const peopleSchema = z.object({ id: z.uuid(), people: z.array(z.unknown()) });
+type Choice = Pick<RoomState, 'shown' | 'held' | 'finished'>;
 
 /** What the tabs of one player tell each other, as it is not stored. */
 const wordSchema = z.object({
@@ -128,6 +139,8 @@ export class RoomStore {
   private soon = 0;
   private asked = 0;
   private visit = 0;
+  /** This browser remembers the room, so without a record it was left. */
+  private kept = false;
   private order: Promise<void> = Promise.resolve();
   /** Written in advance, as a page that closes cannot wait for the cipher. */
   private farewell = '';
@@ -213,31 +226,17 @@ export class RoomStore {
   /** Goes back into the room of the last visit. */
   start = () => {
     const follow = (e: StorageEvent) => {
-      if (e.key !== key) return;
-      const next = this.read();
-      // Another tab has entered or left a room.
-      if (next?.code !== (this.state.code || undefined)) {
-        this.shut();
-        if (next) this.enter(next);
-      } else if (next) {
-        const { shown, held, finished } = next,
-          now = this.state;
-        if (
-          held !== now.held ||
-          finished !== now.finished ||
-          shown.join() !== now.shown.join()
-        )
-          this.emit({ shown, held, finished });
-      }
+      // Without a key, everything was erased.
+      if (e.key === null || e.key === key) this.sync();
     };
-    const saved = this.read();
-    if (saved) this.enter(saved);
+    this.sync();
     const away = () => {
       if (this.state.sharing) this.put(null, true);
       if (this.farewell) this.line?.send(this.farewell);
     };
     const back = (e: PageTransitionEvent) => {
-      if (e.persisted) this.here(true);
+      // A page that was put aside has heard of nothing in the meantime.
+      if (e.persisted && this.sync()) this.here(true);
     };
     window.addEventListener('storage', follow);
     window.addEventListener('pagehide', away);
@@ -249,37 +248,74 @@ export class RoomStore {
       this.shut();
     };
   };
-  private read() {
-    if (!this.dial) return null;
+  /**
+   * Takes over what was chosen in another tab. Returns false if that tab has
+   * gone into another room, or out of this one, and this tab went along.
+   */
+  private sync() {
+    const saved = this.read();
+    if (!saved && !this.kept) return true;
+    if (saved?.id !== (this.state.self || undefined)) {
+      this.shut();
+      if (saved) this.enter(saved);
+      return false;
+    }
+    if (saved) {
+      const { shown, held, finished } = saved,
+        now = this.state;
+      if (
+        held !== now.held ||
+        finished !== now.finished ||
+        shown.join() !== now.shown.join()
+      )
+        this.emit({ shown, held, finished });
+    }
+    return true;
+  }
+  private load<T>(at: string, schema: z.ZodType<T>) {
     try {
-      const saved = savedSchema.parse(JSON.parse(this.storage().getItem(key)!));
-      return readCode(saved.code) ? saved : null;
+      return schema.parse(JSON.parse(this.storage().getItem(at)!));
     } catch {
       return null;
     }
   }
-  private save() {
+  private read() {
+    const saved = this.dial && this.load(key, savedSchema);
+    if (!saved || !readCode(saved.code)) return null;
+    const others = this.load(peopleKey, peopleSchema);
+    return others?.id === saved.id ? { ...saved, ...others } : saved;
+  }
+  private write(at: string, value: object) {
     try {
-      this.storage().setItem(
-        key,
-        JSON.stringify({
-          code: this.state.code,
-          id: this.id,
-          since: this.since,
-          shown: this.state.shown,
-          held: this.state.held,
-          finished: this.state.finished,
-          people: [...this.others.values()].map((e) => ({
-            ...e,
-            // A copy without these is an older one, so that they come again.
-            at: e.person.fix || e.person.signals.length ? e.at - 1 : e.at,
-            person: { ...e.person, fix: null, signals: [] },
-          })),
-        }),
-      );
+      this.storage().setItem(at, JSON.stringify(value));
+      return true;
     } catch {
       // The room stays open for this visit.
+      return false;
     }
+  }
+  /** Only after the player has chosen something here. */
+  private save() {
+    const { code, self: id, shown, held, finished } = this.state;
+    this.kept = this.write(key, {
+      code,
+      id,
+      since: this.since,
+      shown,
+      held,
+      finished,
+    });
+  }
+  private savePeople() {
+    this.write(peopleKey, {
+      id: this.id,
+      people: [...this.others.values()].map((e) => ({
+        ...e,
+        // A copy without these is an older one, so that they come again.
+        at: e.person.fix || e.person.signals.length ? e.at - 1 : e.at,
+        person: { ...e.person, fix: null, signals: [] },
+      })),
+    });
   }
 
   /** Enters a room, or makes one if the code is new. Accepted and finished
@@ -302,6 +338,7 @@ export class RoomStore {
   private enter(saved: z.infer<typeof savedSchema>) {
     const visit = ++this.visit,
       now = Date.now();
+    this.kept = true;
     this.id = saved.id;
     this.since = saved.since;
     this.others = new Map(
@@ -310,9 +347,9 @@ export class RoomStore {
         return e && now - e.at < keep ? [[e.id, { ...e, heard: 0 }]] : [];
       }),
     );
-    const { code, shown, held, finished } = saved;
-    this.state = { ...none, code, shown, held, finished };
-    this.emit();
+    const { code, id: self, shown, held, finished } = saved;
+    this.state = none;
+    this.emit({ code, self, shown, held, finished });
     this.meet();
     void cipherOf(saved.code).then((cipher) => {
       if (visit !== this.visit) return;
@@ -343,6 +380,7 @@ export class RoomStore {
   }
   private shut() {
     this.visit++;
+    this.kept = false;
     this.line?.close();
     this.line = null;
     this.cipher = null;
@@ -377,7 +415,7 @@ export class RoomStore {
         .then((t) => line.send(t))
         .finally(() => window.setTimeout(line.close, 300));
     }
-    this.storage().removeItem(key);
+    for (const at of [key, peopleKey]) this.storage().removeItem(at);
     this.shut();
     if (problem) this.emit({ problem });
   };
@@ -387,30 +425,29 @@ export class RoomStore {
     if (!entry) return;
     this.gone.set(id, entry.at);
     this.others.delete(id);
-    this.save();
+    this.savePeople();
     this.emit();
   };
+  /**
+   * Changes what this room may see, on top of what another tab has chosen
+   * last. Does nothing if it was meant for another visit than this one.
+   */
+  private choose(change: (now: Choice) => Partial<Choice>, self: string) {
+    if (!self || self !== this.state.self || !this.sync()) return;
+    this.emit(change(this.state));
+    this.save();
+  }
   /** Chooses which own pins and routes this room may see. */
-  show = (ids: string[], on: boolean) => {
-    if (!this.state.code) return;
-    const rest = this.state.shown.filter((id) => !ids.includes(id));
-    this.emit({ shown: on ? [...rest, ...ids] : rest });
-    this.save();
-  };
-
+  show = (ids: string[], on: boolean, self = this.state.self) =>
+    this.choose(({ shown }) => {
+      const rest = shown.filter((id) => !ids.includes(id));
+      return { shown: on ? [...rest, ...ids] : rest };
+    }, self);
   /** Chooses whether accepted tasks outside the raid are sent as well. */
-  showHeld = (held: boolean) => {
-    if (!this.state.code) return;
-    this.emit({ held });
-    this.save();
-  };
-
+  showHeld = (held: boolean) => this.choose(() => ({ held }), this.state.self);
   /** Chooses whether finished tasks are sent. */
-  showFinished = (finished: boolean) => {
-    if (!this.state.code) return;
-    this.emit({ finished });
-    this.save();
-  };
+  showFinished = (finished: boolean) =>
+    this.choose(() => ({ finished }), this.state.self);
 
   /** Consent ends with this position, even while another screen is open. */
   share = (fix: Fix | null) => {
@@ -613,7 +650,7 @@ export class RoomStore {
     if (message.kind === 'bye') {
       if (known) this.gone.set(id, Math.max(known.at, now));
       this.others.delete(id);
-      this.save();
+      this.savePeople();
       this.emit();
       return;
     }
@@ -651,7 +688,7 @@ export class RoomStore {
           heard: entry.id === id ? now : (held?.heard ?? 0),
         });
       }
-      this.save();
+      this.savePeople();
     }
     this.emit();
     // The fifth to come in has to go, in every browser the same one.

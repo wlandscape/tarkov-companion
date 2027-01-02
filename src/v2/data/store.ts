@@ -120,8 +120,12 @@ export class BookStore {
   };
   get = () => this.state;
   private emit(change: Partial<StoreState>) {
+    const { start } = this.state.book;
     this.state = { ...this.state, ...change };
     this.listeners.forEach((l) => l());
+    // The next raid begins elsewhere, whichever tab has ended this one.
+    if (start !== null && this.state.book.start === null && this.state.fix)
+      void this.position(null, false);
   }
   private view(base = this.base, queue = this.queue) {
     return queue.reduce((book, patch) => patch(book), base);
