@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with { type: 'json' };
 import type { Page } from '@playwright/test';
 import { built, expect, fits, local, test, widths } from './page';
 
@@ -13,11 +14,9 @@ async function place(page: Page, tool: string) {
 }
 
 for (const width of widths)
-  test(`every screen of the new version fits ${width}px`, async ({
-    player,
-  }) => {
+  test(`every screen of V2 fits ${width}px`, async ({ player }) => {
     const page = await player(width);
-    await page.goto(built + 'v2/');
+    await page.goto(built);
     // The built site without a server for rooms has no screen for friends.
     const links = page.locator('.top nav a');
     await expect(links).not.toHaveCount(0);
@@ -36,7 +35,7 @@ for (const width of widths)
 
 test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   await page.locator('.pick:visible').first().click();
   const chosen = page.locator('.pick[aria-checked=true]:visible');
   await expect(chosen).toHaveCount(1);
@@ -44,6 +43,8 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await page.locator('dialog button.primary').click();
   await expect(pin(page)).toHaveCount(1);
 
+  await page.goto(built + 'v2/#/raid');
+  await expect(page).toHaveURL(built + '#/raid');
   await page.reload();
   await expect(chosen).toHaveCount(1);
   await pin(page).locator('svg').first().click();
@@ -60,7 +61,7 @@ test('the tasks close to the start do not cover the map', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   const map = page.locator('.leaflet-container'),
     advice = page.getByRole('group', { name: '近くのおすすめタスク' });
   await place(page, '湧いた地点');
@@ -94,7 +95,7 @@ test('an open question does not block the page after going back', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/#/tasks');
+  await page.goto(built + '#/tasks');
   const nav = (name: string) => page.locator('.top nav a', { hasText: name });
   await nav('レイド').click();
   await page.locator('.pick:visible').first().click();
@@ -107,7 +108,7 @@ test('an open question does not block the page after going back', async ({
 
 test('a long card leaves the switches of a raid free', async ({ player }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   await page.getByRole('button', { name: 'レイド開始' }).click();
   await place(page, 'ピン');
   await page.locator('dialog button.primary').click();
@@ -131,7 +132,7 @@ test('a mark opens where it is seen, and its card hides neither it nor others', 
   player,
 }) => {
   const page = await player(1280);
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   const marks = page.locator('.leaflet-marker-pane .mark-box:has(.mark)');
   await expect(marks).not.toHaveCount(0);
   const card = page.locator('.dock .card');
@@ -199,7 +200,7 @@ test('a place knows its floor where all floors are shown', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   const title = (name: string) =>
     page.locator('.sheet-title > span', { hasText: name });
   /** A free place on a floor, seen from its title. */
@@ -257,7 +258,7 @@ test('a pin goes where the map is pressed, also on the name of a mark', async ({
   player,
 }) => {
   const page = await player();
-  await page.goto(built + 'v2/');
+  await page.goto(built);
   const name = page.locator('.leaflet-marker-pane .mark-name:visible').first();
   await expect(name).toBeInViewport();
   const { x, y, width, height } = (await name.boundingBox())!,
@@ -381,15 +382,18 @@ test('an exit that has to be opened first shows where and how', async ({
 
 test('two players share a room', async ({ player }) => {
   const [host, guest] = await Promise.all([player(), player()]);
-  await host.goto(local + 'v2/#/friends');
+  await host.goto(local + '#/friends');
   await host.locator('input[name=name]').fill('host');
   await host.getByRole('button', { name: 'ルームを作る' }).click();
-  await guest.goto(await host.getByLabel('招待リンク').inputValue());
+  const invite = await host.getByLabel('招待リンク').inputValue();
+  expect(invite.startsWith(local + '#/room/')).toBe(true);
+  // A bookmark sent before the move must reach the same confirmation dialog.
+  await guest.goto(invite.replace(local, local + 'v2/'));
   const dialog = guest.locator('dialog');
   await dialog.locator('input[name=name]').fill('guest');
   await dialog.getByRole('button', { name: '参加する', exact: true }).click();
 
-  await host.goto(local + 'v2/#/raid');
+  await host.goto(local + '#/raid');
   await expect(host.locator('.leaflet-container')).toBeVisible();
   await place(host, '現在地');
   const shown = guest.locator('.leaflet-marker-pane [aria-label="host"]');
@@ -401,4 +405,39 @@ test('two players share a room', async ({ player }) => {
   await expect(shown).toHaveCount(1);
   await host.close();
   await expect(shown).toHaveCount(0);
+});
+
+test('old links lead to V2 settings and the legacy app remains accessible', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + 'v2/?source=bookmark#/settings');
+  await expect(page).toHaveURL(built + '?source=bookmark#/settings');
+  await expect(page.locator('.app-version')).toContainText('v' + pkg.version);
+  await page.getByRole('link', { name: '旧版V1を開く' }).click();
+  await expect(page).toHaveURL(built + 'v1/');
+  // Production V1 refuses to start without its Supabase settings.
+  await expect(
+    page.getByText('公開版には Supabase の接続設定が必要です。'),
+  ).toBeVisible();
+});
+
+test('V2 opens offline from both addresses without caching V1', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built + '#/settings');
+  await expect(page.locator('.app-version')).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.context().setOffline(true);
+  await page.goto(built + 'v2/#/settings');
+  await expect(page).toHaveURL(built + '#/settings');
+  await expect(page.locator('.app-version')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.app-version')).toBeVisible();
+  expect(await page.evaluate(async () => !!(await caches.match('./v1/')))).toBe(
+    false,
+  );
 });

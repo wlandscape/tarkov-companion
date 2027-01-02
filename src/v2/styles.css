@@ -3271,6 +3271,23 @@ summary {
 .links li > button span:not(.grow) {
   color: var(--soft);
 }
+.app-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--soft);
+  font-size: var(--type-s);
+  line-height: var(--line-s);
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+}
+.app-version strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
 .sources {
   display: flex;
   flex-wrap: wrap;

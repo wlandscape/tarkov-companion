@@ -38,7 +38,7 @@ export function AccessGate({
           <Compass />
           TARKOV <em>COMPANION</em>
         </div>
-        <h2>ログイン</h2>
+        <h2>旧版 V1 にログイン</h2>
         <p>管理者から案内されたアカウントで作戦マップを開きます。</p>
         {id === null ? (
           <p>認証を確認中…</p>
@@ -93,7 +93,7 @@ export function AccessGate({
         )}
         <small>招待制 · ページを再読み込みすると再ログインが必要です。</small>
         <p>
-          ログインなしで試す場合はこちら：
+          ログインなしで使う場合は
           <NewVersion />
         </p>
         {import.meta.env.PROD && (

@@ -63,3 +63,7 @@ gh pr merge 123 --repo wlandscape/tarkov-companion --disable-auto
 ```
 
 [GitHub の自動マージの説明](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)
+
+## Issue を閉じるタイミング
+
+PR に `Refs #番号` と完了条件を記載し、マージ時の自動クローズは使いません。公開確認の担当者が [共通手順](docs/WORKFLOW.md#issue-completion) に沿って main の CI と配信、動作を確認し、解決したものを個別に Closed（Completed）にします。

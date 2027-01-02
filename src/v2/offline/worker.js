@@ -7,7 +7,7 @@
  * All other files have names that change with their content.
  */
 const { page, files, others } = __V2_FILES__;
-const store = 'tarkov-companion.app2.files';
+const store = 'tarkov-companion.app2.root.files';
 const root = new URL('./', self.location.href).href;
 const here = (name) => new URL(name, root).href;
 /** A slow answer is as good as none when there is a copy. */
@@ -84,5 +84,16 @@ self.addEventListener('fetch', (event) => {
   const name = pathname.slice(new URL(root).pathname.length);
   if (request.mode === 'navigate' && (!name || name === 'index.html'))
     event.respondWith(newest(event));
+  else if (
+    request.mode === 'navigate' &&
+    (name === 'v2/' || name === 'v2/index.html')
+  )
+    event.respondWith(
+      fetch(request).catch(
+        async () =>
+          (await caches.match(here('v2/index.html'), { cacheName: store })) ??
+          Response.error(),
+      ),
+    );
   else if (name.startsWith('assets/')) event.respondWith(kept(event));
 });

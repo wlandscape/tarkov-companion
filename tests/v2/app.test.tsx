@@ -1233,7 +1233,7 @@ it('never shows or changes the records of an account on the same device', async 
   await visit('#/settings');
   expect(
     screen.queryByRole('button', {
-      name: '現行バージョンの記録を取り込み直す',
+      name: '旧版V1の記録を取り込み直す',
     }),
   ).toBeNull();
   press('記録をすべて削除する');
@@ -1265,7 +1265,7 @@ it('offers to copy records only where the current site has some', async () => {
   await open();
   await ready();
   await visit('#/settings');
-  const name = '現行バージョンの記録を取り込み直す';
+  const name = '旧版V1の記録を取り込み直す';
   expect(screen.queryByRole('button', { name })).toBeNull();
   cleanup();
   localStorage[bookKey('regular')] = JSON.stringify(

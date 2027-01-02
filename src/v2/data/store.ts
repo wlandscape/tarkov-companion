@@ -168,7 +168,7 @@ export class BookStore {
       const book = this.currentBook();
       return !!book && this.change(replaceAll(this.state.book, book));
     } catch {
-      this.emit({ problem: '現行バージョンのデータを読み込めませんでした。' });
+      this.emit({ problem: '旧版V1のデータを読み込めませんでした。' });
       return false;
     }
   }
