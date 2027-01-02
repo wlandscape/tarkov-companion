@@ -247,6 +247,8 @@ export interface Loot extends Spot {
 }
 export interface MapInfo extends GameMap {
   key: string;
+  /** The map it is a variant of, and is opened from. */
+  of?: string;
   /** Degrees that turn world axes to the usual north-up maps. */
   turn: number;
   minutes: number;
@@ -272,14 +274,14 @@ export interface MapInfo extends GameMap {
 }
 export interface Catalog {
   /** Raised when names or links that `normalize` writes change. */
-  version: 6;
+  version: 7;
   updated: number;
   maps: MapInfo[];
   tasks: Task[];
   traders: Trader[];
 }
 export const emptyCatalog: Catalog = {
-  version: 6,
+  version: 7,
   updated: 0,
   maps: [],
   tasks: [],

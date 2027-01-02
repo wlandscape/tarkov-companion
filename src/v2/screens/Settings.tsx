@@ -137,6 +137,20 @@ export function Settings({ part }: { part: string }) {
           )}
         </section>
       )}
+      <section id="set-guide">
+        <h2>使い方の案内</h2>
+        <p className="note">
+          湧いた地点、脱出地点、タスク、仲間との共有の使い方を、レイドの画面で順に案内します。
+        </p>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={app.guided}
+            onChange={(e) => app.setGuided(e.target.checked)}
+          />
+          サイトを開いたときに表示する
+        </label>
+      </section>
       <section>
         <h2>データの出典</h2>
         <p>
@@ -505,11 +519,13 @@ function MapImages() {
             <label>
               マップ
               <select value={mapId} onChange={(e) => pick(e.target.value)}>
-                {catalog.maps.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+                {catalog.maps
+                  .filter((m) => !m.of || m === map)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>

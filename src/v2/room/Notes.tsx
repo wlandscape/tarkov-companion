@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context';
+import { apart } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { Who } from '../ui/parts';
 import { standIn } from './crew';
@@ -84,7 +85,7 @@ export function Elsewhere() {
       tasks: c.mate.plans[id]?.tasks ?? [],
     }));
   const here = new Set(on(map.id).flatMap((c) => c.tasks));
-  const maps = catalog.maps
+  const maps = apart(catalog.maps)
     .filter((m) => m !== map)
     .map((m) => {
       const added = on(m.id)

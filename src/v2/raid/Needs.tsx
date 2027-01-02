@@ -1,5 +1,4 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 import { useApp } from '../context';
 import { setPacked, type PackRow } from '../logic/plan';
 import type { Role, Task } from '../types';
@@ -29,7 +28,6 @@ const groups: [string, Role[]][] = [
 export function Needs() {
   const { change, prefs, setPrefs, mates } = useApp();
   const { rows, packed, own, others, bring, keys, carry, missing } = usePack();
-  const box = useRef<HTMLElement>(null);
   const tasksOf = (r: PackRow) => [...new Set(r.from.map((f) => f.task))];
   const tick = (label: string) => ({
     done: packed.has(label),
@@ -87,24 +85,9 @@ export function Needs() {
     ]),
   ];
   const shown = lists.filter(([, list]) => list.length);
-  const some = shown.length > 0;
-  // Messages on the map begin below the bar.
-  useEffect(() => {
-    const el = box.current,
-      root = document.documentElement;
-    if (!el) return;
-    const size = new ResizeObserver(() =>
-      root.style.setProperty('--kit', el.offsetHeight + 'px'),
-    );
-    size.observe(el);
-    return () => {
-      size.disconnect();
-      root.style.removeProperty('--kit');
-    };
-  }, [some]);
-  if (!some) return null;
+  if (!shown.length) return null;
   return (
-    <section ref={box} className="kit" aria-label="必要なもの">
+    <section className="kit" aria-label="必要なもの">
       <button
         type="button"
         className="quiet kit-head"

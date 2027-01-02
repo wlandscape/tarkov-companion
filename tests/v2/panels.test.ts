@@ -261,7 +261,6 @@ it('draws what is below the ground to the right of the map', () => {
   expect(found.sort()).toEqual([
     'ground-zero',
     'ground-zero-21',
-    'ground-zero-tutorial',
     'interchange',
     'lighthouse',
     'reserve',

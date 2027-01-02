@@ -56,13 +56,17 @@ export interface MapChoice {
   chosen: number;
   friends: number;
 }
+/** Without the variants of maps that are there as well. */
+export const apart = (maps: MapInfo[]) =>
+  maps.filter((m) => !maps.some((o) => o.id === m.of));
+
 export function rankMaps(
   catalog: Catalog,
   verdicts: Map<string, Verdict>,
   book: Book,
   friends: Member[],
 ): MapChoice[] {
-  return catalog.maps
+  return apart(catalog.maps)
     .map((map) => {
       const here = catalog.tasks.filter((t) => belongsTo(t, map.id, book));
       const count = (state: string) =>

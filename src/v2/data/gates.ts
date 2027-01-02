@@ -90,7 +90,6 @@ const groundZero = [
 export const gates: Readonly<Record<string, readonly Gate[]>> = {
   'ground-zero': groundZero,
   'ground-zero-21': groundZero,
-  'ground-zero-tutorial': groundZero,
   reserve: [
     gate('北の丘の格納庫', 61, -173, '西側の扉'),
     gate('北の丘の格納庫', 21, -162, '東側の扉'),

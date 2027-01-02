@@ -23,6 +23,7 @@ import {
 import { App } from '../../src/v2/App';
 import type { Dial } from '../../src/v2/room/line';
 import { RoomStore } from '../../src/v2/room/store';
+import { tutorial } from '../../src/v2/data/fixes';
 import { localKey } from '../../src/v2/data/store';
 import { defaultPrefs, type Prefs } from '../../src/v2/data/usePrefs';
 import { setProgress } from '../../src/v2/logic/progress';
@@ -1543,7 +1544,7 @@ it('asks for a name before it makes a link', async () => {
     target: { value: ' もも ' },
   });
   expect(shared()).toContain(encodeURIComponent('もも'));
-  expect(JSON.parse(localStorage[site])).toEqual({
+  expect(JSON.parse(localStorage[site])).toMatchObject({
     mode: 'regular',
     name: 'もも',
   });
@@ -1832,6 +1833,94 @@ it('announces what is put on the map, and tells which added task is the closest'
   expect(document.activeElement).toBe(mark);
   window.removeEventListener('error', failed);
   expect(failed).not.toHaveBeenCalled();
+});
+it('guides through the first steps, until it is switched off for good', async () => {
+  const guide = () => screen.queryByRole('region', { name: '使い方の案内' });
+  const now = () =>
+    guide()!.querySelector('[aria-current=step] b')!.textContent;
+  const inGuide = (name: string) =>
+    fireEvent.click(within(guide()!).getByRole('button', { name }));
+  await open();
+  await ready();
+  expect(now()).toBe('湧いた地点を置く');
+  inGuide('地図に置く');
+  // The same words are where the place is chosen.
+  expect(guide()!.textContent).toContain('地図で選んでください');
+  fireEvent.click(document.querySelector('.leaflet-container')!, {
+    clientX: 450,
+    clientY: 300,
+  });
+  expect(now()).toBe('脱出地点を選ぶ');
+  expect(guide()!.textContent).toMatch(/候補は\d+か所です/);
+  fireEvent.change(exit(), { target: { value: exit().options[1]!.value } });
+  expect(now()).toBe('方法を確認する');
+  expect(guide()!.textContent).toContain(
+    '「' + exit().options[1]!.value + '」を選んでいます',
+  );
+  // Another part comes next. What was done before is ticked there as well.
+  inGuide('次：タスク');
+  expect(now()).toBe('タスクを追加する');
+  fireEvent.click(screen.getByLabelText('first nameをレイドに追加する'));
+  expect(now()).toBe('場所を確認する');
+  inGuide('地図で見る');
+  expect(now()).toBe('必要なものを用意する');
+  // Without rooms there is nothing to tell about friends.
+  expect(within(guide()!).queryByText('仲間')).toBeNull();
+  // Closed for now, it stays so in the other mode and comes back with a visit.
+  inGuide('案内を閉じる');
+  expect(guide()).toBeNull();
+  press('PvE');
+  await ready();
+  expect(guide()).toBeNull();
+  press('PvP');
+  await ready();
+  cleanup();
+  await open();
+  await ready();
+  expect(guide()).not.toBeNull();
+  fireEvent.click(within(guide()!).getByLabelText('今後は表示しない'));
+  expect(guide()).not.toBeNull();
+  inGuide('案内を閉じる');
+  expect(document.querySelector('.toasts')!.textContent).toContain(
+    'いつでも開けます',
+  );
+  cleanup();
+  await open();
+  await ready();
+  expect(guide()).toBeNull();
+  // It can still be opened by hand, and a raid closes it.
+  press('使い方');
+  expect(guide()).not.toBeNull();
+  press(/^レイド開始/);
+  expect(guide()).toBeNull();
+  expect(screen.queryByRole('button', { name: '使い方' })).toBeNull();
+  // The settings have the same switch.
+  await visit('#/settings');
+  fireEvent.click(screen.getByLabelText('サイトを開いたときに表示する'));
+  expect(JSON.parse(localStorage['tarkov-companion.app2.site']!)).toMatchObject(
+    { guided: true },
+  );
+}, 15000);
+it('guides to a room, and sees who has joined', async () => {
+  await open(relay.dial);
+  await ready();
+  const guide = () => screen.getByRole('region', { name: '使い方の案内' });
+  const now = () => guide().querySelector('[aria-current=step] b')!.textContent;
+  fireEvent.click(within(guide()).getByRole('button', { name: '仲間' }));
+  expect(now()).toBe('ルームを作る');
+  fireEvent.click(
+    within(guide()).getByRole('button', { name: '仲間の画面を開く' }),
+  );
+  await waitFor(() => expect(location.hash).toBe('#/friends'));
+  const code = await room(false);
+  await visit('#/raid');
+  expect(now()).toBe('招待リンクを送る');
+  const bob = await friend(code);
+  try {
+    await waitFor(() => expect(now()).toBe('計画を共有する'));
+  } finally {
+    bob.leave();
+  }
 });
 it('recommends no task that only a friend has added', async () => {
   localStorage[localKey('book', 'regular')] = JSON.stringify(
@@ -2306,6 +2395,48 @@ function twoMaps() {
     Response.json({ data: data[input.split('/').at(-1)!] ?? {} }),
   );
 }
+it('opens the dark variant of The Lab only from The Lab', async () => {
+  twoMaps();
+  const answer = fetch as unknown as (url: string) => Promise<Response>;
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = (await (await answer(url)).json()) as {
+      data: { maps: Record<string, { name: string }> };
+    };
+    if (url.endsWith('/maps')) {
+      const { maps } = body.data;
+      for (const [id, normalizedName] of [
+        ['lab', 'the-lab'],
+        ['dark', 'the-lab-dark'],
+        [tutorial, 'ground-zero-tutorial'],
+      ] as const)
+        maps[id] = {
+          ...maps[factory]!,
+          id,
+          name: normalizedName,
+          normalizedName,
+        } as (typeof maps)[string];
+    }
+    return Response.json(body);
+  });
+  await open();
+  await ready();
+  fireEvent.click(document.querySelector('.picker-now')!);
+  const names = [...document.querySelectorAll('.picker-list strong')].map(
+    (e) => e.textContent,
+  );
+  expect(names).toHaveLength(4);
+  expect(names).toContain('the-lab');
+  expect(screen.queryByText('The Lab(dark)に切り替える')).toBeNull();
+  fireEvent.click(document.querySelector('.picker-now')!);
+  go('the-lab');
+  press('The Lab(dark)に切り替える');
+  expect(document.querySelector('.picker-now strong')!.textContent).toBe(
+    'The Lab(dark)',
+  );
+  expect(prefs().mapId).toBe('dark');
+  press('通常のthe-labに戻す');
+  expect(prefs().mapId).toBe('lab');
+});
 const go = (map: string) => {
   fireEvent.click(document.querySelector('.picker-now')!);
   fireEvent.click(

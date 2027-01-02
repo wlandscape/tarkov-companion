@@ -208,7 +208,6 @@ const levels: Record<string, readonly Level[]> = {
 const same: Record<string, string> = {
   'night-factory': 'factory',
   'ground-zero-21': 'ground-zero',
-  'ground-zero-tutorial': 'ground-zero',
   'the-lab-dark': 'the-lab',
 };
 /** Only the rows of one building are known, so the rest stays open. */

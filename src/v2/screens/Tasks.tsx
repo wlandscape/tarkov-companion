@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
+import { apart } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { stateText, type State } from '../logic/unlock';
 import { kinds, type Task } from '../types';
@@ -174,7 +175,7 @@ function List({ current }: { current?: Task }) {
             onChange={(e) => narrow({ map: e.target.value })}
           >
             <option value="">マップ</option>
-            {catalog.maps
+            {apart(catalog.maps)
               .filter((m) =>
                 catalog.tasks.some((t) =>
                   t.goals.some((g) => g.maps.includes(m.id)),
@@ -285,10 +286,11 @@ function Row({
 }) {
   const { verdicts, setStatus, catalog, book } = useApp();
   const { reasons } = verdicts.get(task.id)!;
-  const maps = [...new Set(task.goals.flatMap((g) => g.maps))];
+  const ids = new Set(task.goals.flatMap((g) => g.maps)),
+    maps = apart(catalog.maps.filter((m) => ids.has(m.id)));
   const names = maps
     .slice(0, 2)
-    .map((id) => catalog.maps.find((m) => m.id === id)?.name)
+    .map((m) => m.name)
     .join('、');
   return (
     <li className={'result' + (current ? ' current' : '')}>

@@ -905,15 +905,18 @@ export function MapCanvas({
     };
     const corners = boundsOf(whole),
       options = { className: frame ? 'drawing' : '' };
+    // Two maps can share one picture. The address of the one that is taken away
+    // ends here, which is no fault of the picture.
+    let gone = false;
+    const failed = () => {
+      if (!gone) fail(image);
+    };
     const overlay = picture.angle
-      ? L.svgOverlay(
-          piece(url, picture, whole, () => fail(image)),
-          corners,
-          options,
-        )
-      : L.imageOverlay(url, corners, options).on('error', () => fail(image));
+      ? L.svgOverlay(piece(url, picture, whole, failed), corners, options)
+      : L.imageOverlay(url, corners, options).on('error', failed);
     overlay.addTo(m);
     return () => {
+      gone = true;
       overlay.remove();
       if (typeof image !== 'string') URL.revokeObjectURL(url);
     };

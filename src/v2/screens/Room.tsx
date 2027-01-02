@@ -522,7 +522,9 @@ function Member({ mate }: { mate: Crewmate }) {
   const on = (id: string) => mate.mate.plans[id]?.tasks ?? [];
   const tasks = at ? on(at.id) : [],
     /** Otherwise nobody would look for them there. */
-    more = catalog.maps.filter((m) => m !== at && on(m.id).length);
+    more = catalog.maps.filter(
+      (m) => m !== at && !m.of && m.id !== at?.of && on(m.id).length,
+    );
   return (
     <article className="friend">
       <h3>

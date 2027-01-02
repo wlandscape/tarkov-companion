@@ -1,10 +1,15 @@
 import { expect, it } from 'vitest';
 import { blank } from '../../src/types/raid';
 import { oneFactory } from '../../src/v2/data/factory';
-import { factoryNight as night, timeOf } from '../../src/v2/data/fixes';
+import {
+  factoryNight as night,
+  groundZero,
+  timeOf,
+  tutorial,
+} from '../../src/v2/data/fixes';
 import { normalize } from '../../src/v2/data/normalize';
 import { codesOf, colorsOf, outlines } from '../../src/v2/logic/codes';
-import { timesOf } from '../../src/v2/logic/plan';
+import { apart, timesOf } from '../../src/v2/logic/plan';
 import { customs, factory, prapor, raw, reserve } from './fixture';
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
@@ -135,6 +140,26 @@ it('moves old records of the night version to Factory', () => {
   expect(book.routes[0]!.points[0]!.mapId).toBe(factory);
   const other = { ...blank(), raidMap: customs };
   expect(oneFactory(other)).toEqual(other);
+});
+
+it('leaves out the tutorial, and opens variants from their main map', () => {
+  const data = raw();
+  const maps = data.maps.maps as Record<string, Record<string, unknown>>;
+  const add = (id: string, normalizedName: string) =>
+    (maps[id] = { ...maps[factory], id, normalizedName });
+  add(tutorial, 'ground-zero-tutorial');
+  add('dark', 'the-lab-dark');
+  const only = normalize(data).maps;
+  expect(only.map((m) => m.id)).not.toContain(tutorial);
+  // Nobody could open it, if it were hidden without The Lab.
+  expect(apart(only).map((m) => m.id)).toContain('dark');
+  add('lab', 'the-lab');
+  const both = normalize(data).maps;
+  expect(both.find((m) => m.id === 'dark')!.of).toBe('lab');
+  expect(apart(both)).toEqual(both.filter((m) => m.id !== 'dark'));
+  expect(oneFactory({ ...blank(), raidMap: tutorial }).raidMap).toBe(
+    groundZero,
+  );
 });
 
 it('gives the tasks of a raid different outlines, the same for everybody', () => {

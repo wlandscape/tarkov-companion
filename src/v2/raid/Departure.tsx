@@ -43,7 +43,7 @@ import { LiveSpots } from './Spots';
 /** Exit, time and the start button stay visible below the plan. */
 export function Departure() {
   const app = useApp(),
-    { map, book, change, planned, survey, setSteps, spots } = app,
+    { map, book, change, planned, survey, setSteps, spots, teach } = app,
     { prefs, setPrefs, exitOn } = app;
   const { missing } = usePack();
   if (!map) return null;
@@ -90,6 +90,7 @@ export function Departure() {
           survey();
           // They would cover part of the map, and the button brings them back.
           setSteps(null);
+          teach('');
           setPrefs({
             seen: [],
             // The brighter time of now is the darker one in two hours.

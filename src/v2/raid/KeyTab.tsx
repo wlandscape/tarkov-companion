@@ -1,6 +1,7 @@
 import { Check, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useApp } from '../context';
+import { apart } from '../logic/plan';
 import { keyFacts, keyPage } from '../data/keyFacts';
 import { Tiles } from '../map/Tiles';
 import type { Photos } from '../data/photos';
@@ -124,7 +125,8 @@ export function KeyTab() {
   const narrow = (part: Partial<typeof view.keys>) =>
     setView({ keys: { ...view.keys, ...part } });
   const places = useMemo(
-    () => catalog.maps.filter((m) => ring.some((e) => e.maps.includes(m))),
+    () =>
+      apart(catalog.maps).filter((m) => ring.some((e) => e.maps.includes(m))),
     [catalog, ring],
   );
   const found = useMemo(() => {

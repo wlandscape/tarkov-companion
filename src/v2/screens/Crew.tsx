@@ -1,7 +1,7 @@
 import { Check, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { me, useApp } from '../context';
-import { belongsTo } from '../logic/plan';
+import { apart, belongsTo } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { exitOf } from '../raid/choice';
 import { choicesOf, thingsOn } from '../raid/things';
@@ -140,7 +140,7 @@ export function CrewTasks() {
             onChange={(e) => narrow({ map: e.target.value })}
           >
             <option value="">マップ</option>
-            {catalog.maps.map((m) => (
+            {apart(catalog.maps).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
@@ -284,7 +284,10 @@ export function CrewPlaces() {
     return [...catalog.maps]
       .sort((a, b) => Number(b === open) - Number(a === open))
       .map((map) => ({ map, wishes: wishesOn(map) }))
-      .filter((m) => m.wishes.length);
+      .filter(({ map, wishes }) =>
+        // The tasks of a variant are listed with its main map.
+        wishes.some((w) => !map.of || map === open || !w.task),
+      );
   }, [catalog, crew, book, prefs.spots, exitOn, open]);
   if (!maps.length)
     return (

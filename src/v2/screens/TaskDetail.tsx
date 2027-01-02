@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { useApp } from '../context';
+import { apart } from '../logic/plan';
 import { progressOf } from '../logic/progress';
 import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
@@ -29,8 +30,8 @@ export function TaskDetail({ task }: { task: Task }) {
     ),
     before = task.before.flatMap(({ task: id }) => index.get(id) ?? []),
     rivals = task.failsWith.flatMap((id) => index.get(id) ?? []);
-  const maps = catalog.maps.filter((m) =>
-    task.goals.some((g) => g.maps.includes(m.id)),
+  const maps = apart(
+    catalog.maps.filter((m) => task.goals.some((g) => g.maps.includes(m.id))),
   );
   const manual = book.manual.filter((m) => m.taskId === task.id);
   /** In a room without accounts, everybody is listed with what they show. */

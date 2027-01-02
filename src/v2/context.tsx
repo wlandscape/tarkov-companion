@@ -59,6 +59,7 @@ import {
   type Person,
   type Signal,
 } from './room/person';
+import type { Topic } from './raid/topics';
 import type { RoomStore } from './room/store';
 import { useNews } from './room/useNews';
 import type { Book } from '../types/raid';
@@ -137,6 +138,12 @@ export interface Session {
   /** The color the player would like to have in a room. */
   color?: MarkerColor;
   setColor: (color: MarkerColor) => void;
+  /** Whether visits start with how to use the site, and the part of it that is
+   *  open now. */
+  guided: boolean;
+  setGuided: (on: boolean) => void;
+  lesson: Topic | '';
+  teach: (topic: Topic | '') => void;
   remote: Remote | null;
   /** Moves between the device copy and a room. */
   openRoom: (remote: Remote | null) => void;

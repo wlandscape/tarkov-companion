@@ -1,5 +1,6 @@
 import pkg from '../../package.json' with { type: 'json' };
 import type { Page } from '@playwright/test';
+import { factory, raw } from '../v2/answers';
 import { built, expect, fits, local, test, widths } from './page';
 
 const pin = (page: Page) =>
@@ -55,6 +56,47 @@ test('a raid is planned, kept over a reload, and run', async ({ player }) => {
   await start.click();
   await expect(start).toHaveCount(0);
   await fits(page);
+});
+
+test('the guide leads to an exit and leaves the map free', async ({
+  player,
+}) => {
+  const page = await player();
+  await page.goto(built);
+  const guide = page.getByRole('region', { name: '使い方の案内' }),
+    map = page.locator('.leaflet-container');
+  const before = (await map.boundingBox())!,
+    over = (await guide.boundingBox())!;
+  expect(over.y + over.height).toBeLessThanOrEqual(before.y);
+  await guide.getByRole('button', { name: '地図に置く' }).click();
+  await page.mouse.click(
+    before.x + before.width / 2,
+    before.y + before.height / 2,
+  );
+  await expect(guide).toContainText('候補は');
+  // The candidates are marked on the map for a moment.
+  const exit = page
+    .locator('.leaflet-marker-pane .mark-exit:not(.shut)')
+    .first();
+  expect(
+    await exit.evaluate((e) => getComputedStyle(e, '::after').animationName),
+  ).toBe('call');
+  await exit.click();
+  await page.getByRole('button', { name: 'この脱出地点を使う' }).click();
+  await expect(guide.locator('[aria-current=step]')).toContainText(
+    '方法を確認する',
+  );
+  await guide.getByLabel('今後は表示しない').check();
+  await guide.getByRole('button', { name: '案内を閉じる' }).click();
+  await expect(guide).toHaveCount(0);
+  await expect
+    .poll(async () => (await map.boundingBox())!.height)
+    .toBeGreaterThan(before.height);
+  await page.reload();
+  await expect(map).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await page.getByRole('button', { name: '使い方', exact: true }).click();
+  await expect(guide).toBeVisible();
 });
 
 test('the closest task to the start does not cover the map', async ({
@@ -203,6 +245,42 @@ test('a mark opens where it is seen, and its card hides neither it nor others', 
   await fits(page);
 });
 
+test('the dark variant of The Lab is opened from it, with the same drawing', async ({
+  player,
+}) => {
+  const page = await player();
+  const { maps } = raw() as { maps: { maps: Record<string, object> } };
+  for (const key of ['the-lab', 'the-lab-dark'])
+    maps.maps[key] = {
+      ...maps.maps[factory],
+      id: key,
+      name: key,
+      normalizedName: key,
+    };
+  await page.route('https://json.tarkov.dev/*/maps', (route) =>
+    route.fulfill({
+      json: { data: maps },
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
+  await page.goto(built);
+  const now = page.locator('.picker-now');
+  await now.click();
+  await expect(page.locator('.picker-list')).not.toContainText('dark');
+  await page.locator('.picker-list button', { hasText: 'the-lab' }).click();
+  for (const [button, name] of [
+    ['The Lab(dark)に切り替える', 'The Lab(dark)'],
+    ['通常のthe-labに戻す', 'the-lab'],
+    ['The Lab(dark)に切り替える', 'The Lab(dark)'],
+  ] as const) {
+    await page.getByRole('button', { name: button }).click();
+    await expect(now).toContainText(name);
+    await expect(page.locator('.drawing image').first()).toBeAttached();
+    // The address of the picture that was there before ends with it.
+    await page.waitForTimeout(400);
+    await expect(page.getByText('地図画像を表示できません')).toHaveCount(0);
+  }
+});
 test('a place knows its floor where all floors are shown', async ({
   player,
 }) => {
