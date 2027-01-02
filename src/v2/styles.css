@@ -1254,6 +1254,10 @@ svg.sketch.sketch {
   color: var(--soft);
   font-weight: 400;
 }
+/* On the light ground of a chosen button, the soft color cannot be read. */
+.segmented .who {
+  color: inherit;
+}
 .who > b {
   flex: none;
 }

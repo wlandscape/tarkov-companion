@@ -1,6 +1,6 @@
 import { ChevronDown, Search, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { noFilter, useApp } from '../context';
+import { me, noFilter, useApp } from '../context';
 import {
   anywhere,
   belongsTo,
@@ -11,7 +11,7 @@ import {
 } from '../logic/plan';
 import { progressOf, setProgress } from '../logic/progress';
 import { statesOf, stateText, type State } from '../logic/unlock';
-import { AskHeld, Elsewhere, OtherMode, Reach } from '../room/Notes';
+import { Alone, AskHeld, Elsewhere, OtherMode, Reach } from '../room/Notes';
 import { Shots } from '../pictures/Shots';
 import { WikiShots } from '../pictures/WikiShots';
 import { Sketches, sketchesOf } from '../pictures/Sketches';
@@ -246,7 +246,7 @@ function Group({
 }
 
 /** Finds any task of this map, also one that is locked or already done. */
-function Found({ found }: { found: Task[] }) {
+function Found({ found, chosen }: { found: Task[]; chosen: Task[] }) {
   const { map, book, verdicts, narrow } = useApp();
   const [all, more] = useState(false),
     [wide, widen] = useState(false);
@@ -259,7 +259,8 @@ function Found({ found }: { found: Task[] }) {
         belongsTo(t, map!.id, book),
     )
     .sort((a, b) => order.indexOf(state(a)) - order.indexOf(state(b)));
-  const others = found.filter((t) => !here.includes(t));
+  const others = found.filter((t) => !here.includes(t)),
+    hidden = chosen.filter((t) => !found.includes(t)).length;
   useAsked(here, (i) => {
     if (i >= 30) more(true);
   });
@@ -271,6 +272,13 @@ function Found({ found }: { found: Task[] }) {
           絞り込みを解除する
         </button>
       </div>
+      {/* The filter outlasts a visit, and would hide what friends add. */}
+      {hidden > 0 && (
+        <p className="note">
+          レイドに追加したタスク{hidden}
+          件は、絞り込みの条件に合わないため表示していません。
+        </p>
+      )}
       <ul>
         {(all ? here : here.slice(0, 30)).map((t) => (
           <TaskRow key={t.id} task={t} state={state(t)} />
@@ -414,13 +422,22 @@ export function TaskTab() {
       </div>
     </div>
   );
+  const asks = (
+    <>
+      <Alone />
+      <AskHeld />
+      <OtherMode />
+    </>
+  );
   if (found)
     return (
       <>
         {finder}
-        <Found found={found} />
+        {!filter.words && asks}
+        <Found found={found} chosen={lists.chosen} />
       </>
     );
+  const apart = lists.chosen.filter((t) => !app.shownFor(t.id)).length;
   return (
     <>
       {finder}
@@ -457,13 +474,24 @@ export function TaskTab() {
           </div>
         </Dialog>
       )}
-      <AskHeld />
-      <OtherMode />
+      {asks}
       <Group
         title="レイドに追加したタスク"
         tasks={lists.chosen.filter((t) => app.shownFor(t.id))}
         limit={99}
       />
+      {apart > 0 && (
+        <p className="note waiting">
+          <span>
+            {app.viewed === me ? '自分' : app.viewed}
+            のタスクだけを表示しています。ほかに、レイドに追加したタスクが
+            {apart}件あります。
+          </span>
+          <button type="button" onClick={() => app.showPerson('')}>
+            全員のタスクを表示する
+          </button>
+        </p>
+      )}
       <ChosenSpots />
       {(lists.chosen.length > 0 ||
         app.spots.size > 0 ||

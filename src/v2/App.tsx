@@ -307,7 +307,7 @@ function RoomState() {
       }
     >
       <b>ルーム</b>
-      {live.live ? n + '人が接続中' : '未接続'}
+      {!live.live ? '未接続' : n > 1 ? n + '人が接続中' : '自分だけ'}
     </a>
   );
 }
