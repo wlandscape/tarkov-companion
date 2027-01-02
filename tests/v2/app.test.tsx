@@ -2854,6 +2854,55 @@ it('lists what a friend works on, and tells of what they add', async () => {
     bob.leave();
   }
 });
+it('says that nobody else is in the room yet', async () => {
+  await open(relay.dial);
+  await ready();
+  const code = await room(false);
+  await visit('#/raid');
+  // Everybody may have made a room. The count alone would look like success.
+  await screen.findByText('自分だけ');
+  expect(notes().join()).toContain('ルームにいるのは自分だけです。');
+  const bob = await friend(code);
+  try {
+    await screen.findByText('2人が接続中');
+    expect(notes().join()).not.toContain('自分だけ');
+  } finally {
+    bob.leave();
+  }
+});
+it('tells of tasks in the raid that a filter or a person hides', async () => {
+  await open(relay.dial);
+  await ready();
+  const bob = await friend(await room(false), { tasks: { first: [] } });
+  const added = () => document.querySelectorAll('.task.chosen').length;
+  try {
+    await visit('#/raid');
+    await waitFor(() => expect(added()).toBe(1));
+    fireEvent.click(
+      within(
+        screen.getByRole('group', { name: '地図と一覧に表示する人' }),
+      ).getByRole('button', { name: /自分/ }),
+    );
+    expect(added()).toBe(0);
+    expect(
+      screen.getByText(/^自分のタスクだけを表示しています。/).textContent,
+    ).toContain('1件');
+    press('全員のタスクを表示する');
+    expect(added()).toBe(1);
+    const trader =
+      screen.getByLabelText<HTMLSelectElement>('トレーダーで絞り込む');
+    const jaeger = [...trader.options].find((o) => /jaeger/i.test(o.text))!;
+    fireEvent.change(trader, { target: { value: jaeger.value } });
+    expect(added()).toBe(0);
+    expect(
+      screen.getByText(/絞り込みの条件に合わないため/).textContent,
+    ).toMatch(/レイドに追加したタスク1件/);
+    press('絞り込みを解除する');
+    expect(added()).toBe(1);
+  } finally {
+    bob.leave();
+  }
+});
 it('finds a task of a friend that can be done on any map', async () => {
   const data = raw();
   const { hunt } = data.tasks.tasks as unknown as Record<

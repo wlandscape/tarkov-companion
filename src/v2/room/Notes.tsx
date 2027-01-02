@@ -122,29 +122,40 @@ export function Elsewhere() {
   );
 }
 
+/** Everybody may have made a room, and then each waits in an empty one. */
+export function Alone() {
+  const { live } = useApp();
+  if (!live.live || live.people.length) return null;
+  return (
+    <section className="setup ask" aria-label="ルームの参加者">
+      <p>
+        ルームにいるのは自分だけです。仲間が同じ招待リンクから参加すると、互いのタスクが表示されます。
+      </p>
+      <div className="row">
+        <a className="button" href="#/friends">
+          招待リンクを表示する
+        </a>
+      </div>
+    </section>
+  );
+}
+
 /** Who gets to see what is in the raid. In a room nothing has to be sent. */
 export function Reach() {
   const { live, crew } = useApp();
   const online = crew.filter((c) => c.online).map((c) => c.name);
   const others = live.people.some((p) => p.online);
   return (
-    <>
-      <p className="note grow">
-        {!live.live
-          ? 'ルームに接続していません。追加したタスクと地点は、つながると仲間に表示されます。'
-          : online.length
-            ? '追加したタスクと地点は、' +
-              online.join('、') +
-              'の画面にも表示されます。'
-            : '追加したタスクと地点は、' +
-              (others ? '同じモードの' : '') +
-              '仲間が接続すると表示されます。'}
-      </p>
-      {live.live && !live.people.length && (
-        <a className="button" href="#/friends">
-          仲間を招待する
-        </a>
-      )}
-    </>
+    <p className="note grow">
+      {!live.live
+        ? 'ルームに接続していません。追加したタスクと地点は、つながると仲間に表示されます。'
+        : online.length
+          ? '追加したタスクと地点は、' +
+            online.join('、') +
+            'の画面にも表示されます。'
+          : '追加したタスクと地点は、' +
+            (others ? '同じモードの' : '') +
+            '仲間が接続すると表示されます。'}
+    </p>
   );
 }
